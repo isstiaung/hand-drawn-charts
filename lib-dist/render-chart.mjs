@@ -229,7 +229,7 @@ function initRange(domain, range2) {
 }
 
 // node_modules/d3-scale/src/ordinal.js
-var implicit = Symbol("implicit");
+var implicit = /* @__PURE__ */ Symbol("implicit");
 function ordinal() {
   var index = new InternMap(), domain = [], range2 = [], unknown = implicit;
   function scale(d2) {
