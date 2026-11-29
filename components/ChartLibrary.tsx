@@ -8,6 +8,9 @@ import {
   duplicateChart,
   hasRoom,
   backupJson,
+  markBackedUp,
+  needsBackup,
+  useBackedUp,
   newChart,
   openChart,
   restoreBackup,
@@ -41,11 +44,19 @@ function exportAll() {
   );
   const day = new Date().toISOString().slice(0, 10);
   downloadFile(url, `my-charts-${day}.json`);
+  markBackedUp();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-/** Every chart kept in this browser (lib/library.ts), newest first */
-export default function ChartLibrary() {
+/**
+ * Every chart kept in this browser (lib/library.ts), newest first. Opening
+ * one, or starting a new one, calls onDone (the panel it's in closes).
+ */
+export default function ChartLibrary({
+  onDone = () => {},
+}: {
+  onDone?: () => void;
+}) {
   const charts = useLibrary((s) => s.charts);
   const current = useLibrary((s) => s.current);
   // Delete asks once: the id waiting for "Yes", if any
@@ -71,42 +82,56 @@ export default function ChartLibrary() {
     }
   };
   const now = Date.now();
+  const backedUpAt = useBackedUp((s) => s.at);
+  const remind = needsBackup(charts, backedUpAt, now);
   const room = hasRoom(charts);
   const sorted = [...charts].sort((a, b) => b.updatedAt - a.updatedAt);
 
   return (
     <div
-      className="flex flex-col gap-2"
+      className="flex flex-col gap-3"
       data-machine="restore"
       data-state={restore.status}
     >
-      <h2 className="text-sm font-bold">My Charts</h2>
-      <p className="text-xs text-base-content/60">
-        Kept in this browser only. Back them up to keep them safe, or to move
-        them to another browser.
-      </p>
-      <ul className="flex flex-col gap-1 max-h-72 overflow-y-auto">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="panel-title">My Charts</h2>
+        <button
+          type="button"
+          onClick={() => {
+            newChart();
+            onDone();
+          }}
+          disabled={!room}
+          className="btn btn-sm"
+        >
+          + New chart
+        </button>
+      </div>
+      <ul className="-mx-2 flex max-h-80 flex-col overflow-y-auto">
         {sorted.map(({ id, chart, updatedAt }) => {
           const name = chart.title.trim() || "Untitled chart";
           const open = id === current;
           return (
             <li
               key={id}
-              className={`flex items-center gap-1 rounded px-1 ${open ? "bg-base-200" : ""}`}
+              className={`group flex items-center gap-1 rounded-md px-2 ${open ? "bg-primary/8" : "hover:bg-base-200"}`}
             >
               <button
                 type="button"
-                onClick={() => openChart(id)}
+                onClick={() => {
+                  openChart(id);
+                  onDone();
+                }}
                 aria-current={open ? "true" : undefined}
                 title={open ? "Open now" : `Open "${name}"`}
-                className="flex-1 min-w-0 text-left py-1"
+                className="flex-1 min-w-0 cursor-pointer py-1.5 text-left"
               >
                 <span
-                  className={`block truncate text-sm ${open ? "font-bold" : ""}`}
+                  className={`block truncate text-sm ${open ? "text-primary" : ""}`}
                 >
                   {name}
                 </span>
-                <span className="block text-xs text-base-content/60">
+                <span className="block text-xs text-pencil">
                   {edited(updatedAt, now)}
                 </span>
               </button>
@@ -118,7 +143,7 @@ export default function ChartLibrary() {
                       setConfirming(null);
                       deleteChart(id);
                     }}
-                    className="btn btn-xs btn-warning"
+                    className="btn btn-xs btn-danger"
                   >
                     Delete
                   </button>
@@ -138,7 +163,7 @@ export default function ChartLibrary() {
                     disabled={!room}
                     aria-label={`Duplicate "${name}"`}
                     title="Duplicate"
-                    className="btn btn-xs btn-ghost"
+                    className="btn btn-xs btn-ghost btn-square text-pencil"
                   >
                     ⧉
                   </button>
@@ -147,7 +172,7 @@ export default function ChartLibrary() {
                     onClick={() => setConfirming(id)}
                     aria-label={`Delete "${name}"`}
                     title="Delete"
-                    className="btn btn-xs btn-ghost text-error"
+                    className="btn btn-xs btn-ghost btn-square text-pencil hover:text-error"
                   >
                     ×
                   </button>
@@ -158,37 +183,40 @@ export default function ChartLibrary() {
         })}
       </ul>
       {!room && (
-        <p role="status" className="text-xs text-base-content/70">
+        <p role="status" className="hint">
           My Charts holds {MAX_CHARTS} charts. Delete one to make room for a new
           one.
         </p>
       )}
-      <button
-        type="button"
-        onClick={() => newChart()}
-        disabled={!room}
-        className="btn btn-sm btn-outline"
-      >
-        + New Chart
-      </button>
-      <div className="join w-full">
-        <button
-          type="button"
-          onClick={exportAll}
-          className="btn btn-sm btn-outline join-item flex-1"
-          title="Download every chart as one backup file"
-        >
-          Back Up All
-        </button>
-        <button
-          type="button"
-          onClick={() => fileInput.current?.click()}
-          aria-busy={restore.status === "reading"}
-          className="btn btn-sm btn-outline join-item flex-1"
-          title="Add the charts from a backup file; nothing here is replaced"
-        >
-          Restore…
-        </button>
+      <div className="flex flex-col gap-2 border-t border-base-300 pt-3">
+        <p className="hint">
+          Kept in this browser only. Back them up to keep them safe, or to move
+          them to another browser.{" "}
+          <span className={remind ? "text-warning-content" : ""}>
+            {backedUpAt === null
+              ? "Not backed up yet."
+              : `Last backed up ${edited(backedUpAt, now)}.`}
+          </span>
+        </p>
+        <div className="join w-full">
+          <button
+            type="button"
+            onClick={exportAll}
+            className="btn btn-sm join-item flex-1"
+            title="Download every chart as one backup file"
+          >
+            Back up all
+          </button>
+          <button
+            type="button"
+            onClick={() => fileInput.current?.click()}
+            aria-busy={restore.status === "reading"}
+            className="btn btn-sm join-item flex-1"
+            title="Add the charts from a backup file; nothing here is replaced"
+          >
+            Restore…
+          </button>
+        </div>
       </div>
       <input
         ref={fileInput}
@@ -206,7 +234,7 @@ export default function ChartLibrary() {
       {message && (
         <div
           role={restore.status === "failed" ? "alert" : "status"}
-          className={`text-xs flex items-start gap-2 ${restore.status === "failed" ? "text-error" : "text-base-content/70"}`}
+          className={`text-xs flex items-start gap-2 ${restore.status === "failed" ? "text-error" : "text-pencil"}`}
         >
           <span className="flex-1">{message}</span>
           {restore.status !== "reading" && (

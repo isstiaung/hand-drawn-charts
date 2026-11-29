@@ -8,7 +8,7 @@
 <p align="center"><a href="https://hdc.isstiaung.me"><strong>Open the editor →</strong></a></p>
 
 <p align="center">
-  <img src="docs/images/editor.png" width="900" alt="The editor: a grouped bar chart titled 'A side project, honestly', planned against actual hours for Idea, Tooling, Features, Bugs and README, with a tooltip on Bugs. Chart type and style controls on the left, the data table on the right.">
+  <img src="docs/images/editor.png" width="900" alt="The editor: a grouped bar chart titled 'A side project, honestly', planned against actual hours for Idea, Tooling, Features, Bugs and README, with a tooltip on Bugs, on a sheet of paper in the middle. A toolbar along the top holds My Charts, the chart's name, undo and redo, Share link, Copy for blog and Export; chart type and style are on the left, the data table on the right.">
 </p>
 
 ## What it draws
@@ -51,7 +51,7 @@ Every chart image on this page was drawn by the project's own renderer
   while the row keeps its place.
 - Hand-written notes with arrows, pointing at any bar or point, placed clear
   of the marks.
-- A roughness slider, seven fills, and 🎲 Re-roll for a fresh wobble. Strokes
+- A roughness slider, seven fills, and Re-roll sketch for a fresh wobble. Strokes
   are seeded per shape, so the chart doesn't jitter while you type.
 - Big numbers abbreviate (`1.5M`), long labels slant, and the legend wraps.
 - Drawn in [Shantell Sans](https://shantellsans.com), free to use anywhere,
@@ -63,8 +63,9 @@ Every chart image on this page was drawn by the project's own renderer
   named by its title. Open, duplicate or delete them; a shared link opens
   as a new one, so the chart you had is never replaced.
 - It lives only in this browser (Safari may clear a site's storage after a
-  week away), so Back Up All saves every chart to one backup file, and
-  Restore adds a backup's charts back, here or in another browser.
+  week away), so Back up all saves every chart to one backup file, and
+  Restore adds a backup's charts back, here or in another browser. A dot on
+  My Charts says when your charts aren't backed up.
 
 **Getting it out**
 
@@ -72,7 +73,7 @@ Every chart image on this page was drawn by the project's own renderer
   the chart's title.
 - A share link that carries the whole chart, compressed into the link itself
   (see [below](#how-share-links-work)).
-- Copy for Blog: the chart as a JSON definition that a site can draw at build
+- Copy for blog: the chart as a JSON definition that a site can draw at build
   time with the [renderer](#draw-charts-in-your-own-site).
 
 **Everyday**
@@ -87,7 +88,7 @@ Every chart image on this page was drawn by the project's own renderer
 
 ## How share links work
 
-"Copy Share Link" turns the chart into JSON, compresses it with DEFLATE (the
+"Share link" turns the chart into JSON, compresses it with DEFLATE (the
 browser's built-in `CompressionStream`), and writes the result in URL-safe
 base64 after `#chart=`:
 
@@ -136,7 +137,7 @@ const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
   (under `"app"`), `fontSize`, `charWidth` (for estimating text width) and
   `precision`. See
   [`lib/chart/render.ts`](lib/chart/render.ts).
-- **Definitions**: the format "Copy for Blog" writes, documented in
+- **Definitions**: the format "Copy for blog" writes, documented in
   [`lib/chart/def.ts`](lib/chart/def.ts). Each says its version (`v`), and
   every version draws exactly as it did when it shipped. An older renderer
   refuses a newer version rather than drawing it wrong.

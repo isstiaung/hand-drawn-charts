@@ -22,21 +22,21 @@ export default function NotesEditor() {
 
   if (parts) {
     return (
-      <div className="flex flex-col gap-1">
-        <h2 className="text-sm font-bold">Notes</h2>
-        <p className="text-xs text-base-content/70">
+      <section className="panel">
+        <h2 className="panel-title">Notes</h2>
+        <p className="hint">
           Notes point at bars and lines; this chart doesn&apos;t show them.
           Yours are kept for when you switch back.
         </p>
-      </div>
+      </section>
     );
   }
 
   return (
-    <div className="flex flex-col gap-2">
-      <h2 className="text-sm font-bold">Notes</h2>
+    <section className="panel">
+      <h2 className="panel-title">Notes</h2>
       {notes.length === 0 && (
-        <p className="text-xs text-base-content/70">
+        <p className="hint">
           Point at something with a hand-written note and an arrow.
         </p>
       )}
@@ -44,7 +44,7 @@ export default function NotesEditor() {
         {notes.map((note, i) => (
           <li
             key={i}
-            className="flex flex-col gap-1 border-b border-base-300 pb-2"
+            className="flex flex-col gap-1 rounded-md bg-base-100 p-1.5 ring-1 ring-base-content/8"
           >
             <div className="flex gap-1">
               <select
@@ -79,7 +79,7 @@ export default function NotesEditor() {
                 type="button"
                 onClick={() => deleteNote(i)}
                 aria-label={`Delete note ${i + 1}`}
-                className="btn btn-xs btn-ghost text-error"
+                className="btn btn-sm btn-ghost btn-square text-base-content/35 hover:text-error"
               >
                 ×
               </button>
@@ -103,10 +103,10 @@ export default function NotesEditor() {
             ? `A chart takes up to ${MAX_NOTES} notes`
             : undefined
         }
-        className="btn btn-sm btn-outline"
+        className="btn btn-sm btn-ghost border-dashed! border-base-content/20! text-pencil hover:text-base-content"
       >
-        + Add Note
+        + Add note
       </button>
-    </div>
+    </section>
   );
 }

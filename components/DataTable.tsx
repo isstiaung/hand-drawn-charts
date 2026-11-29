@@ -79,12 +79,12 @@ export default function DataTable() {
   const timeline = useChartStore((s) => s.chartType === "timeline");
 
   return (
-    <div className="overflow-x-auto">
-      <table className="table table-xs table-zebra [&_td]:px-1 [&_th]:px-1">
+    <div className="overflow-x-auto rounded-md bg-base-100 p-1 ring-1 ring-base-content/8">
+      <table className="table table-xs [&_td]:px-0.5 [&_th]:px-0.5">
         <thead>
           <tr>
-            <th className="text-xs">Label</th>
-            {timeline && <th className="text-xs">Track</th>}
+            <th className="text-xs pl-2!">Label</th>
+            {timeline && <th className="text-xs pl-2!">Track</th>}
             {seriesNames.map((name, i) => (
               <th key={i} className="relative">
                 <input
@@ -98,11 +98,11 @@ export default function DataTable() {
                   <button
                     type="button"
                     onClick={() => deleteSeries(i)}
-                    className="btn btn-ghost btn-xs absolute -top-1 -right-1 text-error"
+                    className="btn btn-ghost btn-xs btn-square absolute -top-1.5 -right-1 text-base-content/35 hover:text-error"
                     title="Delete series"
                     aria-label={`Delete series ${name || i + 1}`}
                   >
-                    x
+                    ×
                   </button>
                 )}
               </th>
@@ -111,7 +111,7 @@ export default function DataTable() {
               <button
                 type="button"
                 onClick={addSeries}
-                className="btn btn-ghost btn-xs text-success"
+                className="btn btn-ghost btn-xs btn-square text-primary"
                 title="Add series"
                 aria-label="Add series"
               >
@@ -158,11 +158,11 @@ export default function DataTable() {
                   <button
                     type="button"
                     onClick={() => deleteRow(rowIdx)}
-                    className="btn btn-ghost btn-xs text-error"
+                    className="btn btn-ghost btn-xs btn-square text-base-content/35 hover:text-error"
                     title="Delete row"
                     aria-label={`Delete row ${row.label || rowIdx + 1}`}
                   >
-                    x
+                    ×
                   </button>
                 )}
               </td>
@@ -173,9 +173,9 @@ export default function DataTable() {
       <button
         type="button"
         onClick={addRow}
-        className="btn btn-sm btn-outline mt-2 w-full"
+        className="btn btn-sm btn-ghost mt-1 w-full border-dashed! border-base-content/20! text-pencil hover:text-base-content"
       >
-        + Add Row
+        + Add row
       </button>
     </div>
   );

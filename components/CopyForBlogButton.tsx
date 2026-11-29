@@ -34,7 +34,7 @@ export default function CopyForBlogButton() {
 
   return (
     <div
-      className="flex flex-col gap-1"
+      className="relative"
       data-machine="blog-figure"
       data-state={state.status}
     >
@@ -42,13 +42,14 @@ export default function CopyForBlogButton() {
         type="button"
         onClick={start}
         aria-busy={state.status === "preparing"}
-        className="btn btn-sm btn-outline w-full"
+        className="btn btn-sm"
         title="Copy the chart as a JSON figure definition that a blog draws in its own colours and fonts"
       >
-        📝 Copy for Blog
+        <span className="sm:hidden">Blog</span>
+        <span className="hidden sm:inline">Copy for blog</span>
       </button>
       {figure && (
-        <div role="status" className="text-xs text-base-content/70">
+        <div role="status" className="popover-panel right-0 w-72 text-xs">
           <p>
             {/* After the manual fallback, nothing is known to be copied */}
             {state.status === "copied" ? "Copied. Save it" : "Save it"} as{" "}
@@ -57,20 +58,19 @@ export default function CopyForBlogButton() {
             </code>
             , then put this in the post:
           </p>
-          <pre className="bg-base-200 rounded p-2 mt-1 select-all">
+          <pre className="mt-2 overflow-x-auto rounded-md bg-base-200 p-2 select-all">
             {blogFigureFence(figure.name)}
           </pre>
-          <button
-            type="button"
-            className="mt-1 cursor-pointer underline"
-            onClick={reset}
-          >
+          <button type="button" className="btn btn-xs mt-2" onClick={reset}>
             Done
           </button>
         </div>
       )}
       {state.status === "failed" && (
-        <p role="alert" className="text-xs text-error">
+        <p
+          role="alert"
+          className="popover-panel right-0 w-60 p-3 text-xs text-error"
+        >
           {state.message}
         </p>
       )}
