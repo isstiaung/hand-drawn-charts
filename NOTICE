@@ -5,10 +5,19 @@ The source code in this repository is licensed under the MIT License; see
 LICENSE for the full text.
 
 ================================================================================
-BUNDLED ASSET NOT COVERED BY THE MIT LICENSE
+BUNDLED FONTS NOT COVERED BY THE MIT LICENSE
 ================================================================================
 
-public/fonts/xkcd-script.woff2 — "xkcd Script"
+public/fonts/shantell-sans.woff2 — "Shantell Sans" (the default chart font)
+
+  Licensed under the SIL Open Font License, Version 1.1, which permits use,
+  including commercial use, and redistribution with the license attached.
+
+    Source:    https://github.com/arrowtype/shantell-sans
+    Copyright: 2022 The Shantell Sans Project Authors
+    License:   public/fonts/OFL-shantell-sans.txt (full text)
+
+public/fonts/xkcd-script.woff2 — "xkcd Script" (offered in the font picker)
 
   This font is NOT covered by the MIT License above. It is licensed under the
   Creative Commons Attribution-NonCommercial 3.0 License.
@@ -20,15 +29,15 @@ public/fonts/xkcd-script.woff2 — "xkcd Script"
   What this means for you:
 
   - Non-commercial use of this font is permitted, with attribution.
-  - Commercial use of this font is NOT permitted by its license. If you intend
-    to use this project commercially, replace the font with a permissively
-    licensed alternative (for example Comic Neue, Patrick Hand, or Shantell
-    Sans — all SIL Open Font License) and update the `@font-face` rule in
-    app/globals.css and FONT_FAMILY in components/charts/shared/config.ts.
+  - Commercial use of this font is NOT permitted by its license. Charts are
+    drawn in Shantell Sans unless xkcd Script is picked. To remove it from a
+    commercial fork altogether, drop "xkcd" from CHART_FONTS in lib/types.ts
+    and CHART_FONT_INFO in lib/fonts.ts, and its @font-face rule from
+    app/globals.css.
 
-  Note: chart exports embed this font. The SVG export inlines it as a base64
-  data URI (see lib/export.ts), so exported files carry the font and its
-  license terms with them.
+  Note: chart exports embed the font they were drawn in. The SVG export
+  inlines it as a base64 data URI (see lib/export.ts), so a chart exported
+  in xkcd Script carries this font and its license terms with it.
 
   See public/fonts/LICENSE for the full attribution notice.
 

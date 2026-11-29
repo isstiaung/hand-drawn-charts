@@ -1,6 +1,8 @@
 import {
+  CHART_FONTS,
   CHART_TYPES,
   FILL_STYLES,
+  type ChartFont,
   type ChartSnapshot,
   type ChartType,
   type DataRow,
@@ -30,6 +32,7 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     chartType,
     roughness,
     fillStyle,
+    font,
     seed,
   } = state;
   return {
@@ -41,6 +44,7 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     chartType,
     roughness,
     fillStyle,
+    font,
     seed,
   };
 }
@@ -103,6 +107,10 @@ export function sanitizeSnapshot(
     fillStyle: FILL_STYLES.includes(raw.fillStyle as FillStyle)
       ? (raw.fillStyle as FillStyle)
       : fallback.fillStyle,
+    // Charts from before there was a choice take today's default
+    font: CHART_FONTS.includes(raw.font as ChartFont)
+      ? (raw.font as ChartFont)
+      : fallback.font,
     seed:
       typeof seed === "number" &&
       Number.isInteger(seed) &&

@@ -44,6 +44,8 @@ Every chart image on this page was drawn by the project's own renderer
 - A roughness slider, seven fills, and 🎲 Re-roll for a fresh wobble. Strokes
   are seeded per shape, so the chart doesn't jitter while you type.
 - Big numbers abbreviate (`1.5M`), long labels slant, and the legend wraps.
+- Drawn in [Shantell Sans](https://shantellsans.com), free to use anywhere,
+  or xkcd Script for non-commercial charts.
 
 **Getting it out**
 
@@ -111,8 +113,9 @@ const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
   `"classes"` uses only `currentColor` plus classes (`sk-ink`, `sk-grid`,
   `sk-zero`, `sk-c0`…`sk-c3`, and `fig-axis`, `sk-cat`, `sk-axis-title` on
   text), so your CSS decides the look.
-- **Other options**: `width`, `height`, `title`, `legend`, `fontSize`,
-  `charWidth` (for estimating text width) and `precision`. See
+- **Other options**: `width`, `height`, `title`, `legend`, `fontFamily`
+  (under `"app"`), `fontSize`, `charWidth` (for estimating text width) and
+  `precision`. See
   [`lib/chart/render.ts`](lib/chart/render.ts).
 - **Definitions**: the format "Copy for Blog" writes, documented in
   [`lib/chart/def.ts`](lib/chart/def.ts).
@@ -198,13 +201,17 @@ and Vitest.
 
 The source code is MIT licensed; see [LICENSE](LICENSE).
 
-**The bundled font is not.** `public/fonts/xkcd-script.woff2` is
-["xkcd Script"](https://github.com/ipython/xkcd-font), licensed
-[CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) and based on
-the handwriting of [Randall Munroe](https://xkcd.com). It may be used
-non-commercially, with attribution. Chart exports, and the images in this
-README, embed the font, so they carry those terms too.
+The bundled fonts have their own licences:
 
-To use this project commercially, swap the font for a permissively licensed
-hand-drawn typeface: Comic Neue, Patrick Hand and Shantell Sans are all under
-the SIL Open Font License. See [NOTICE](NOTICE) for details.
+- **Shantell Sans**, the default (`public/fonts/shantell-sans.woff2`), is under
+  the [SIL Open Font License 1.1](public/fonts/OFL-shantell-sans.txt): free to
+  use anywhere, commercially included.
+- **xkcd Script**, which the font picker also offers
+  (`public/fonts/xkcd-script.woff2`), is
+  ["xkcd Script"](https://github.com/ipython/xkcd-font), licensed
+  [CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) and based on
+  the handwriting of [Randall Munroe](https://xkcd.com): non-commercial use
+  only, with attribution.
+
+Exports embed the font they were drawn in, so a chart drawn in xkcd Script
+carries its terms. See [NOTICE](NOTICE) for details.

@@ -119,11 +119,24 @@ describe("renderChart", () => {
 
   it("keeps the app's look under the app palette", () => {
     const { body, height } = renderChart(def);
-    expect(body).toContain('font-family="xkcd, cursive"');
+    expect(body).toContain('font-family="Shantell Sans, cursive"');
     expect(body).toContain('stroke="#dd4528"');
     expect(body).toContain(">Plan vs reality<");
     // The legend hangs below the given height
     expect(height).toBeGreaterThan(280);
+  });
+
+  it("draws text in the font asked for under app, and none under classes", () => {
+    const xkcd = renderChart(def, { fontFamily: "xkcd, cursive" }).body;
+    expect(xkcd).toContain('font-family="xkcd, cursive"');
+    expect(xkcd).not.toContain("Shantell");
+    // The font is an attribute, so it can't break out of one
+    expect(
+      renderChart(def, { fontFamily: '"Odd" Font, <x>' }).body
+    ).toContain('font-family="&quot;Odd&quot; Font, &lt;x&gt;"');
+    expect(
+      renderChart(def, { ...BLOG, fontFamily: "xkcd, cursive" }).body
+    ).not.toContain("font-family");
   });
 
   it("sizes text as asked, and leaves out the title and key when asked", () => {
@@ -263,6 +276,9 @@ describe("after the adversarial pass", () => {
     expect(() =>
       renderChart(def, { palette: "nope" as unknown as "app" })
     ).toThrow(/palette/);
+    for (const fontFamily of ["", "  ", 3 as unknown as string]) {
+      expect(() => renderChart(def, { fontFamily })).toThrow(TypeError);
+    }
     expect(() =>
       renderChart(def, {
         fontSize: { tik: 3 } as unknown as RenderOptions["fontSize"],

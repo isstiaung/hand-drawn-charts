@@ -4,7 +4,7 @@ import { xLabelLayout } from "./axes";
 import { readChartDef } from "./def";
 import { tickFormatter } from "./format";
 import { drawLegend } from "./legend";
-import { seriesColors, type Palette } from "./paint";
+import { APP_FONT_FAMILY, seriesColors, type Palette } from "./paint";
 import { groupedBar } from "./renderers/groupedBar";
 import { line } from "./renderers/line";
 import { stackedBar } from "./renderers/stackedBar";
@@ -26,8 +26,10 @@ export interface RenderOptions {
   /** Size of the drawing in svg units (default 480 × 280) */
   width?: number;
   height?: number;
-  /** "app" (default): literal colours and the xkcd font; "classes": currentColor + classes for the page's CSS (paint.ts) */
+  /** "app" (default): literal colours and a font; "classes": currentColor + classes for the page's CSS (paint.ts) */
   palette?: Palette;
+  /** The font under "app" (default "Shantell Sans, cursive"); "classes" leaves fonts to the page */
+  fontFamily?: string;
   /** Draw the title inside the chart (default true) */
   title?: boolean;
   /** Draw the series key below the chart (default true); it adds to the height */
@@ -116,6 +118,12 @@ function readOptions(opts: RenderOptions) {
       `Chart: palette must be "app" or "classes", not ${JSON.stringify(palette)}`
     );
   }
+  const fontFamily = opts.fontFamily ?? APP_FONT_FAMILY;
+  if (typeof fontFamily !== "string" || fontFamily.trim() === "") {
+    throw new TypeError(
+      `Chart: fontFamily must be a font-family list, not ${JSON.stringify(fontFamily)}`
+    );
+  }
   const precision = opts.precision;
   if (
     precision !== undefined &&
@@ -138,6 +146,7 @@ function readOptions(opts: RenderOptions) {
     width: positive(opts.width ?? 480, "width"),
     height: positive(opts.height ?? 280, "height"),
     palette,
+    fontFamily,
     charWidth: positive(opts.charWidth ?? 0.6, "charWidth"),
     sizes,
     precision,
@@ -155,7 +164,7 @@ export function renderTree(
   opts: RenderOptions = {}
 ): RenderedTree {
   const chart = readChartDef(def);
-  const { width, height, palette, charWidth, sizes, precision } =
+  const { width, height, palette, fontFamily, charWidth, sizes, precision } =
     readOptions(opts);
   const showTitle = (opts.title ?? true) && chart.title !== "";
   const showLegend = opts.legend ?? true;
@@ -245,7 +254,7 @@ export function renderTree(
   const hachureAngle = (series: number) =>
     -41 + 60 * Math.floor(series / colors);
   const sketch = new Sketch(chart.seed, palette, precision);
-  const text = textMaker(palette, sizes);
+  const text = textMaker(palette, sizes, fontFamily);
   const out: SvgElement[] = [];
 
   const xCenters = renderer.draw({

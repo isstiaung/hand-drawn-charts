@@ -1,7 +1,7 @@
 /**
  * How the chart is coloured.
  *
- * - "app": literal colours and the xkcd font, as the editor draws it.
+ * - "app": literal colours and a hand-drawn font, as the editor draws it.
  * - "classes": no colours or fonts at all. Every stroke and fill is
  *   currentColor with a class (sk-ink, sk-grid, sk-zero, sk-c0…sk-c3) and
  *   text carries a role class, so the host page's CSS styles it.
@@ -29,7 +29,8 @@ export const APP_SERIES_COLORS = [
 const CLASS_SERIES = 4;
 const APP_INKS = { ink: "black", grid: "#ddd", zero: "#555", paper: "white" };
 
-export const APP_FONT_FAMILY = "xkcd, cursive";
+/** The "app" palette's font unless the fontFamily option names another */
+export const APP_FONT_FAMILY = "Shantell Sans, cursive";
 
 export const seriesInk = (index: number): Ink => `s${index}`;
 

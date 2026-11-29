@@ -4,32 +4,37 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { tooltipHidden, tooltipTransition } from "@/lib/machines/tooltip";
 import { useChartStore } from "@/lib/store";
 import { useChartDimensions } from "./charts/shared/useChartDimensions";
-import { FONT_FAMILY, FONT_NAME } from "./charts/shared/config";
+import { fontStack } from "@/lib/fonts";
+import type { ChartFont } from "@/lib/types";
 import { formatValue } from "@/lib/chart/format";
 import RoughChart from "./charts/RoughChart";
 
-/** True once the chart font is loaded (or failed to), so text measures right. */
-function useChartFontLoaded() {
-  const [loaded, setLoaded] = useState(false);
+/**
+ * True once the chart's font is loaded (or failed to), so text measures
+ * right; false again while a newly picked font loads.
+ */
+function useChartFontLoaded(font: ChartFont) {
+  const [loaded, setLoaded] = useState<ChartFont | null>(null);
 
   useEffect(() => {
     let active = true;
     const done = () => {
-      if (active) setLoaded(true);
+      if (active) setLoaded(font);
     };
-    document.fonts.load(`14px ${FONT_NAME}`).then(done, done);
+    document.fonts.load(`14px ${fontStack(font)}`).then(done, done);
     return () => {
       active = false;
     };
-  }, []);
+  }, [font]);
 
-  return loaded;
+  return loaded === font;
 }
 
 export default function ChartCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useChartDimensions(containerRef);
-  const fontLoaded = useChartFontLoaded();
+  const font = useChartStore((s) => s.font);
+  const fontLoaded = useChartFontLoaded(font);
   const [tooltipState, onTooltip] = useReducer(
     tooltipTransition,
     tooltipHidden
@@ -92,6 +97,7 @@ export default function ChartCanvas() {
           yLabel={yLabel}
           roughness={roughness}
           fillStyle={fillStyle}
+          font={font}
           seed={seed}
           fontLoaded={fontLoaded}
           onTooltip={onTooltip}
@@ -106,7 +112,7 @@ export default function ChartCanvas() {
             left: tooltip.x + (flipX ? -12 : 12),
             top: tooltip.y + (flipY ? -12 : 12),
             transform: `translate(${flipX ? "-100%" : "0"}, ${flipY ? "-100%" : "0"})`,
-            fontFamily: FONT_FAMILY,
+            fontFamily: fontStack(font),
           }}
         >
           <div className="font-bold text-sm mb-1 break-words">
