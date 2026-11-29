@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer } from "react";
 import { exportChart, type ExportFormat } from "@/lib/export";
+import { exportIdle, exportTransition } from "@/lib/machines/exportFlow";
 import { useChartStore } from "@/lib/store";
+import { useAfter } from "./hooks";
 
 const formats: { value: ExportFormat; label: string }[] = [
   { value: "png", label: "PNG" },
@@ -11,42 +13,43 @@ const formats: { value: ExportFormat; label: string }[] = [
 ];
 
 export default function ExportButton() {
-  const title = useChartStore((s) => s.title);
-  const [exporting, setExporting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, dispatch] = useReducer(exportTransition, exportIdle);
+  const exporting = state.status === "exporting";
 
+  // The export runs as the effect of entering `exporting`; a second click
+  // meanwhile is a START the machine ignores, so it makes no second file
   useEffect(() => {
-    if (!error) return;
-    const timer = setTimeout(() => setError(null), 5000);
-    return () => clearTimeout(timer);
-  }, [error]);
+    if (state.status !== "exporting") return;
+    exportChart(state.format, useChartStore.getState().title).then(
+      () => dispatch({ type: "DONE" }),
+      (err) => {
+        console.error("Export failed:", err);
+        dispatch({
+          type: "FAILED",
+          message: "Export failed. Please try again.",
+        });
+      }
+    );
+  }, [state]);
 
-  const handleExport = async (format: ExportFormat) => {
-    // Close the daisyUI focus-based dropdown
-    (document.activeElement as HTMLElement | null)?.blur();
-    if (exporting) return;
-    setExporting(true);
-    setError(null);
-    try {
-      await exportChart(format, title);
-    } catch (err) {
-      console.error("Export failed:", err);
-      setError("Export failed. Please try again.");
-    } finally {
-      setExporting(false);
-    }
-  };
+  const dismiss = useCallback(() => dispatch({ type: "DISMISS" }), []);
+  useAfter(state.status === "failed" ? state : null, 5000, dismiss);
 
   return (
-    <div className="dropdown dropdown-end w-full">
+    <div
+      className="dropdown dropdown-end w-full"
+      data-machine="export"
+      data-state={state.status}
+    >
       <div
         tabIndex={0}
         role="button"
         aria-haspopup="menu"
         aria-disabled={exporting}
+        aria-busy={exporting}
         className="btn btn-sm btn-secondary w-full"
       >
-        {exporting ? "Exporting..." : "Export"}
+        {exporting ? `Exporting ${state.format.toUpperCase()}…` : "Export"}
       </div>
       <ul
         tabIndex={0}
@@ -57,7 +60,11 @@ export default function ExportButton() {
             <button
               type="button"
               disabled={exporting}
-              onClick={() => handleExport(f.value)}
+              onClick={() => {
+                // Close the daisyUI focus-based dropdown
+                (document.activeElement as HTMLElement | null)?.blur();
+                dispatch({ type: "START", format: f.value });
+              }}
             >
               {f.label}
             </button>
@@ -65,10 +72,10 @@ export default function ExportButton() {
         ))}
       </ul>
 
-      {error && (
+      {state.status === "failed" && (
         <div className="toast toast-end z-50">
           <div role="alert" className="alert alert-error text-sm">
-            {error}
+            {state.message}
           </div>
         </div>
       )}

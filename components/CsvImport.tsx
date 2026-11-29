@@ -1,11 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { parseCsvFile, parseCsvText, type CsvParseResult } from "@/lib/csv";
+import {
+  importIdle,
+  importMessage,
+  importTransition,
+} from "@/lib/machines/importFlow";
 import { useChartStore } from "@/lib/store";
 import { isTextField } from "./hooks";
-
-type Status = { kind: "success" | "error"; message: string } | null;
 
 const ACCEPTED_FILES =
   ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain";
@@ -14,24 +24,33 @@ export default function CsvImport() {
   const importCsvData = useChartStore((s) => s.importCsvData);
   const [dragging, setDragging] = useState(false);
   const [pasteText, setPasteText] = useState("");
-  const [status, setStatus] = useState<Status>(null);
+  const [state, dispatch] = useReducer(importTransition, importIdle);
+  const latest = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pasteId = useId();
+  const message = importMessage(state);
 
+  // The newest import wins (lib/machines/importFlow.ts): a slow file that
+  // finishes after newer pasted cells is dropped, not applied over them
   const importFrom = useCallback(
     async (read: () => Promise<CsvParseResult>, source: string) => {
+      const id = ++latest.current;
+      dispatch({ type: "START", id, source });
       try {
         const { labels, seriesNames, data } = await read();
+        if (id !== latest.current) return false;
         importCsvData(labels, seriesNames, data);
-        const rows = `${labels.length} row${labels.length === 1 ? "" : "s"}`;
-        setStatus({
-          kind: "success",
-          message: `Imported ${rows} × ${seriesNames.length} series from ${source}.`,
+        dispatch({
+          type: "LOADED",
+          id,
+          rows: labels.length,
+          series: seriesNames.length,
         });
         return true;
       } catch (err) {
-        setStatus({
-          kind: "error",
+        dispatch({
+          type: "FAILED",
+          id,
           message: err instanceof Error ? err.message : "Failed to read data",
         });
         return false;
@@ -74,7 +93,12 @@ export default function CsvImport() {
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      className="flex flex-col gap-2"
+      data-machine="import"
+      data-state={state.status}
+      aria-busy={state.status === "reading"}
+    >
       <h2 className="text-sm font-bold">Import Data</h2>
       <button
         type="button"
@@ -137,12 +161,12 @@ export default function CsvImport() {
         </button>
       )}
 
-      {status && (
+      {message && (
         <p
-          role={status.kind === "error" ? "alert" : "status"}
-          className={`text-xs ${status.kind === "error" ? "text-error" : "text-base-content/70"}`}
+          role={state.status === "failed" ? "alert" : "status"}
+          className={`text-xs ${state.status === "failed" ? "text-error" : "text-base-content/70"}`}
         >
-          {status.message}
+          {message}
         </p>
       )}
     </div>

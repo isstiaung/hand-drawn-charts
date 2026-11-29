@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
+import { tooltipHidden, tooltipTransition } from "@/lib/machines/tooltip";
 import { useChartStore } from "@/lib/store";
 import { useChartDimensions } from "./charts/shared/useChartDimensions";
 import { FONT_FAMILY, FONT_NAME } from "./charts/shared/config";
 import { formatValue } from "./charts/shared/format";
 import RoughChart from "./charts/RoughChart";
-import type { TooltipData } from "@/lib/types";
 
 /** True once the chart font is loaded (or failed to), so text measures right. */
 function useChartFontLoaded() {
@@ -30,7 +30,12 @@ export default function ChartCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useChartDimensions(containerRef);
   const fontLoaded = useChartFontLoaded();
-  const [tooltip, setTooltip] = useState<TooltipData | null>(null);
+  const [tooltipState, onTooltip] = useReducer(
+    tooltipTransition,
+    tooltipHidden
+  );
+  const tooltip = tooltipState.status === "shown" ? tooltipState.tip : null;
+  const shown = tooltipState.status === "shown";
 
   const chartType = useChartStore((s) => s.chartType);
   const rows = useChartStore((s) => s.rows);
@@ -42,19 +47,16 @@ export default function ChartCanvas() {
   const fillStyle = useChartStore((s) => s.fillStyle);
   const seed = useChartStore((s) => s.seed);
 
-  const showTooltip = useCallback((data: TooltipData) => setTooltip(data), []);
-  const hideTooltip = useCallback(() => setTooltip(null), []);
-
   // Tapping elsewhere or pressing Escape dismisses the tooltip
   useEffect(() => {
-    if (!tooltip) return;
+    if (!shown) return;
     const onPointerDown = (e: PointerEvent) => {
       if (!(e.target instanceof Element && e.target.closest(".row-target"))) {
-        setTooltip(null);
+        onTooltip({ type: "DISMISS" });
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTooltip(null);
+      if (e.key === "Escape") onTooltip({ type: "DISMISS" });
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -62,7 +64,7 @@ export default function ChartCanvas() {
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [tooltip]);
+  }, [shown]);
 
   // Flip the tooltip to the other side of the pointer near the right/bottom
   const flipX = tooltip ? tooltip.x > width / 2 : false;
@@ -72,6 +74,9 @@ export default function ChartCanvas() {
     <div
       ref={containerRef}
       id="chart-container"
+      data-machine="tooltip"
+      data-state={tooltipState.status}
+      data-via={shown ? tooltipState.via : undefined}
       className="w-full bg-white rounded-lg relative overflow-hidden"
       style={{ minHeight: 300 }}
     >
@@ -89,8 +94,7 @@ export default function ChartCanvas() {
           fillStyle={fillStyle}
           seed={seed}
           fontLoaded={fontLoaded}
-          onShowTooltip={showTooltip}
-          onHideTooltip={hideTooltip}
+          onTooltip={onTooltip}
         />
       )}
 

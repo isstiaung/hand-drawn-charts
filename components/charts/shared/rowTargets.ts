@@ -1,3 +1,4 @@
+import type { TooltipEvent } from "@/lib/machines/tooltip";
 import type { DataRow, TooltipData } from "@/lib/types";
 import type { Plot } from "../renderers/types";
 import { seriesColor } from "./colors";
@@ -12,8 +13,8 @@ interface RowTargetOptions {
   xCenters: number[];
   rows: DataRow[];
   seriesNames: string[];
-  onShowTooltip: (data: TooltipData) => void;
-  onHideTooltip: () => void;
+  /** Raw pointer/focus events; lib/machines/tooltip.ts decides what they do */
+  onTooltip: (event: TooltipEvent) => void;
 }
 
 /**
@@ -27,8 +28,7 @@ export function addRowTargets({
   xCenters,
   rows,
   seriesNames,
-  onShowTooltip,
-  onHideTooltip,
+  onTooltip,
 }: RowTargetOptions) {
   const layer = svgNode("g", { [EXPORT_EXCLUDE_ATTR]: "" });
   const n = xCenters.length;
@@ -59,27 +59,36 @@ export function addRowTargets({
         .join(", ")}`,
     });
 
-    const show = (x: number, y: number) =>
-      onShowTooltip({ x, y, label: row.label, items });
-    const showAtPointer = (e: PointerEvent) => {
+    const tip = (x: number, y: number): TooltipData => ({
+      x,
+      y,
+      label: row.label,
+      items,
+    });
+    const pointer = (e: PointerEvent) => {
       const box = svg.getBoundingClientRect();
-      show(e.clientX - box.left, e.clientY - box.top);
+      onTooltip({
+        type: "POINTER",
+        pointerType: e.pointerType,
+        tip: tip(e.clientX - box.left, e.clientY - box.top),
+      });
     };
 
-    target.addEventListener("pointerenter", showAtPointer);
-    target.addEventListener("pointermove", showAtPointer);
-    // A touch pointer "leaves" as soon as the finger lifts; keep the tooltip
-    // up until the next tap elsewhere instead
-    target.addEventListener("pointerleave", (e) => {
-      if (e.pointerType !== "touch") onHideTooltip();
-    });
+    target.addEventListener("pointerenter", pointer);
+    target.addEventListener("pointermove", pointer);
+    target.addEventListener("pointerleave", (e) =>
+      onTooltip({ type: "LEAVE", pointerType: e.pointerType })
+    );
     target.addEventListener("focus", () => {
       // Clicks focus too; only keyboard focus anchors the tooltip to the row
       if (target.matches(":focus-visible")) {
-        show(center, plot.top + plot.height / 3);
+        onTooltip({
+          type: "FOCUS",
+          tip: tip(center, plot.top + plot.height / 3),
+        });
       }
     });
-    target.addEventListener("blur", onHideTooltip);
+    target.addEventListener("blur", () => onTooltip({ type: "BLUR" }));
 
     layer.appendChild(target);
   });

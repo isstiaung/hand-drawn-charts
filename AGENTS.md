@@ -1,0 +1,81 @@
+# Hand Drawn Charts: notes for agents
+
+A fully client-side Next.js 15 app (static export, no server code) for
+sketchy charts. See README.md for features and architecture.
+
+## Commands
+
+```bash
+npm run dev        # dev server (http://localhost:3000)
+npm run build      # static site in out/
+npm run preview    # build, then serve out/ through Wrangler as Cloudflare would
+npm test           # Vitest
+npm run lint
+npm run typecheck
+```
+
+Deploys happen only through Cloudflare Workers Builds when Sainath merges
+into `deploy-worker`. Never run `wrangler deploy` or deploy any other way.
+Work goes on a branch; Sainath merges.
+
+## UI flows are explicit state machines
+
+Every flow that spans events, timers or async work is a small machine in
+`lib/machines/`: a discriminated-union state, an event union, and a pure
+`transition(state, event)` function, unit-tested in `machines.test.ts`.
+Components run them with `useReducer`. Each machine's current state is on
+its element as `data-machine="<name>" data-state="<state>"`.
+
+| Machine (`data-machine`) | States (`data-state`) | Code |
+| --- | --- | --- |
+| `app` | `loading`, `ready` (plus `data-storage`: `saving` or `unsaved`) | `app/page.tsx`, `lib/storage.ts` |
+| `chart` (the `<svg>`) | `empty`, `draft` (drawn before the font loaded), `ready` | `components/charts/RoughChart.tsx` |
+| `tooltip` (`#chart-container`) | `hidden`, `shown` (plus `data-via`: `pointer`, `touch`, `keyboard`) | `lib/machines/tooltip.ts` |
+| `import` | `idle`, `reading`, `imported`, `failed` | `lib/machines/importFlow.ts` |
+| `export` | `idle`, `exporting`, `failed` | `lib/machines/exportFlow.ts` |
+| `share` | `idle`, `preparing`, `copied`, `manual`, `failed` | `lib/machines/copyFlow.ts` |
+| `blog-figure` | same as `share` | `lib/machines/copyFlow.ts` |
+| `shared-link` | `opening`, `opened`, `broken` (gone when idle) | `lib/machines/sharedLink.ts` |
+| text inputs (title, axis labels) | `synced`, `pending` | `components/DebouncedInput.tsx` |
+
+Undo grouping (`lib/machines/editGroups.ts`) is a machine too, without a
+DOM state: it decides which edits share an undo step.
+
+When you add a flow, keep to the pattern:
+
+- **States, not flags.** No `isLoading` plus `error` plus `data` side by
+  side: one union, so impossible combinations can't be written.
+- **Handlers dispatch events; the machine decides.** Work without a
+  payload runs as the effect of entering a state (export, copy), so a
+  repeated click is just an event the machine ignores. Work with a payload
+  (a file, a link) carries an id, and a result for an older id is dropped,
+  so the newest wins.
+- **Text comes from the state.** Status messages, button labels and
+  `aria-busy` are derived from it, never set on the side.
+- **Expose it.** Put `data-machine` and `data-state` on the flow's root
+  element, and add it to the table above.
+- **Test the transition function** without a DOM.
+
+Left implicit on purpose, because each is two states, local, and nothing
+waits on it: a number cell's raw text while focused (`DataTable.tsx`), the
+cached font for exports (`lib/export.ts`), chart measuring
+(`useChartDimensions.ts`), the drag-over highlight, and the export menu
+(daisyUI opens it on focus).
+
+## Driving the app in a browser
+
+Wait on states instead of sleeping:
+
+```js
+await page.waitForSelector('[data-machine="app"][data-state="ready"]');
+await page.waitForSelector('svg[data-machine="chart"][data-state="ready"]');
+await page.setInputFiles('input[type="file"]', "data.csv");
+await page.waitForSelector('[data-machine="import"][data-state="imported"]');
+```
+
+The chart font is preloaded, so `page.goto` waits for it by default. To see
+the `draft` state, navigate with `waitUntil: "commit"`.
+
+`npm run build` writes `.next/` too. Running it while `npm run dev` is up
+leaves the dev page serving HTML whose scripts are gone (it never leaves
+`loading`): stop the dev server, delete `.next/`, start it again.

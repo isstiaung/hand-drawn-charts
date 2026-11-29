@@ -14,6 +14,11 @@ interface Props extends Omit<
 /**
  * Text input that commits to `onChange` once typing pauses, so the chart
  * doesn't redraw on every keystroke. Leaving the field commits immediately.
+ *
+ *   synced ─typing→ pending ─pause or blur→ synced
+ *   pending ─outside change (undo, reset, shared link)→ synced, edit dropped
+ *
+ * `data-state` says which, so a test or agent can wait for "synced".
  */
 export default function DebouncedInput({
   value,
@@ -47,6 +52,7 @@ export default function DebouncedInput({
     <input
       type="text"
       {...inputProps}
+      data-state={local === value ? "synced" : "pending"}
       value={local}
       onChange={(e) => {
         setLocal(e.target.value);

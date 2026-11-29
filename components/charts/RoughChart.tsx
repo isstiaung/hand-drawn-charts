@@ -23,7 +23,8 @@ import { groupedBar } from "./renderers/groupedBar";
 import { stackedBar } from "./renderers/stackedBar";
 import { line } from "./renderers/line";
 import type { ChartRenderer, Plot } from "./renderers/types";
-import type { ChartType, DataRow, FillStyle, TooltipData } from "@/lib/types";
+import type { TooltipEvent } from "@/lib/machines/tooltip";
+import type { ChartType, DataRow, FillStyle } from "@/lib/types";
 
 const renderers: Record<ChartType, ChartRenderer> = {
   "grouped-bar": groupedBar,
@@ -53,8 +54,7 @@ interface Props {
   seed: number;
   /** Text is measured for layout, so redraw once the chart font arrives */
   fontLoaded: boolean;
-  onShowTooltip: (data: TooltipData) => void;
-  onHideTooltip: () => void;
+  onTooltip: (event: TooltipEvent) => void;
 }
 
 function RoughChart({
@@ -70,8 +70,7 @@ function RoughChart({
   fillStyle,
   seed,
   fontLoaded,
-  onShowTooltip,
-  onHideTooltip,
+  onTooltip,
 }: Props) {
   const svgRef = useRef<SVGSVGElement>(null);
 
@@ -81,8 +80,10 @@ function RoughChart({
 
     // The hover targets are being replaced, and they can't fire their own
     // pointerleave once removed
-    onHideTooltip();
+    onTooltip({ type: "DISMISS" });
     svg.replaceChildren();
+    // Agents and tests wait for "ready": drawn, with the real font measured
+    svg.dataset.state = "empty";
     if (rows.length === 0 || seriesNames.length === 0) return;
 
     const renderer = renderers[chartType];
@@ -160,18 +161,11 @@ function RoughChart({
       roughness,
     });
 
-    addRowTargets({
-      svg,
-      plot,
-      xCenters,
-      rows,
-      seriesNames,
-      onShowTooltip,
-      onHideTooltip,
-    });
+    addRowTargets({ svg, plot, xCenters, rows, seriesNames, onTooltip });
 
     // Legend wraps to multiple rows, so the svg height is only known now
     svg.setAttribute("height", String(height + legendHeight + 10));
+    svg.dataset.state = fontLoaded ? "ready" : "draft";
   }, [
     chartType,
     width,
@@ -185,8 +179,7 @@ function RoughChart({
     fillStyle,
     seed,
     fontLoaded,
-    onShowTooltip,
-    onHideTooltip,
+    onTooltip,
   ]);
 
   return (
@@ -195,6 +188,7 @@ function RoughChart({
       width={width}
       height={height + LEGEND_HEIGHT}
       role="group"
+      data-machine="chart"
       aria-label={`${chartTypeNames[chartType]}${title ? `: ${title}` : ""}`}
     />
   );

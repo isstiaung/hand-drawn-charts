@@ -95,6 +95,12 @@ State lives in a Zustand store (`lib/store.ts`) with LocalStorage persistence
 and zundo undo history. Anything loaded from outside — saved sessions and share
 links — passes through `sanitizeSnapshot` (`lib/snapshot.ts`) first.
 
+Multi-step UI flows (importing, exporting, copying links, opening a shared
+link, the tooltip, undo grouping) are explicit state machines in
+`lib/machines/`: pure, unit-tested transition functions, with each one's
+current state exposed on the page as `data-machine`/`data-state` so tests and
+agents can wait on it. [AGENTS.md](AGENTS.md) lists them and the conventions.
+
 ## License
 
 The source code is MIT licensed — see [LICENSE](LICENSE).
