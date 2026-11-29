@@ -23,7 +23,8 @@ export const CHART_FONT_INFO: Record<ChartFont, ChartFontInfo> = {
     label: "Shantell Sans",
     family: "Shantell Sans",
     file: "/fonts/shantell-sans.woff2",
-    charWidth: 0.65,
+    // Measured: 0.50 to 0.62 across real labels, 0.55 on average
+    charWidth: 0.58,
     credit:
       "Text set in Shantell Sans, (c) 2022 The Shantell Sans Project Authors, under the SIL Open Font License 1.1: https://openfontlicense.org",
   },

@@ -8,6 +8,7 @@ import {
   type Box,
   type Segment,
 } from "./obstacles";
+import { graphemes } from "./horizontal";
 import type { Plot } from "./renderers/types";
 import { stackSegments } from "./scales";
 import type { Sketch } from "./sketch";
@@ -31,6 +32,8 @@ interface NotesOptions {
   letter: number;
   /** Text already written (a target's label) and lines to keep off */
   avoid?: { boxes: Box[]; segments: Segment[] };
+  /** Measures text (version 4 notes): the page's own, or the estimate */
+  measure?: (texts: string[], size: number) => number[];
 }
 
 /** Text drawn over marks keeps a halo of the paper colour around it */
@@ -118,6 +121,11 @@ export function drawNotes(o: NotesOptions) {
         : rowPosition(note.row);
     const [ax, ay] = o.horizontal ? [v, pos] : [pos, v];
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
+
+    if (chart.version >= 4) {
+      drawNoteV4(o, i, note.text, ax, ay, { boxes, segments, soft, placed });
+      return;
+    }
 
     // Try eight spots around the point (four diagonals, near and far) and
     // take the one whose text crosses the fewest marks, other notes and
@@ -245,4 +253,236 @@ export function drawNotes(o: NotesOptions) {
       );
     }
   });
+}
+
+/** Where marks, lines and written text already are, for a note to avoid */
+interface Taken {
+  boxes: Box[];
+  segments: Segment[];
+  /** Lines to keep off, less firmly: a target's */
+  soft: Segment[];
+  /** Text already written; the new note's box is added */
+  placed: Box[];
+}
+
+/** A note longer than this share of the plot wraps onto two lines */
+const WRAP_SHARE = 0.45;
+
+/** Splits a note into one or two lines, each cut to fit `maxWidth` */
+function noteLines(
+  text: string,
+  widthOf: (text: string) => number,
+  maxWidth: number,
+  wrapWidth: number
+): string[] {
+  const cut = (t: string) => {
+    const w = widthOf(t);
+    if (w <= maxWidth) return t;
+    const g = graphemes(t);
+    const keep = Math.max(1, Math.floor((g.length * maxWidth) / w) - 1);
+    return `${g.slice(0, keep).join("")}…`;
+  };
+  const words = text.split(" ");
+  if (widthOf(text) <= wrapWidth || words.length < 2) return [cut(text)];
+  // The split at a space that leaves the longer line shortest
+  let best = [text];
+  let longest = Infinity;
+  for (let k = 1; k < words.length; k++) {
+    const lines = [words.slice(0, k).join(" "), words.slice(k).join(" ")];
+    const widest = Math.max(...lines.map(widthOf));
+    if (widest < longest) {
+      longest = widest;
+      best = lines;
+    }
+  }
+  return best.map(cut);
+}
+
+/**
+ * Version 4's note: one or two lines, as near its point as a clear spot
+ * allows (it tries every side at growing distances, weighing distance
+ * against what the text would cover), and an arrow that leaves from the
+ * text's nearest edge and curves away from it, never through it.
+ */
+function drawNoteV4(
+  o: NotesOptions,
+  i: number,
+  text: string,
+  ax: number,
+  ay: number,
+  taken: Taken
+) {
+  const { plot, sketch, out } = o;
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  // Measured where the page can, a touch generous for the halo
+  const widthOf = (t: string) =>
+    o.measure
+      ? o.measure([t], o.fontSize)[0] + 4
+      : graphemes(t).length * o.fontSize * o.letter;
+  const lines = noteLines(
+    text,
+    widthOf,
+    plot.width - 8,
+    Math.max(plot.width * WRAP_SHARE, o.fontSize * 7)
+  );
+  const lineGap = o.fontSize * 1.2;
+  const width = Math.max(...lines.map(widthOf));
+  const height = o.fontSize * 1.05 + (lines.length - 1) * lineGap;
+
+  // Each side of the point, at growing distances: its box, and where its
+  // text is anchored
+  type Spot = { box: Box; anchor: "start" | "middle" | "end"; d: number };
+  const spots: Spot[] = [];
+  const sides: [number, number][] = [
+    [1, -1],
+    [-1, -1],
+    [1, 1],
+    [-1, 1],
+    [0, -1],
+    [0, 1],
+    [1, 0],
+    [-1, 0],
+  ];
+  // Never so near that the arrow would be too short to read as one
+  for (const d of [30, 40, 54, 72, 96, 128]) {
+    for (const [dx, dy] of sides) {
+      // The box's corner (or edge) nearest the point sits d away from it
+      const left =
+        dx > 0
+          ? ax + d * 0.75
+          : dx < 0
+            ? ax - d * 0.75 - width
+            : ax - width / 2;
+      const top =
+        dy > 0
+          ? ay + d * 0.75
+          : dy < 0
+            ? ay - d * 0.75 - height
+            : ay - height / 2;
+      // Kept inside the plot, as near as it can be
+      const l = Math.min(Math.max(left, plot.left + 2), right - 2 - width);
+      const t = Math.min(
+        Math.max(top, plot.top - o.fontSize * 0.5),
+        bottom - 4 - height
+      );
+      spots.push({
+        box: [l, t, l + width, t + height],
+        anchor: dx > 0 ? "start" : dx < 0 ? "end" : "middle",
+        d,
+      });
+    }
+  }
+  // Room for the halo, and for a hand-drawn line's wobble off its points
+  const pad = 5;
+  const score = ({ box, d }: Spot) => {
+    const grown: Box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
+    const point: Box = [ax - 6, ay - 6, ax + 6, ay + 6];
+    return (
+      taken.boxes.reduce((sum, b) => sum + overlap(grown, b), 0) * 2 +
+      taken.segments.filter((seg) => crosses(seg, grown)).length * 500 +
+      taken.placed.reduce((sum, b) => sum + overlap(grown, b) * 40, 0) +
+      taken.soft.filter((seg) => crosses(seg, grown)).length * 120 +
+      // Never over the point itself
+      overlap(grown, point) * 50 +
+      // Nearer is better: a long arrow is worth avoiding
+      d * 3
+    );
+  };
+  const best = spots.reduce((a, b) => (score(b) < score(a) ? b : a));
+  const box = best.box;
+  taken.placed.push(box);
+
+  const x =
+    best.anchor === "start"
+      ? box[0]
+      : best.anchor === "end"
+        ? box[2]
+        : (box[0] + box[2]) / 2;
+  lines.forEach((line, k) => {
+    out.push(
+      o.text(
+        "annotation",
+        {
+          x,
+          y: box[1] + o.fontSize * 0.8 + k * lineGap,
+          "text-anchor": best.anchor,
+        },
+        line,
+        o.halo ? HALO : {}
+      )
+    );
+  });
+
+  // The arrow leaves from the point of the text's box nearest the point
+  const sx = Math.min(Math.max(ax, box[0] - 3), box[2] + 3);
+  const sy = Math.min(Math.max(ay, box[1] - 3), box[3] + 3);
+  const dx = ax - sx;
+  const dy = ay - sy;
+  const length = Math.hypot(dx, dy);
+  if (length < 8) return;
+  const ux = dx / length;
+  const uy = dy / length;
+  const ex = ax - ux * 6;
+  const ey = ay - uy * 6;
+  // It bows a little, to the side away from the text; straight if both
+  // sides would cross it
+  const inside = (px: number, py: number) =>
+    px > box[0] && px < box[2] && py > box[1] && py < box[3];
+  const through = (mx: number, my: number) => {
+    for (let k = 1; k < 10; k++) {
+      const t = k / 10;
+      const px = (1 - t) ** 2 * sx + 2 * (1 - t) * t * mx + t * t * ex;
+      const py = (1 - t) ** 2 * sy + 2 * (1 - t) * t * my + t * t * ey;
+      if (inside(px, py)) return true;
+    }
+    return false;
+  };
+  const bend = Math.min(length / 6, 18);
+  const cx = (box[0] + box[2]) / 2;
+  const cy = (box[1] + box[3]) / 2;
+  const options = [1, -1].map((side) => ({
+    mx: (sx + ex) / 2 - uy * bend * side,
+    my: (sy + ey) / 2 + ux * bend * side,
+  }));
+  // The side farther from the text's middle first
+  options.sort(
+    (a, b) =>
+      Math.hypot(b.mx - cx, b.my - cy) - Math.hypot(a.mx - cx, a.my - cy)
+  );
+  const { mx, my } = options.find((c) => !through(c.mx, c.my)) ?? {
+    mx: (sx + ex) / 2,
+    my: (sy + ey) / 2,
+  };
+  out.push(
+    sketch.curve(
+      `note-${i}`,
+      [
+        [sx, sy],
+        [mx, my],
+        [ex, ey],
+      ],
+      LEADER
+    )
+  );
+  const hx = ex - mx;
+  const hy = ey - my;
+  const h = Math.hypot(hx, hy) || 1;
+  for (const [side, angle] of [
+    ["a", 0.5],
+    ["b", -0.5],
+  ] as const) {
+    const cos = Math.cos(Math.PI - angle);
+    const sin = Math.sin(Math.PI - angle);
+    out.push(
+      sketch.line(
+        `note-${i}-${side}`,
+        ex,
+        ey,
+        ex + ((hx * cos - hy * sin) / h) * 8,
+        ey + ((hx * sin + hy * cos) / h) * 8,
+        { ...LEADER, roughness: 0.5 }
+      )
+    );
+  }
 }

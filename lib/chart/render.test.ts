@@ -190,7 +190,7 @@ describe("renderChart", () => {
     expect(renderChart({ ...def, v: 1 }, BLOG).body).toBe(
       renderChart(def, BLOG).body
     );
-    expect(() => renderChart({ ...def, v: 4 }, BLOG)).toThrow(/version 4/);
+    expect(() => renderChart({ ...def, v: 5 }, BLOG)).toThrow(/version 5/);
   });
 
   it("keeps version 1 to what it always meant: newer fields need v: 2", () => {

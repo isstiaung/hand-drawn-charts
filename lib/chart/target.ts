@@ -183,6 +183,8 @@ export function drawTargetLabel(
     halo: Record<string, string | number>;
     /** A letter's width as a share of the font size */
     letter: number;
+    /** Measures text (version 4): the page's own, or the estimate */
+    measure?: (texts: string[], size: number) => number[];
   }
 ): { boxes: Box[]; segments: Segment[] } {
   const { chart, text, out, plot, valueScale } = o;
@@ -205,7 +207,11 @@ export function drawTargetLabel(
   const chars = Array.from(t.label);
   const label =
     chars.length > fit ? `${chars.slice(0, fit - 1).join("")}…` : t.label;
-  const width = Math.min(chars.length, fit) * letter;
+  // Version 4 measures it where the page can
+  const width =
+    chart.version >= 4 && o.measure
+      ? Math.min(o.measure([label], o.fontSize)[0] + 4, plot.width - 8)
+      : Math.min(chars.length, fit) * letter;
   const size = o.fontSize;
   const low = (y: number) => y + size + 6 <= bottom - 2;
 
@@ -233,6 +239,32 @@ export function drawTargetLabel(
     at(right - 4, "end");
     at(plot.left + 4, "start");
     at(plot.left + plot.width / 2, "middle");
+  } else if (chart.version >= 4) {
+    // Version 4: against the line, a corner of the label touching it, so
+    // the line runs away from the text: above and to the left of a rising
+    // line, below and to the right (mirrored for a falling one). Spots run
+    // back from the line's end
+    const rising = line[line.length - 1][1] <= line[0][1];
+    const along = (f: number): [number, number] => {
+      const x = line[0][0] + (line[line.length - 1][0] - line[0][0]) * f;
+      const k = Math.max(
+        1,
+        line.findIndex(([px]) => px >= x)
+      );
+      const [x0, y0] = line[k - 1];
+      const [x1, y1] = line[k] ?? line[k - 1];
+      return [x, x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)];
+    };
+    for (const f of [1, 0.85, 0.7, 0.55, 0.4]) {
+      const [x, y] = along(f);
+      const upper: Spot = rising
+        ? { x: x - 4, y: y - 5, anchor: "end" }
+        : { x: x + 4, y: y - 5, anchor: "start" };
+      const lower: Spot = rising
+        ? { x: x + 4, y: y + size + 2, anchor: "start" }
+        : { x: x - 4, y: y + size + 2, anchor: "end" };
+      pair(upper, lower);
+    }
   } else {
     const [x, y] = line[line.length - 1];
     // Below a rising line, the line is lower under the label's left end

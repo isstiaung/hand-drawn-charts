@@ -2029,7 +2029,7 @@ function drawTargetLabel(o2) {
   const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
   const chars = Array.from(t4.label);
   const label = chars.length > fit ? `${chars.slice(0, fit - 1).join("")}\u2026` : t4.label;
-  const width = Math.min(chars.length, fit) * letter;
+  const width = chart.version >= 4 && o2.measure ? Math.min(o2.measure([label], o2.fontSize)[0] + 4, plot.width - 8) : Math.min(chars.length, fit) * letter;
   const size = o2.fontSize;
   const low = (y2) => y2 + size + 6 <= bottom - 2;
   const last = chart.rows[chart.rows.length - 1].values;
@@ -2050,6 +2050,24 @@ function drawTargetLabel(o2) {
     at2(right - 4, "end");
     at2(plot.left + 4, "start");
     at2(plot.left + plot.width / 2, "middle");
+  } else if (chart.version >= 4) {
+    const rising = line2[line2.length - 1][1] <= line2[0][1];
+    const along = (f2) => {
+      const x2 = line2[0][0] + (line2[line2.length - 1][0] - line2[0][0]) * f2;
+      const k2 = Math.max(
+        1,
+        line2.findIndex(([px]) => px >= x2)
+      );
+      const [x0, y0] = line2[k2 - 1];
+      const [x1, y1] = line2[k2] ?? line2[k2 - 1];
+      return [x2, x1 === x0 ? y1 : y0 + (y1 - y0) * (x2 - x0) / (x1 - x0)];
+    };
+    for (const f2 of [1, 0.85, 0.7, 0.55, 0.4]) {
+      const [x2, y2] = along(f2);
+      const upper = rising ? { x: x2 - 4, y: y2 - 5, anchor: "end" } : { x: x2 + 4, y: y2 - 5, anchor: "start" };
+      const lower = rising ? { x: x2 + 4, y: y2 + size + 2, anchor: "start" } : { x: x2 - 4, y: y2 + size + 2, anchor: "end" };
+      pair(upper, lower);
+    }
   } else {
     const [x2, y2] = line2[line2.length - 1];
     const [x0, y0] = line2[line2.length - 2] ?? line2[0];
@@ -2090,11 +2108,12 @@ function drawTargetLabel(o2) {
 
 // lib/chart/axes.ts
 var MAX_LABEL_CHARS = 16;
-function xLabelLayout(labels, plotWidth, charWidth, measured) {
+function xLabelLayout(labels, plotWidth, charWidth, measured, tight = false) {
   if (measured) {
     const widest = Math.max(0, ...measured);
     const rotate2 = widest > plotWidth / Math.max(labels.length, 1) - 3;
-    return { rotate: rotate2, extraHeight: rotate2 ? Math.round(widest * 0.5) + 12 : 0 };
+    const extra = tight ? Math.round(widest * 0.5 - charWidth * 0.6) : Math.round(widest * 0.5) + 12;
+    return { rotate: rotate2, extraHeight: rotate2 ? Math.max(0, extra) : 0 };
   }
   const maxChars = Math.min(
     labels.reduce((longest, l2) => Math.max(longest, Array.from(l2).length), 0),
@@ -2204,7 +2223,14 @@ function drawAxes(ctx, xCenters) {
 }
 
 // lib/chart/def.ts
-var CHART_DEF_VERSION = 3;
+var CHART_DEF_VERSION = 4;
+function version4Features(def) {
+  const used = [];
+  if (def.min != null) used.push('"min"');
+  if (def.max != null) used.push('"max"');
+  if (def.unitTicks != null) used.push('"unitTicks"');
+  return used;
+}
 function version3Features(def) {
   return def.unitBefore != null ? ['"unitBefore"'] : [];
 }
@@ -2287,9 +2313,9 @@ function readChartDef(input) {
   }
   const def = input;
   const v2 = def.v ?? 1;
-  if (v2 !== 1 && v2 !== 2 && v2 !== 3) {
+  if (v2 !== 1 && v2 !== 2 && v2 !== 3 && v2 !== 4) {
     fail(
-      `version ${JSON.stringify(v2)} isn't supported (this renderer reads versions 1 to 3)`
+      `version ${JSON.stringify(v2)} isn't supported (this renderer reads versions 1 to 4)`
     );
   }
   if (v2 === 1) {
@@ -2299,6 +2325,10 @@ function readChartDef(input) {
   if (v2 < 3) {
     const used = version3Features(def);
     if (used.length) fail(`${used.join(", ")} needs "v": 3`);
+  }
+  if (v2 < 4) {
+    const used = version4Features(def);
+    if (used.length) fail(`${used.join(", ")} needs "v": 4`);
   }
   if (def.type !== void 0 && def.type !== "sketch") {
     fail(`type ${JSON.stringify(def.type)} isn't "sketch"`);
@@ -2433,6 +2463,30 @@ function readChartDef(input) {
   if (typeof roughness !== "number" || !Number.isFinite(roughness)) {
     fail("roughness must be a number");
   }
+  const end = (field) => {
+    const value2 = def[field];
+    if (value2 == null) return null;
+    if (typeof value2 !== "number" || !Number.isFinite(value2)) {
+      fail(`"${field}" must be a number`);
+    }
+    if (Math.abs(value2) > MAX_VALUE) fail(`"${field}" is beyond \xB1${MAX_VALUE}`);
+    if (isPartChart(chart)) {
+      fail(`"${field}" doesn't apply to a ${chart}`);
+    }
+    if (scale === "log" && value2 < MIN_LOG_VALUE) {
+      fail(`a "log" scale needs "${field}" above 0`);
+    }
+    return value2;
+  };
+  const min2 = end("min");
+  const max2 = end("max");
+  if (min2 !== null && max2 !== null && min2 >= max2) {
+    fail(`"min" (${min2}) must be less than "max" (${max2})`);
+  }
+  const unitTicks = def.unitTicks ?? null;
+  if (unitTicks !== null && unitTicks !== "last" && unitTicks !== "all") {
+    fail(`unitTicks ${JSON.stringify(unitTicks)} isn't "last" or "all"`);
+  }
   const unit2 = text(def.unit, "unit");
   const unitBefore = def.unitBefore ?? isCurrency(unit2);
   if (typeof unitBefore !== "boolean") {
@@ -2460,10 +2514,43 @@ function readChartDef(input) {
     seed,
     unit: unit2,
     // Older versions always wrote it after, unspaced
-    unitBefore: v2 >= 3 && unitBefore
+    unitBefore: v2 >= 3 && unitBefore,
+    min: min2,
+    max: max2,
+    unitTicks
   };
 }
 var isCurrency = (unit2) => /^\p{Lu}{0,3}\p{Sc}$/u.test(unit2.trim());
+
+// lib/chart/ends.ts
+function axisEnds(chart, values) {
+  const percent = chart.unit.trim() === "%";
+  const unit2 = chart.unit.trim();
+  const word = chart.unitBefore ? /\p{L}$/u : /^\p{L}/u;
+  return {
+    once: chart.unitTicks === "last" || chart.unitTicks === null && word.test(unit2) && unit2 !== "x",
+    ends: ([lo, hi], zeroBaseline) => {
+      if (percent && chart.max === null && values.every((v2) => v2 <= 100)) {
+        hi = Math.min(hi, 100);
+      }
+      if (percent && chart.min === null && values.every((v2) => v2 >= 0)) {
+        lo = Math.max(lo, 0);
+      }
+      if (chart.min !== null) lo = Math.min(chart.min, ...values);
+      if (chart.max !== null) hi = Math.max(chart.max, ...values);
+      if (zeroBaseline) {
+        lo = Math.min(lo, 0);
+        hi = Math.max(hi, 0);
+      }
+      return lo < hi ? [lo, hi] : [lo, lo + 1];
+    }
+  };
+}
+function unitOnce(full, bare, ticks2) {
+  if (!ticks2 || ticks2.length === 0) return full;
+  const last = Math.max(...ticks2);
+  return (value2) => value2 === last ? full(value2) : bare(value2);
+}
 
 // lib/chart/format.ts
 function tidy(label) {
@@ -3160,6 +3247,10 @@ function drawNotes(o2) {
     const pos = whole && chart.chart === "grouped-bar" ? (band2(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2 : rowPosition(note.row);
     const [ax, ay] = o2.horizontal ? [v2, pos] : [pos, v2];
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
+    if (chart.version >= 4) {
+      drawNoteV4(o2, i2, note.text, ax, ay, { boxes, segments, soft, placed });
+      return;
+    }
     const letter = o2.fontSize * o2.letter;
     const graphemes2 = typeof Intl !== "undefined" && "Segmenter" in Intl ? Array.from(new Intl.Segmenter().segment(note.text), (g2) => g2.segment) : Array.from(note.text);
     const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
@@ -3256,6 +3347,162 @@ function drawNotes(o2) {
       );
     }
   });
+}
+var WRAP_SHARE = 0.45;
+function noteLines(text2, widthOf, maxWidth, wrapWidth) {
+  const cut = (t4) => {
+    const w2 = widthOf(t4);
+    if (w2 <= maxWidth) return t4;
+    const g2 = graphemes(t4);
+    const keep = Math.max(1, Math.floor(g2.length * maxWidth / w2) - 1);
+    return `${g2.slice(0, keep).join("")}\u2026`;
+  };
+  const words = text2.split(" ");
+  if (widthOf(text2) <= wrapWidth || words.length < 2) return [cut(text2)];
+  let best = [text2];
+  let longest = Infinity;
+  for (let k2 = 1; k2 < words.length; k2++) {
+    const lines = [words.slice(0, k2).join(" "), words.slice(k2).join(" ")];
+    const widest = Math.max(...lines.map(widthOf));
+    if (widest < longest) {
+      longest = widest;
+      best = lines;
+    }
+  }
+  return best.map(cut);
+}
+function drawNoteV4(o2, i2, text2, ax, ay, taken) {
+  const { plot, sketch, out } = o2;
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const widthOf = (t4) => o2.measure ? o2.measure([t4], o2.fontSize)[0] + 4 : graphemes(t4).length * o2.fontSize * o2.letter;
+  const lines = noteLines(
+    text2,
+    widthOf,
+    plot.width - 8,
+    Math.max(plot.width * WRAP_SHARE, o2.fontSize * 7)
+  );
+  const lineGap = o2.fontSize * 1.2;
+  const width = Math.max(...lines.map(widthOf));
+  const height = o2.fontSize * 1.05 + (lines.length - 1) * lineGap;
+  const spots = [];
+  const sides = [
+    [1, -1],
+    [-1, -1],
+    [1, 1],
+    [-1, 1],
+    [0, -1],
+    [0, 1],
+    [1, 0],
+    [-1, 0]
+  ];
+  for (const d2 of [30, 40, 54, 72, 96, 128]) {
+    for (const [dx2, dy2] of sides) {
+      const left = dx2 > 0 ? ax + d2 * 0.75 : dx2 < 0 ? ax - d2 * 0.75 - width : ax - width / 2;
+      const top = dy2 > 0 ? ay + d2 * 0.75 : dy2 < 0 ? ay - d2 * 0.75 - height : ay - height / 2;
+      const l2 = Math.min(Math.max(left, plot.left + 2), right - 2 - width);
+      const t4 = Math.min(
+        Math.max(top, plot.top - o2.fontSize * 0.5),
+        bottom - 4 - height
+      );
+      spots.push({
+        box: [l2, t4, l2 + width, t4 + height],
+        anchor: dx2 > 0 ? "start" : dx2 < 0 ? "end" : "middle",
+        d: d2
+      });
+    }
+  }
+  const pad = 5;
+  const score = ({ box: box2, d: d2 }) => {
+    const grown = [box2[0] - pad, box2[1] - pad, box2[2] + pad, box2[3] + pad];
+    const point2 = [ax - 6, ay - 6, ax + 6, ay + 6];
+    return taken.boxes.reduce((sum, b2) => sum + overlap(grown, b2), 0) * 2 + taken.segments.filter((seg) => crosses(seg, grown)).length * 500 + taken.placed.reduce((sum, b2) => sum + overlap(grown, b2) * 40, 0) + taken.soft.filter((seg) => crosses(seg, grown)).length * 120 + // Never over the point itself
+    overlap(grown, point2) * 50 + // Nearer is better: a long arrow is worth avoiding
+    d2 * 3;
+  };
+  const best = spots.reduce((a2, b2) => score(b2) < score(a2) ? b2 : a2);
+  const box = best.box;
+  taken.placed.push(box);
+  const x2 = best.anchor === "start" ? box[0] : best.anchor === "end" ? box[2] : (box[0] + box[2]) / 2;
+  lines.forEach((line2, k2) => {
+    out.push(
+      o2.text(
+        "annotation",
+        {
+          x: x2,
+          y: box[1] + o2.fontSize * 0.8 + k2 * lineGap,
+          "text-anchor": best.anchor
+        },
+        line2,
+        o2.halo ? HALO : {}
+      )
+    );
+  });
+  const sx = Math.min(Math.max(ax, box[0] - 3), box[2] + 3);
+  const sy = Math.min(Math.max(ay, box[1] - 3), box[3] + 3);
+  const dx = ax - sx;
+  const dy = ay - sy;
+  const length = Math.hypot(dx, dy);
+  if (length < 8) return;
+  const ux = dx / length;
+  const uy = dy / length;
+  const ex = ax - ux * 6;
+  const ey = ay - uy * 6;
+  const inside2 = (px, py) => px > box[0] && px < box[2] && py > box[1] && py < box[3];
+  const through = (mx2, my2) => {
+    for (let k2 = 1; k2 < 10; k2++) {
+      const t4 = k2 / 10;
+      const px = (1 - t4) ** 2 * sx + 2 * (1 - t4) * t4 * mx2 + t4 * t4 * ex;
+      const py = (1 - t4) ** 2 * sy + 2 * (1 - t4) * t4 * my2 + t4 * t4 * ey;
+      if (inside2(px, py)) return true;
+    }
+    return false;
+  };
+  const bend = Math.min(length / 6, 18);
+  const cx = (box[0] + box[2]) / 2;
+  const cy = (box[1] + box[3]) / 2;
+  const options = [1, -1].map((side) => ({
+    mx: (sx + ex) / 2 - uy * bend * side,
+    my: (sy + ey) / 2 + ux * bend * side
+  }));
+  options.sort(
+    (a2, b2) => Math.hypot(b2.mx - cx, b2.my - cy) - Math.hypot(a2.mx - cx, a2.my - cy)
+  );
+  const { mx, my } = options.find((c2) => !through(c2.mx, c2.my)) ?? {
+    mx: (sx + ex) / 2,
+    my: (sy + ey) / 2
+  };
+  out.push(
+    sketch.curve(
+      `note-${i2}`,
+      [
+        [sx, sy],
+        [mx, my],
+        [ex, ey]
+      ],
+      LEADER
+    )
+  );
+  const hx = ex - mx;
+  const hy = ey - my;
+  const h2 = Math.hypot(hx, hy) || 1;
+  for (const [side, angle] of [
+    ["a", 0.5],
+    ["b", -0.5]
+  ]) {
+    const cos = Math.cos(Math.PI - angle);
+    const sin = Math.sin(Math.PI - angle);
+    out.push(
+      sketch.line(
+        `note-${i2}-${side}`,
+        ex,
+        ey,
+        ex + (hx * cos - hy * sin) / h2 * 8,
+        ey + (hx * sin + hy * cos) / h2 * 8,
+        { ...LEADER, roughness: 0.5 }
+      )
+    );
+  }
 }
 
 // lib/chart/parts.ts
@@ -3536,13 +3783,38 @@ function drawTimeline(o2) {
   const years = ends.length > 0 && ends.every(
     (t4) => (chart.version >= 3 || Number.isInteger(t4)) && t4 >= 1e3 && t4 <= 3e3
   );
-  const allTicks = scale.ticks(TICKS);
+  let allTicks = scale.ticks(TICKS);
+  const v4 = chart.version >= 4 ? axisEnds(chart, ends) : null;
+  if (v4) {
+    const step = allTicks.length > 1 ? allTicks[1] - allTicks[0] : hi - lo || 1;
+    const lead = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
+    const part = step / (lead < 1.5 ? 2 : lead < 3 ? 4 : 5);
+    const [a2, b2] = v4.ends(
+      [Math.floor(lo / part + 1e-9) * part, Math.ceil(hi / part - 1e-9) * part],
+      false
+    );
+    scale.domain([a2, b2]);
+    if ((b2 - a2) / step > TICKS * 2) {
+      allTicks = scale.ticks(TICKS);
+    } else {
+      allTicks = [];
+      const last = Math.floor(b2 / step + 1e-9);
+      for (let k2 = Math.ceil(a2 / step - 1e-9); k2 <= last; k2++) {
+        allTicks.push(Number((k2 * step).toPrecision(12)));
+      }
+    }
+  }
   const wholeTicks2 = allTicks.filter((t4) => Number.isInteger(t4));
   const ticks2 = years && wholeTicks2.length >= 2 ? wholeTicks2 : allTicks;
   const yearFormat = format(
     `.${ticks2.length > 1 ? precisionFixed(Math.abs(ticks2[1] - ticks2[0])) : 0}f`
   );
-  const formatTick = !years ? tickFormatter(scale, TICKS, o2.unit) : chart.version >= 3 ? (t4) => affix(o2.unit)(yearFormat(t4)) : (t4) => `${t4}${chart.unit}`;
+  const withUnit = (unit3) => !years ? tickFormatter(scale, TICKS, unit3) : chart.version >= 3 ? (t4) => affix(unit3)(yearFormat(t4)) : (t4) => `${t4}${chart.unit}`;
+  const formatTick = unitOnce(
+    withUnit(o2.unit),
+    withUnit(""),
+    v4?.once ? ticks2 : null
+  );
   const tickLabels = ticks2.map(formatTick);
   const lastLabel = o2.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
   const firstLabel = o2.measure(tickLabels.slice(0, 1), sizes.tick)[0] ?? 0;
@@ -4971,7 +5243,7 @@ function readOptions(opts) {
     precision
   };
 }
-function linearAxis(values, zeroBaseline, unit2, version, whole = false) {
+function linearAxis(values, zeroBaseline, unit2, version, whole = false, v4) {
   const yScale = linear2().domain(
     zeroBaseline ? paddedDomain(values) : version >= 2 ? tickable(fittedDomain(values, true)) : fittedDomain(values, false)
   );
@@ -4984,10 +5256,18 @@ function linearAxis(values, zeroBaseline, unit2, version, whole = false) {
       hi
     ]);
   }
+  if (v4) {
+    yScale.domain(v4.ends(yScale.domain(), zeroBaseline));
+  }
+  const yTicks = whole ? wholeTicks(yScale) : yScale.ticks(Y_TICK_COUNT);
   return {
     yScale,
-    yTicks: whole ? wholeTicks(yScale) : yScale.ticks(Y_TICK_COUNT),
-    formatTick: tickFormatter(yScale, Y_TICK_COUNT, unit2)
+    yTicks,
+    formatTick: unitOnce(
+      tickFormatter(yScale, Y_TICK_COUNT, unit2),
+      tickFormatter(yScale, Y_TICK_COUNT, ""),
+      v4?.once ? yTicks : null
+    )
   };
 }
 function wholeTicks(scale) {
@@ -4998,18 +5278,27 @@ function wholeTicks(scale) {
   for (let t4 = Math.ceil(lo); t4 <= Math.floor(hi); t4++) whole.push(t4);
   return whole.length >= 2 ? whole : ticks2;
 }
-function logAxis(values, unit2, version) {
+function logAxis(values, unit2, version, v4) {
   const lo = values.length ? Math.min(...values) : 1;
   const hi = values.length ? Math.max(...values) : 100;
   const yScale = log().domain(lo === hi ? [lo / 10, hi * 10] : [lo, hi]).nice();
-  const [a2, b2] = yScale.domain().map((v2) => Math.round(Math.log10(v2)));
+  if (v4) {
+    yScale.domain(v4.ends(yScale.domain(), false));
+  }
+  const [a2, b2] = yScale.domain().map(
+    (v2, i2) => v4 ? i2 === 0 ? Math.ceil(Math.log10(v2) - 1e-6) : Math.floor(Math.log10(v2) + 1e-6) : Math.round(Math.log10(v2))
+  );
   const every = Math.max(1, Math.ceil((b2 - a2) / (Y_TICK_COUNT + 1)));
   const yTicks = [];
   for (let k2 = a2; k2 <= b2; k2 += every) yTicks.push(10 ** k2);
   return {
     yScale,
     yTicks,
-    formatTick: logTickFormatter(unit2, version)
+    formatTick: unitOnce(
+      logTickFormatter(unit2, version),
+      logTickFormatter("", version),
+      v4?.once ? yTicks : null
+    )
   };
 }
 function renderTree(def, opts = {}) {
@@ -5163,12 +5452,14 @@ function renderTree(def, opts = {}) {
     ...targetValues(chart),
     ...chart.notes.flatMap((n2) => n2.value === null ? [] : [n2.value])
   ];
-  const { yScale, yTicks, formatTick } = chart.scale === "log" ? logAxis(values, unit2, chart.version) : linearAxis(
+  const v4 = chart.version >= 4 ? axisEnds(chart, values) : void 0;
+  const { yScale, yTicks, formatTick } = chart.scale === "log" ? logAxis(values, unit2, chart.version, v4) : linearAxis(
     values,
     renderer.zeroBaseline,
     unit2,
     chart.version,
-    chart.version >= 3 && renderer.yValues(chart).every(Number.isInteger)
+    chart.version >= 3 && renderer.yValues(chart).every(Number.isInteger),
+    v4
   );
   const drawVertical = () => {
     const tickLabelWidth = Math.max(
@@ -5187,7 +5478,8 @@ function renderTree(def, opts = {}) {
       labels,
       plotWidth,
       categoryCharWidth,
-      measured
+      measured,
+      chart.version >= 4
     );
     if (labelLayout.rotate) {
       const firstWidth = Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
@@ -5201,7 +5493,8 @@ function renderTree(def, opts = {}) {
           labels,
           plotWidth,
           categoryCharWidth,
-          measured
+          measured,
+          chart.version >= 4
         );
       }
     }
@@ -5298,7 +5591,8 @@ function renderTree(def, opts = {}) {
     fontSize: sizes.annotation,
     width,
     halo: palette === "app" ? HALO : {},
-    letter: Math.max(0.6, charWidth)
+    letter: Math.max(0.6, charWidth),
+    measure
   }) : void 0;
   drawNotes({
     avoid,
@@ -5312,7 +5606,8 @@ function renderTree(def, opts = {}) {
     horizontal: chart.horizontal,
     fontSize: sizes.annotation,
     halo: palette === "app",
-    letter: Math.max(0.6, charWidth)
+    letter: Math.max(0.6, charWidth),
+    measure
   });
   return finish(slots, axisTitles, chart.series, chart.fill);
 }
