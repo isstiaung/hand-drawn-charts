@@ -1,5 +1,6 @@
 "use client";
 
+import { MAX_NOTES } from "@/lib/chart/def";
 import { useChartStore } from "@/lib/store";
 import { isPartChart } from "@/lib/types";
 import DebouncedInput from "./DebouncedInput";
@@ -96,7 +97,12 @@ export default function NotesEditor() {
       <button
         type="button"
         onClick={addNote}
-        disabled={rows.length === 0}
+        disabled={rows.length === 0 || notes.length >= MAX_NOTES}
+        title={
+          notes.length >= MAX_NOTES
+            ? `A chart takes up to ${MAX_NOTES} notes`
+            : undefined
+        }
         className="btn btn-sm btn-outline"
       >
         + Add Note

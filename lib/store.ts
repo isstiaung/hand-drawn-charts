@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { temporal } from "zundo";
+import { MAX_NOTES } from "./chart/def";
 import { groupEdit, type EditGroup } from "./machines/editGroups";
 import { clampValue, pickSnapshot, sanitizeSnapshot } from "./snapshot";
 import { chartStorage } from "./storage";
@@ -59,9 +60,15 @@ export function editSignature(
     case "xLabel":
     case "yLabel":
     case "roughness":
-    // Typing a target's value or label, a keystroke at a time
-    case "target":
       return changed[0];
+    case "target":
+      // Typing a target's value or label, a keystroke at a time; adding,
+      // removing or reshaping one stands alone
+      // (adding one by typing its first digit groups with the rest)
+      return current.target &&
+        (!past.target || past.target.as === current.target.as)
+        ? "target"
+        : null;
     case "notes": {
       // Typing one note's text; adding, removing or moving one stands alone
       if (past.notes.length !== current.notes.length) return null;
@@ -132,9 +139,17 @@ export const useChartStore = create<ChartStore>()(
             }),
           setLogScale: (logScale) => set({ logScale }),
           addNote: () =>
-            set((state) => ({
-              notes: [...state.notes, { row: 0, series: 0, text: "Look here" }],
-            })),
+            set((state) =>
+              // The renderer draws at most MAX_NOTES
+              state.notes.length >= MAX_NOTES
+                ? {}
+                : {
+                    notes: [
+                      ...state.notes,
+                      { row: 0, series: 0, text: "Look here" },
+                    ],
+                  }
+            ),
           updateNote: (index, change) =>
             set((state) => ({
               notes: state.notes.map((note, i) =>
@@ -258,6 +273,11 @@ export const useChartStore = create<ChartStore>()(
         partialize: (state: ChartStore) => pickSnapshot(state),
         limit: HISTORY_LIMIT,
         handleSet: (handleSet) => (pastState, replace, currentState, delta) => {
+          // A write that changes nothing (tabbing through an empty field) is
+          // no step to undo, and mustn't throw away what redo would bring back
+          const past = pastState as unknown as Record<string, unknown>;
+          const now = currentState as unknown as Record<string, unknown>;
+          if (Object.keys(now).every((key) => past[key] === now[key])) return;
           const signature = replacingChart
             ? null
             : editSignature(pastState as ChartSnapshot, currentState);

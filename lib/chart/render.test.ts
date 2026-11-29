@@ -862,9 +862,13 @@ describe("donuts and waffles", () => {
     expect(slots[0].d).toBe("");
   });
 
-  it("refuses negative parts and options that need an axis", () => {
+  it("draws a negative part as nothing, and refuses options that need an axis", () => {
+    const negative = renderChart(
+      { ...rule, rows: [...rule.rows, { label: "Owed", values: [-5] }] },
+      BLOG
+    );
+    expect(negative.slots.at(-1)!.d).toBe("");
     const bad = [
-      { rows: [{ label: "a", values: [-1] }] },
       { horizontal: true },
       { cumulative: true },
       { target: { value: 5 } },
@@ -998,11 +1002,23 @@ describe("fixes from the adversarial review", () => {
           ...def,
           chart: "line",
           scale: "log",
-          rows: [{ label: "a", values: [1e-323, 1] }],
+          rows: [{ label: "a", values: [1e-305, 1] }],
         },
         BLOG
       )
     ).toThrow(/at least 1e-300/);
+    // Nearer 0 than any normal number, a line's value is drawn as 0
+    expect(() =>
+      renderChart(
+        {
+          ...def,
+          chart: "line",
+          scale: "log",
+          rows: [{ label: "a", values: [1e-323, 1] }],
+        },
+        BLOG
+      )
+    ).toThrow(/above 0/);
   });
 });
 
@@ -1108,5 +1124,109 @@ describe("timelines", () => {
 
   it("draws the same as last time", () => {
     expect(renderChart(life, BLOG).body).toMatchSnapshot("timeline");
+  });
+});
+
+describe("fixes from the second review", () => {
+  it("reads null as not given in version 1, as main always did", () => {
+    const plain = renderChart({ ...def, v: 1 }, BLOG).body;
+    for (const extra of [
+      { target: null },
+      { scale: null },
+      { notes: null },
+      { horizontal: null },
+      { cumulative: null },
+    ]) {
+      expect(
+        renderChart({ ...def, v: 1, ...extra } as unknown as ChartDef, BLOG)
+          .body,
+        JSON.stringify(extra)
+      ).toBe(plain);
+    }
+  });
+
+  it("draws a line through values nearer 0 than any normal number", () => {
+    expect(() =>
+      renderChart(
+        {
+          ...def,
+          chart: "line",
+          rows: [{ label: "a", values: [1e-320, 3e-320] }],
+        },
+        BLOG
+      )
+    ).not.toThrow();
+  });
+
+  it("points a note between rows at the line as drawn, on a log axis too", () => {
+    const log: ChartDef = {
+      ...def,
+      chart: "line",
+      scale: "log",
+      series: ["A"],
+      rows: [
+        { label: "a", values: [1] },
+        { label: "b", values: [10000] },
+      ],
+    };
+    const at = (notes: ChartDef["notes"]) =>
+      renderChart({ ...log, notes }, BLOG).body;
+    // Halfway along a log line is 100, not 5000.5
+    expect(at([{ row: 0.5, text: "mid" }])).toBe(
+      at([{ row: 0.5, value: 100, text: "mid" }])
+    );
+  });
+
+  it("cuts a note too long for the plot, and keeps it inside", () => {
+    const { body, width } = renderChart(
+      { ...def, notes: [{ row: 1, text: "x".repeat(80) }] },
+      BLOG
+    );
+    const m = body.match(
+      /<text x="([^"]+)"[^>]*text-anchor="([^"]+)"[^>]*class="sk-annot"[^>]*>([^<]*)</
+    )!;
+    const [x, anchor, text] = [Number(m[1]), m[2], m[3]];
+    expect(text.endsWith("…")).toBe(true);
+    const w = Array.from(text).length * 13 * 0.6;
+    const left = anchor === "end" ? x - w : x;
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(left + w).toBeLessThanOrEqual(width);
+  });
+
+  it("keeps donut share labels inside the drawing", () => {
+    for (const wholes of [4, 6]) {
+      const { body, width } = renderChart(
+        {
+          v: 2,
+          chart: "donut",
+          series: Array.from({ length: wholes }, (_, i) => `W${i}`),
+          rows: [25, 50, 25].map((v, i) => ({
+            label: `p${i}`,
+            values: Array.from({ length: wholes }, () => v),
+          })),
+        },
+        BLOG
+      );
+      const xs = [
+        ...body.matchAll(/<text x="([^"]+)"[^>]*class="fig-axis"/g),
+      ].map((m) => Number(m[1]));
+      for (const x of xs) {
+        expect(x).toBeGreaterThanOrEqual(0);
+        expect(x).toBeLessThanOrEqual(width);
+      }
+    }
+  });
+
+  it("draws an empty waffle as its empty grid", () => {
+    const { body } = renderChart(
+      {
+        v: 2,
+        chart: "waffle",
+        series: ["A"],
+        rows: [{ label: "a", values: [0] }],
+      },
+      BLOG
+    );
+    expect((body.match(/<g><path[^>]*class="sk-ink"/g) ?? []).length).toBe(100);
   });
 });

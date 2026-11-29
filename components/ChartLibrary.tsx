@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import {
+  MAX_CHARTS,
   deleteChart,
   duplicateChart,
+  hasRoom,
   newChart,
   openChart,
   useLibrary,
@@ -31,6 +33,7 @@ export default function ChartLibrary() {
   // Delete asks once: the id waiting for "Yes", if any
   const [confirming, setConfirming] = useState<string | null>(null);
   const now = Date.now();
+  const room = hasRoom(charts);
   const sorted = [...charts].sort((a, b) => b.updatedAt - a.updatedAt);
 
   return (
@@ -86,6 +89,7 @@ export default function ChartLibrary() {
                   <button
                     type="button"
                     onClick={() => duplicateChart(id)}
+                    disabled={!room}
                     aria-label={`Duplicate "${name}"`}
                     title="Duplicate"
                     className="btn btn-xs btn-ghost"
@@ -107,9 +111,16 @@ export default function ChartLibrary() {
           );
         })}
       </ul>
+      {!room && (
+        <p role="status" className="text-xs text-base-content/70">
+          My Charts holds {MAX_CHARTS} charts. Delete one to make room for a new
+          one.
+        </p>
+      )}
       <button
         type="button"
         onClick={() => newChart()}
+        disabled={!room}
         className="btn btn-sm btn-outline"
       >
         + New Chart

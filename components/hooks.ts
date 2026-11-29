@@ -11,7 +11,12 @@ import {
   sharedLinkTransition,
 } from "@/lib/machines/sharedLink";
 import { decodeChart, readSharedChartParam } from "@/lib/share";
-import { newChart, openChart, saveOpenChart, useLibrary } from "@/lib/library";
+import {
+  openChart,
+  openSharedChart,
+  saveOpenChart,
+  useLibrary,
+} from "@/lib/library";
 import { defaultSnapshot, redo, undo, useChartStore } from "@/lib/store";
 
 const NON_TEXT_INPUTS = ["range", "checkbox", "radio", "button", "file"];
@@ -167,7 +172,7 @@ export function useSharedChartLink() {
       dispatch({ type: "OPEN" });
       const snapshot = await decodeChart(encoded, defaultSnapshot);
       if (id !== latest.current) return;
-      if (snapshot) previous.current = newChart(snapshot);
+      if (snapshot) previous.current = openSharedChart(snapshot);
       dispatch({ type: snapshot ? "OPENED" : "BROKEN" });
     };
     open();

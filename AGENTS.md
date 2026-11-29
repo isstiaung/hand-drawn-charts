@@ -117,7 +117,10 @@ cached font for exports (`lib/export.ts`), chart measuring
 My Charts (`lib/library.ts`) keeps every chart in this browser. The open
 chart still lives in the chart store; its entry is kept in step with it,
 and switching charts clears undo, so undo never crosses charts. A shared
-link opens as a new chart rather than replacing the open one.
+link opens as a new chart rather than replacing the open one (or reopens
+the one the same link made before). Nothing is ever deleted for the
+person: past 100 charts, New Chart and Duplicate stop until they delete
+one, and a shared link still opens.
 
 ## Driving the app in a browser
 

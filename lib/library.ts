@@ -26,7 +26,10 @@ interface LibraryState {
   current: string | null;
 }
 
-/** Past this, adding a chart lets go of the one edited longest ago */
+/**
+ * New Chart and Duplicate stop here, until one is deleted; nothing is ever
+ * deleted for you. A shared link still opens past it: you chose to open it.
+ */
 export const MAX_CHARTS = 100;
 
 const STORAGE_KEY = "hand-drawn-charts-library";
@@ -101,28 +104,47 @@ export function openChart(id: string) {
   load(entry);
 }
 
+/** Whether New Chart and Duplicate have room */
+export const hasRoom = (charts: SavedChart[]) => charts.length < MAX_CHARTS;
+
 /**
  * Files `chart` as a new entry and opens it; the chart that was open is
- * kept. Returns the id of the chart that was open.
+ * kept. Returns the id of the chart that was open, or undefined when My
+ * Charts is full (nothing is deleted to make room).
  */
 export function newChart(chart: ChartSnapshot = defaultSnapshot) {
+  if (!hasRoom(useLibrary.getState().charts)) return undefined;
+  return addChart(chart);
+}
+
+function addChart(chart: ChartSnapshot) {
   saveOpenChart();
   const { charts, current } = useLibrary.getState();
   const entry: SavedChart = { id: newId(), updatedAt: Date.now(), chart };
-  let kept = charts;
-  if (kept.length >= MAX_CHARTS) {
-    // Let go of the one edited longest ago, never the open one
-    const oldest = kept
-      .filter((c) => c.id !== current)
-      .reduce((a, b) => (b.updatedAt < a.updatedAt ? b : a));
-    kept = kept.filter((c) => c !== oldest);
-  }
-  useLibrary.setState({ charts: [entry, ...kept] });
+  useLibrary.setState({ charts: [entry, ...charts] });
   load(entry);
   return current;
 }
 
+/**
+ * Opens a chart from a share link: as a new entry, even past the limit (the
+ * person chose to open it), unless an entry already holds exactly this
+ * chart, as when the same link is opened twice. Returns the id of the chart
+ * that was open.
+ */
+export function openSharedChart(chart: ChartSnapshot) {
+  const { charts, current } = useLibrary.getState();
+  const json = JSON.stringify(chart);
+  const same = charts.find((c) => JSON.stringify(c.chart) === json);
+  if (same) {
+    openChart(same.id);
+    return same.id === current ? null : current;
+  }
+  return addChart(chart);
+}
+
 export function duplicateChart(id: string) {
+  if (!hasRoom(useLibrary.getState().charts)) return;
   saveOpenChart();
   const entry = useLibrary.getState().charts.find((c) => c.id === id);
   if (!entry) return;

@@ -45,7 +45,8 @@ function TargetValue({
         focused.current = false;
         const input = e.currentTarget;
         if (input.value.trim() === "" && !input.validity.badInput) {
-          onChange(null);
+          // Tabbing through an empty field writes nothing
+          if (value !== null) onChange(null);
           setText("");
         } else {
           setText(show(value));

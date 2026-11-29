@@ -2030,8 +2030,8 @@ function version2Features(def) {
   }
   if (def.horizontal === true) used.push('"horizontal"');
   if (def.cumulative === true) used.push('"cumulative"');
-  if (def.target !== void 0) used.push('"target"');
-  if (def.scale !== void 0 && def.scale !== "linear") used.push('"scale"');
+  if (def.target != null) used.push('"target"');
+  if (def.scale != null && def.scale !== "linear") used.push('"scale"');
   if (Array.isArray(def.notes) && def.notes.length > 0) used.push('"notes"');
   const rows = Array.isArray(def.rows) ? def.rows : [];
   if (rows.some(
@@ -2042,6 +2042,7 @@ function version2Features(def) {
   return used;
 }
 var MAX_VALUE = 1e15;
+var MIN_NORMAL = 22250738585072014e-324;
 var MIN_LOG_VALUE = 1e-300;
 function fail(message) {
   throw new Error(`Chart definition: ${message}`);
@@ -2053,7 +2054,7 @@ var text = (value2, field) => {
 };
 var MAX_NOTES = 50;
 function readNotes(input, rows, seriesCount) {
-  if (input === void 0) return [];
+  if (input == null) return [];
   if (!Array.isArray(input)) fail('"notes" must be a list');
   if (input.length > MAX_NOTES) fail(`"notes" has more than ${MAX_NOTES}`);
   return input.map((note, i2) => {
@@ -2153,6 +2154,9 @@ function readChartDef(input) {
       if (Math.abs(value2) > MAX_VALUE) {
         fail(`${name}: value ${j2 + 1} is beyond \xB1${MAX_VALUE}`);
       }
+      if ((chart === "line" || chart === "timeline") && value2 !== 0 && Math.abs(value2) < MIN_NORMAL) {
+        return 0;
+      }
       return value2;
     });
     if (r2.track !== void 0 && chart !== "timeline") {
@@ -2166,7 +2170,7 @@ function readChartDef(input) {
     fail('"cumulative" must be true or false');
   }
   let target = null;
-  if (def.target !== void 0) {
+  if (def.target != null) {
     const t4 = def.target;
     if (!t4 || typeof t4 !== "object" || Array.isArray(t4)) {
       fail('"target" must be an object with a value');
@@ -2217,15 +2221,6 @@ function readChartDef(input) {
     });
   }
   if (isPartChart(chart)) {
-    rows.forEach(
-      (row, i2) => row.values.forEach((value2, j2) => {
-        if (value2 !== null && value2 < 0) {
-          fail(
-            `a ${chart} needs parts of 0 or more, and row ${i2 + 1} value ${j2 + 1} is ${value2}`
-          );
-        }
-      })
-    );
     for (const [field, set] of [
       ["horizontal", horizontal],
       ["cumulative", cumulative],
@@ -2942,22 +2937,29 @@ function drawNotes(o2) {
   const placed = [];
   chart.notes.forEach((note, i2) => {
     const whole = Number.isInteger(note.row);
-    let value2 = note.value;
-    if (value2 === null) {
-      if (whole) {
-        value2 = noteValue(chart, note.row, note.series);
-      } else {
-        const a2 = noteValue(chart, Math.floor(note.row), note.series);
-        const b2 = noteValue(chart, Math.ceil(note.row), note.series);
-        value2 = a2 === null || b2 === null ? null : a2 + (b2 - a2) * (note.row - Math.floor(note.row));
+    let v2 = null;
+    if (note.value !== null) {
+      v2 = valueScale(note.value);
+    } else if (whole) {
+      const value2 = noteValue(chart, note.row, note.series);
+      if (value2 !== null) v2 = valueScale(value2);
+    } else {
+      const a2 = noteValue(chart, Math.floor(note.row), note.series);
+      const b2 = noteValue(chart, Math.ceil(note.row), note.series);
+      if (a2 !== null && b2 !== null) {
+        const t4 = note.row - Math.floor(note.row);
+        v2 = valueScale(a2) + (valueScale(b2) - valueScale(a2)) * t4;
       }
     }
-    if (value2 === null) return;
+    if (v2 === null) return;
     const pos = whole && chart.chart === "grouped-bar" ? (band2(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2 : rowPosition(note.row);
-    const v2 = valueScale(value2);
     const [ax, ay] = o2.horizontal ? [v2, pos] : [pos, v2];
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
-    const width = Array.from(note.text).length * o2.fontSize * 0.6;
+    const letter = o2.fontSize * 0.6;
+    const graphemes = typeof Intl !== "undefined" && "Segmenter" in Intl ? Array.from(new Intl.Segmenter().segment(note.text), (g2) => g2.segment) : Array.from(note.text);
+    const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
+    const shown = graphemes.length > fit ? `${graphemes.slice(0, Math.max(1, fit - 1)).join("")}\u2026` : note.text;
+    const width = Math.min(graphemes.length, fit) * letter;
     const height = o2.fontSize;
     const middleX = ax > plot.left + plot.width / 2 ? -1 : 1;
     const middleY = ay < plot.top + plot.height * 0.35 ? 1 : -1;
@@ -2989,14 +2991,17 @@ function drawNotes(o2) {
         }
       }
     }
-    const { tx, ty, dirX } = best;
+    const picked = best;
+    const dirX = picked.dirX;
+    const ty = picked.ty;
+    const tx = dirX < 0 ? Math.max(picked.tx, plot.left + width) : Math.min(picked.tx, right - width);
     const left = dirX < 0 ? tx - width : tx;
     placed.push([left, ty - height * 0.8, left + width, ty + height * 0.25]);
     out.push(
       text2(
         "annotation",
         { x: tx, y: ty, "text-anchor": dirX < 0 ? "end" : "start" },
-        note.text,
+        shown,
         o2.halo ? HALO : {}
       )
     );
@@ -3102,6 +3107,25 @@ function drawParts(o2) {
       const cell = size / 10;
       const gap = cell * 0.14;
       const left = cx - size / 2;
+      if (counts.every((c2) => c2 === 0)) {
+        const upper2 = cy - size / 2;
+        for (let n3 = 0; n3 < CELLS; n3++) {
+          group.push(
+            sketch.rectangle(
+              `cell-${s2}-${n3}`,
+              left + n3 % 10 * cell + gap / 2,
+              upper2 + Math.floor(n3 / 10) * cell + gap / 2,
+              cell - gap,
+              cell - gap,
+              {
+                stroke: "ink",
+                strokeWidth: 0.5,
+                roughness: chart.roughness * 0.4
+              }
+            )
+          );
+        }
+      }
       const upper = cy - size / 2;
       let n2 = 0;
       counts.forEach((count, part) => {
@@ -3129,8 +3153,14 @@ function drawParts(o2) {
         }
       });
     } else {
-      const total = values.reduce((a2, v2) => a2 + (v2 ?? 0), 0);
-      const outer = size / 2 * 0.78;
+      const total = values.reduce((a2, v2) => a2 + Math.max(0, v2 ?? 0), 0);
+      const labelRoom = sizes.tick * 2.8;
+      const fits = Math.min(
+        columnWidth / 2 - labelRoom,
+        (bottom - top) / 2 - sizes.tick * 1.6
+      );
+      const labelled = fits >= size / 2 * 0.45;
+      const outer = labelled ? Math.min(size / 2 * 0.78, fits) : size / 2 * 0.9;
       const inner = outer * 0.55;
       if (total <= 0) {
         group.push(
@@ -3172,7 +3202,7 @@ function drawParts(o2) {
         outlines[part].push(path(points));
         points.forEach(([px, py]) => grow(part, px, py));
         const share = value2 / total;
-        if (share >= 0.03) {
+        if (labelled && share >= 0.03) {
           const mid = start + angle / 2;
           const r2 = outer + sizes.tick * 0.9;
           const cos = Math.cos(mid);

@@ -195,34 +195,47 @@ export function drawNotes(o: NotesOptions) {
 
   chart.notes.forEach((note, i) => {
     const whole = Number.isInteger(note.row);
-    let value = note.value;
-    if (value === null) {
-      if (whole) {
-        value = noteValue(chart, note.row, note.series);
-      } else {
-        // Between rows: interpolate the series, when both sides have a value
-        const a = noteValue(chart, Math.floor(note.row), note.series);
-        const b = noteValue(chart, Math.ceil(note.row), note.series);
-        value =
-          a === null || b === null
-            ? null
-            : a + (b - a) * (note.row - Math.floor(note.row));
+    // Where the point is along the value axis, in pixels
+    let v: number | null = null;
+    if (note.value !== null) {
+      v = valueScale(note.value);
+    } else if (whole) {
+      const value = noteValue(chart, note.row, note.series);
+      if (value !== null) v = valueScale(value);
+    } else {
+      // Between rows: where the drawn line runs, so interpolate the two
+      // points' pixels (on a log axis the values would land off the line)
+      const a = noteValue(chart, Math.floor(note.row), note.series);
+      const b = noteValue(chart, Math.ceil(note.row), note.series);
+      if (a !== null && b !== null) {
+        const t = note.row - Math.floor(note.row);
+        v = valueScale(a) + (valueScale(b) - valueScale(a)) * t;
       }
     }
-    if (value === null) return;
+    if (v === null) return;
 
     const pos =
       whole && chart.chart === "grouped-bar"
         ? (band(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2
         : rowPosition(note.row);
-    const v = valueScale(value);
     const [ax, ay] = o.horizontal ? [v, pos] : [pos, v];
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
 
     // Try eight spots around the point (four diagonals, near and far) and
     // take the one whose text crosses the fewest marks, other notes and
     // edges; ties go to the open middle, then to the nearer spot
-    const width = Array.from(note.text).length * o.fontSize * 0.6;
+    const letter = o.fontSize * 0.6;
+    const graphemes =
+      typeof Intl !== "undefined" && "Segmenter" in Intl
+        ? Array.from(new Intl.Segmenter().segment(note.text), (g) => g.segment)
+        : Array.from(note.text);
+    // Longer than the plot is wide: cut it to fit, ending in "…"
+    const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
+    const shown =
+      graphemes.length > fit
+        ? `${graphemes.slice(0, Math.max(1, fit - 1)).join("")}…`
+        : note.text;
+    const width = Math.min(graphemes.length, fit) * letter;
     const height = o.fontSize;
     const middleX = ax > plot.left + plot.width / 2 ? -1 : 1;
     const middleY = ay < plot.top + plot.height * 0.35 ? 1 : -1;
@@ -264,14 +277,21 @@ export function drawNotes(o: NotesOptions) {
         }
       }
     }
-    const { tx, ty, dirX } = best!;
+    // Kept inside the plot: a box hanging past an edge moves back in
+    const picked = best!;
+    const dirX = picked.dirX;
+    const ty = picked.ty;
+    const tx =
+      dirX < 0
+        ? Math.max(picked.tx, plot.left + width)
+        : Math.min(picked.tx, right - width);
     const left = dirX < 0 ? tx - width : tx;
     placed.push([left, ty - height * 0.8, left + width, ty + height * 0.25]);
     out.push(
       text(
         "annotation",
         { x: tx, y: ty, "text-anchor": dirX < 0 ? "end" : "start" },
-        note.text,
+        shown,
         o.halo ? HALO : {}
       )
     );
