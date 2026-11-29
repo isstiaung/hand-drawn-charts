@@ -19,6 +19,8 @@ interface NotesOptions {
   fontSize: number;
   /** Paint a white halo behind the text, so it reads over marks ("app") */
   halo: boolean;
+  /** A letter's width as a share of the font size, a little generous */
+  letter: number;
 }
 
 /** Text drawn over marks keeps a halo of the paper colour around it */
@@ -224,7 +226,7 @@ export function drawNotes(o: NotesOptions) {
     // Try eight spots around the point (four diagonals, near and far) and
     // take the one whose text crosses the fewest marks, other notes and
     // edges; ties go to the open middle, then to the nearer spot
-    const letter = o.fontSize * 0.6;
+    const letter = o.fontSize * o.letter;
     const graphemes =
       typeof Intl !== "undefined" && "Segmenter" in Intl
         ? Array.from(new Intl.Segmenter().segment(note.text), (g) => g.segment)

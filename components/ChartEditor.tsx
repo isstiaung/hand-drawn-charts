@@ -79,7 +79,7 @@ export default function ChartEditor() {
             {sharedLink.status === "opening"
               ? "Opening the shared chart…"
               : sharedLink.status === "opened"
-                ? "Opened a shared chart, saved as a new chart in My Charts. Yours is kept too."
+                ? "Opened a shared chart. It's in My Charts, and the chart you had is kept."
                 : "That share link couldn't be read. It may be incomplete."}
           </span>
           <div className="flex gap-2">

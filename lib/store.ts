@@ -125,6 +125,7 @@ export const useChartStore = create<ChartStore>()(
 
         return {
           ...defaultSnapshot,
+          libraryId: null,
 
           setTitle: (title) => set({ title }),
           setXLabel: (xLabel) => set({ xLabel }),
@@ -305,12 +306,22 @@ export const useChartStore = create<ChartStore>()(
       version: STORAGE_VERSION,
       skipHydration: true,
       storage: createJSONStorage(chartStorage),
-      partialize: pickSnapshot,
+      partialize: (state) => ({
+        ...pickSnapshot(state),
+        libraryId: state.libraryId,
+      }),
       // Unversioned (v0) saves hold the same fields; merge validates any version
       migrate: (persisted) => persisted as ChartSnapshot,
       merge: (persisted, current) => {
         const saved = sanitizeSnapshot(persisted, defaultSnapshot);
-        return saved ? { ...current, ...saved } : current;
+        const id = (persisted as { libraryId?: unknown } | null)?.libraryId;
+        return saved
+          ? {
+              ...current,
+              ...saved,
+              libraryId: typeof id === "string" ? id : null,
+            }
+          : current;
       },
     }
   )

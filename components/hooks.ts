@@ -12,9 +12,11 @@ import {
 } from "@/lib/machines/sharedLink";
 import { decodeChart, readSharedChartParam } from "@/lib/share";
 import {
+  LIBRARY_STORAGE_KEY,
   openChart,
   openSharedChart,
   saveOpenChart,
+  syncFromStorage,
   useLibrary,
 } from "@/lib/library";
 import { defaultSnapshot, redo, undo, useChartStore } from "@/lib/store";
@@ -137,11 +139,17 @@ export function useLibraryAutosave() {
       clearTimeout(timer);
       saveOpenChart();
     };
+    // Another tab changed the list: show its charts too
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === null || e.key === LIBRARY_STORAGE_KEY) syncFromStorage();
+    };
     window.addEventListener("pagehide", flush);
+    window.addEventListener("storage", onStorage);
     return () => {
       flush();
       unsubscribe();
       window.removeEventListener("pagehide", flush);
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 }
@@ -172,7 +180,11 @@ export function useSharedChartLink() {
       dispatch({ type: "OPEN" });
       const snapshot = await decodeChart(encoded, defaultSnapshot);
       if (id !== latest.current) return;
-      if (snapshot) previous.current = openSharedChart(snapshot);
+      if (snapshot) {
+        // Already open (the same link again): keep the chart to go back to
+        const before = openSharedChart(snapshot);
+        if (before !== null) previous.current = before;
+      }
       dispatch({ type: snapshot ? "OPENED" : "BROKEN" });
     };
     open();

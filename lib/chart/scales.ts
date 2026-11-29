@@ -32,6 +32,19 @@ export function fittedDomain(
   ];
 }
 
+/**
+ * A domain d3 can tick. Too narrow a range for its size (values like 1e-320,
+ * or 999999999999999.5 to .9) leaves tick steps that underflow or can't be
+ * written, so it's widened around its middle. Version 2 only (def.ts).
+ */
+export function tickable([lo, hi]: [number, number]): [number, number] {
+  const size = Math.max(Math.abs(lo), Math.abs(hi));
+  if (hi - lo >= Math.max(size * 1e-9, 1e-250)) return [lo, hi];
+  const pad = Math.max(size * 1e-6, 1);
+  const mid = (lo + hi) / 2;
+  return [mid - pad, mid + pad];
+}
+
 export interface StackSegment {
   start: number;
   end: number;

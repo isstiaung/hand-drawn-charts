@@ -6,6 +6,8 @@ import type { Plot, Spacing } from "./renderers/types";
 import type { Sketch } from "./sketch";
 import { drawTarget } from "./target";
 import type { FontSizes, MakeText } from "./text";
+import { fitLabels } from "./horizontal";
+import { tickable } from "./scales";
 import { el, type SvgElement } from "./tree";
 
 interface TimelineOptions {
@@ -53,7 +55,14 @@ export function spansOf(chart: Chart): Span[] {
   if (chart.series.length === 1) {
     const ends = chart.rows.map((r) => r.values[0]);
     const present = ends.filter((v): v is number => v !== null);
-    let from = Math.min(0, ...present);
+    // The first span starts at 0 (ages, days), unless 0 is far from the
+    // data, as with years: then it starts where it ends
+    const lo = Math.min(...present);
+    const hi = Math.max(...present);
+    const step = present.length > 1 ? (hi - lo) / (present.length - 1) : lo;
+    const yearLike = Number.isInteger(lo) && lo >= 1000 && hi <= 3000;
+    const far = lo > 0 && (present.length > 1 ? lo > 4 * step : yearLike);
+    let from = lo < 0 ? lo : far ? (present[0] ?? 0) : 0;
     chart.rows.forEach((row, i) => {
       const to = ends[i];
       if (to === null) return;
@@ -87,11 +96,11 @@ export function drawTimeline(o: TimelineOptions) {
     if (!lanes.includes(track)) lanes.push(track);
   }
   const named = lanes.some((t) => t !== "");
-  const laneWidths = named ? o.measure(lanes, sizes.category) : [0];
-  const laneLabelWidth = Math.min(
-    Math.max(0, ...laneWidths),
-    width * MAX_LANE_SHARE
-  );
+  // Long lane names are cut to fit their share of the width
+  const fittedLanes = named
+    ? fitLabels(lanes, o.measure(lanes, sizes.category), width * MAX_LANE_SHARE)
+    : { labels: lanes, width: 0 };
+  const laneLabelWidth = fittedLanes.width;
 
   // The axis covers every span (and a target), rounded out to tidy ticks
   const ends = spans.flatMap((s) => [s.from, s.to]);
@@ -102,13 +111,17 @@ export function drawTimeline(o: TimelineOptions) {
     lo -= 1;
     hi += 1;
   }
-  const scale = scaleLinear().domain([lo, hi]).nice(TICKS);
-  const ticks = scale.ticks(TICKS);
-  // Whole numbers from 1000 to 3000 along a timeline are years: "2016",
-  // not "2,016"
-  const years = ticks.every(
-    (t) => Number.isInteger(t) && t >= 1000 && t <= 3000
-  );
+  const scale = scaleLinear()
+    .domain(tickable([lo, hi]))
+    .nice(TICKS);
+  // Whole numbers from 1000 to 3000 at every end are years: ticks on whole
+  // years only, written "2016", not "2,016" (or "2,016.5")
+  const years =
+    ends.length > 0 &&
+    ends.every((t) => Number.isInteger(t) && t >= 1000 && t <= 3000);
+  const allTicks = scale.ticks(TICKS);
+  const wholeTicks = allTicks.filter((t) => Number.isInteger(t));
+  const ticks = years && wholeTicks.length >= 2 ? wholeTicks : allTicks;
   const formatTick = years
     ? (t: number) => `${t}${chart.unit}`
     : tickFormatter(scale, TICKS, chart.unit);
@@ -164,9 +177,14 @@ export function drawTimeline(o: TimelineOptions) {
   const barHeight = Math.min(laneHeight * 0.62, sizes.category * 3.2);
   const laneOf = (row: number) => lanes.indexOf(chart.rows[row].track ?? "");
   if (named) {
-    lanes.forEach((lane, i) => {
+    // Lanes closer than a line of text get every few named
+    const laneEvery = Math.max(
+      1,
+      Math.ceil((sizes.category * 1.2) / laneHeight)
+    );
+    fittedLanes.labels.forEach((lane, i) => {
       // Rows with no track share an unnamed lane
-      if (!lane) return;
+      if (!lane || i % laneEvery !== 0) return;
       out.push(
         text(
           "category",

@@ -60,8 +60,15 @@ interface TargetOptions {
  */
 export function drawTarget(o: TargetOptions) {
   const { chart, sketch, text, out, plot, valueScale, centers } = o;
-  const t = chart.target;
-  if (!t) return;
+  const target = chart.target;
+  if (!target) return;
+  // A label longer than the plot is wide is cut to fit, ending in "…"
+  const fit = Math.max(1, Math.floor((plot.width - 8) / (o.fontSize * 0.6)));
+  const chars = Array.from(target.label);
+  const t =
+    chars.length > fit
+      ? { ...target, label: `${chars.slice(0, fit - 1).join("")}…` }
+      : target;
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   // A label sits above its line unless the last row's data reaches past

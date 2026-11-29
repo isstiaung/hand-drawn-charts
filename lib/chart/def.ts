@@ -116,9 +116,6 @@ export interface ChartDef {
 /** Beyond this, padded axes overflow; the editor clamps to it too. */
 export const MAX_VALUE = 1e15;
 
-/** The smallest normal double; nearer 0 than this, axes can't be ticked */
-const MIN_NORMAL = 2.2250738585072014e-308;
-
 /** The smallest value a log axis takes: far smaller, its ends underflow */
 export const MIN_LOG_VALUE = 1e-300;
 
@@ -275,22 +272,14 @@ export function readChartDef(input: unknown): Chart {
       if (Math.abs(value) > MAX_VALUE) {
         fail(`${name}: value ${j + 1} is beyond ±${MAX_VALUE}`);
       }
-      // A line or timeline axis can't be ticked that close to 0 (d3 gives
-      // up), so such a value is drawn as 0; bars always drew it
-      if (
-        (chart === "line" || chart === "timeline") &&
-        value !== 0 &&
-        Math.abs(value) < MIN_NORMAL
-      ) {
-        return 0;
-      }
       return value;
     });
-    if (r.track !== undefined && chart !== "timeline") {
+    // null counts as not given, as version 1 readers always took it
+    if (r.track != null && chart !== "timeline") {
       fail(`${name}: "track" is for timelines`);
     }
     const track =
-      r.track === undefined ? undefined : text(r.track, `rows[${i}].track`);
+      r.track == null ? undefined : text(r.track, `rows[${i}].track`);
     return track === undefined ? { label, values } : { label, values, track };
   });
 

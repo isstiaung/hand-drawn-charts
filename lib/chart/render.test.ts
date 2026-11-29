@@ -1007,7 +1007,7 @@ describe("fixes from the adversarial review", () => {
         BLOG
       )
     ).toThrow(/at least 1e-300/);
-    // Nearer 0 than any normal number, a line's value is drawn as 0
+    // Even nearer 0, the same refusal
     expect(() =>
       renderChart(
         {
@@ -1018,7 +1018,7 @@ describe("fixes from the adversarial review", () => {
         },
         BLOG
       )
-    ).toThrow(/above 0/);
+    ).toThrow(/at least 1e-300/);
   });
 });
 
