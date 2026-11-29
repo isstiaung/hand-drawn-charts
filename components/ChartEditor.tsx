@@ -8,6 +8,7 @@ import ChartCanvas from "./ChartCanvas";
 import ChartTypeSelector from "./ChartTypeSelector";
 import ChartOptionsPanel from "./ChartOptionsPanel";
 import DataTable from "./DataTable";
+import NotesEditor from "./NotesEditor";
 import CsvImport from "./CsvImport";
 import ExportButton from "./ExportButton";
 import ShareButton from "./ShareButton";
@@ -169,6 +170,9 @@ export default function ChartEditor() {
           <div className="card bg-base-100 shadow-sm p-4 overflow-hidden">
             <h2 className="text-sm font-bold mb-2">Chart Data</h2>
             <DataTable />
+          </div>
+          <div className="card bg-base-100 shadow-sm p-4">
+            <NotesEditor />
           </div>
         </div>
       </div>

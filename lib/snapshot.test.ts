@@ -178,3 +178,39 @@ describe("running totals, targets and log scales", () => {
     ).toEqual({ target: { value: 9, label: "Nine" } });
   });
 });
+
+describe("notes in saves, links and blog figures", () => {
+  it("are read leniently: bad notes are dropped, the rest kept", () => {
+    const read = sanitizeSnapshot(
+      {
+        ...defaultSnapshot,
+        notes: [
+          { row: 1, series: 0, text: "keep" },
+          { row: -1, series: 0, text: "bad row" },
+          { row: 0.5, series: 0, text: "not a whole row" },
+          { row: 0, text: "no series" },
+          "junk",
+        ],
+      },
+      defaultSnapshot
+    );
+    expect(read?.notes).toEqual([{ row: 1, series: 0, text: "keep" }]);
+    const older: Record<string, unknown> = { ...defaultSnapshot };
+    delete older.notes;
+    expect(sanitizeSnapshot(older, defaultSnapshot)?.notes).toEqual([]);
+  });
+
+  it("go into the definition only when the chart can place them", () => {
+    expect(
+      chartExtras({
+        ...defaultSnapshot,
+        notes: [
+          { row: 1, series: 1, text: "yes" },
+          { row: 9, series: 0, text: "past the rows" },
+          { row: 0, series: 5, text: "past the series" },
+          { row: 0, series: 0, text: "   " },
+        ],
+      }).notes
+    ).toEqual([{ row: 1, series: 1, text: "yes" }]);
+  });
+});

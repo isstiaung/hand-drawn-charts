@@ -1964,6 +1964,51 @@ var text = (value2, field) => {
   if (typeof value2 !== "string") fail(`"${field}" must be a string`);
   return value2;
 };
+var MAX_NOTES = 50;
+function readNotes(input, rows, seriesCount) {
+  if (input === void 0) return [];
+  if (!Array.isArray(input)) fail('"notes" must be a list');
+  if (input.length > MAX_NOTES) fail(`"notes" has more than ${MAX_NOTES}`);
+  return input.map((note, i2) => {
+    const name = `note ${i2 + 1}`;
+    if (!note || typeof note !== "object" || Array.isArray(note)) {
+      fail(`${name} isn't an object`);
+    }
+    const n2 = note;
+    let row;
+    if (typeof n2.row === "string") {
+      row = rows.findIndex((r2) => r2.label === n2.row);
+      if (row < 0) fail(`${name}: no row is labelled ${JSON.stringify(n2.row)}`);
+    } else if (typeof n2.row === "number" && Number.isFinite(n2.row)) {
+      if (n2.row < 0 || n2.row > rows.length - 1) {
+        fail(`${name}: row ${n2.row} is outside rows 0 to ${rows.length - 1}`);
+      }
+      row = n2.row;
+    } else {
+      fail(`${name} needs a row: an index or a row's label`);
+    }
+    const series = n2.series ?? 0;
+    if (typeof series !== "number" || !Number.isInteger(series) || series < 0 || series >= seriesCount) {
+      fail(
+        `${name}: series must be a whole number from 0 to ${seriesCount - 1}`
+      );
+    }
+    let value2 = null;
+    if (n2.value !== void 0) {
+      if (typeof n2.value !== "number" || !Number.isFinite(n2.value)) {
+        fail(`${name}: value must be a number`);
+      }
+      if (Math.abs(n2.value) > MAX_VALUE)
+        fail(`${name}: value is beyond \xB1${MAX_VALUE}`);
+      value2 = n2.value;
+    }
+    const text2 = n2.text;
+    if (typeof text2 !== "string" || text2.trim() === "") {
+      fail(`${name} needs some text`);
+    }
+    return { row, series, value: value2, text: text2 };
+  });
+}
 function readChartDef(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     fail("expected an object");
@@ -2046,6 +2091,7 @@ function readChartDef(input) {
     }
     target = { value: t4.value, label: text(t4.label, "target.label"), as };
   }
+  const notes = readNotes(def.notes, rows, series.length);
   const scale = def.scale ?? "linear";
   if (scale !== "linear" && scale !== "log") {
     fail(`scale ${JSON.stringify(scale)} isn't "linear" or "log"`);
@@ -2064,6 +2110,11 @@ function readChartDef(input) {
     if (target && target.value <= 0) {
       fail('a "log" scale needs a target above 0');
     }
+    notes.forEach((note, i2) => {
+      if (note.value !== null && note.value <= 0) {
+        fail(`a "log" scale needs note ${i2 + 1}'s value above 0`);
+      }
+    });
   }
   const roughness = def.roughness ?? 1.5;
   if (typeof roughness !== "number" || !Number.isFinite(roughness)) {
@@ -2084,6 +2135,7 @@ function readChartDef(input) {
     cumulative,
     target,
     scale,
+    notes,
     roughness: Math.min(Math.max(roughness, 0), 4),
     fill,
     seed,
@@ -2151,7 +2203,8 @@ var APP_INKS = {
   grid: "#ddd",
   zero: "#555",
   paper: "white",
-  target: "#444"
+  target: "#444",
+  annot: "#222"
 };
 var APP_FONT_FAMILY = "Shantell Sans, cursive";
 var seriesInk = (index) => `s${index}`;
@@ -2422,7 +2475,7 @@ function drawHorizontal(o2) {
       )
     );
   }
-  return { plot, slots, axisTitles };
+  return { plot, slots, axisTitles, centers };
 }
 
 // lib/chart/tree.ts
@@ -2681,6 +2734,224 @@ var stackedBar = {
     return xCenters;
   }
 };
+
+// lib/chart/notes.ts
+var HALO = {
+  stroke: "white",
+  "stroke-width": 4,
+  "stroke-linejoin": "round",
+  "paint-order": "stroke"
+};
+var overlap = (a2, b2) => Math.max(0, Math.min(a2[2], b2[2]) - Math.max(a2[0], b2[0])) * Math.max(0, Math.min(a2[3], b2[3]) - Math.max(a2[1], b2[1]));
+var inside = ([x2, y2], b2) => x2 >= b2[0] && x2 <= b2[2] && y2 >= b2[1] && y2 <= b2[3];
+function crosses([p2, q2], b2) {
+  if (inside(p2, b2) || inside(q2, b2)) return true;
+  const edges = [
+    [
+      [b2[0], b2[1]],
+      [b2[2], b2[1]]
+    ],
+    [
+      [b2[2], b2[1]],
+      [b2[2], b2[3]]
+    ],
+    [
+      [b2[2], b2[3]],
+      [b2[0], b2[3]]
+    ],
+    [
+      [b2[0], b2[3]],
+      [b2[0], b2[1]]
+    ]
+  ];
+  const side = (a2, c2, d2) => Math.sign((c2[0] - a2[0]) * (d2[1] - a2[1]) - (c2[1] - a2[1]) * (d2[0] - a2[0]));
+  return edges.some(
+    ([c2, d2]) => side(p2, q2, c2) !== side(p2, q2, d2) && side(c2, d2, p2) !== side(c2, d2, q2)
+  );
+}
+function obstacles(o2, band2, bandwidth, sub, subwidth) {
+  const { chart, valueScale, centers } = o2;
+  const boxes = [];
+  const segments = [];
+  const box = (at2, width, v0, v1) => {
+    const a2 = valueScale(v0);
+    const b2 = valueScale(v1);
+    const [lo, hi] = [Math.min(a2, b2), Math.max(a2, b2)];
+    boxes.push(
+      o2.horizontal ? [lo, at2, hi, at2 + width] : [at2, lo, at2 + width, hi]
+    );
+  };
+  const point2 = (row, v2) => o2.horizontal ? [valueScale(v2), centers[row]] : [centers[row], valueScale(v2)];
+  if (chart.chart === "line") {
+    chart.series.forEach((_2, s2) => {
+      let last = null;
+      chart.rows.forEach((row, r2) => {
+        const v2 = row.values[s2];
+        if (v2 === null) {
+          last = null;
+          return;
+        }
+        const p2 = point2(r2, v2);
+        boxes.push([p2[0] - 5, p2[1] - 5, p2[0] + 5, p2[1] + 5]);
+        if (last) segments.push([last, p2]);
+        last = p2;
+      });
+    });
+  } else if (chart.chart === "stacked-bar") {
+    chart.rows.forEach(
+      (row, r2) => stackSegments(row.values).forEach((seg) => {
+        if (seg.end > seg.start) box(band2(r2), bandwidth, seg.start, seg.end);
+      })
+    );
+  } else {
+    chart.rows.forEach(
+      (row, r2) => row.values.forEach((v2, s2) => {
+        if (v2 !== null) box(band2(r2) + sub(s2), subwidth, 0, v2);
+      })
+    );
+  }
+  return { boxes, segments };
+}
+var LEADER = {
+  stroke: "annot",
+  strokeWidth: 1.25,
+  roughness: 0.9
+};
+var OFFSET = { across: 38, along: 34 };
+function noteValue(chart, row, series) {
+  const values = chart.rows[row].values;
+  if (chart.chart !== "stacked-bar") return values[series];
+  const value2 = values[series];
+  if (value2 === null) return null;
+  const segment = stackSegments(values)[series];
+  return value2 >= 0 ? segment.end : segment.start;
+}
+function drawNotes(o2) {
+  const { chart, sketch, text: text2, out, plot, valueScale, centers } = o2;
+  if (chart.notes.length === 0) return;
+  const n2 = centers.length;
+  const step = n2 > 1 ? centers[1] - centers[0] : 0;
+  const along = o2.horizontal ? [plot.top, plot.top + plot.height] : [plot.left, plot.left + plot.width];
+  const band2 = band().domain(chart.rows.map((_2, i2) => i2)).range(along).padding(0.3);
+  const sub = band().domain(chart.series.map((_2, i2) => i2)).range([0, band2.bandwidth()]).padding(0.05);
+  const rowPosition = (row) => {
+    const i2 = Math.min(Math.floor(row), n2 - 1);
+    return centers[i2] + (row - i2) * step;
+  };
+  const { boxes, segments } = obstacles(
+    o2,
+    (r2) => band2(r2) ?? 0,
+    band2.bandwidth(),
+    (s2) => sub(s2) ?? 0,
+    sub.bandwidth()
+  );
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const placed = [];
+  chart.notes.forEach((note, i2) => {
+    const whole = Number.isInteger(note.row);
+    let value2 = note.value;
+    if (value2 === null) {
+      if (whole) {
+        value2 = noteValue(chart, note.row, note.series);
+      } else {
+        const a2 = noteValue(chart, Math.floor(note.row), note.series);
+        const b2 = noteValue(chart, Math.ceil(note.row), note.series);
+        value2 = a2 === null || b2 === null ? null : a2 + (b2 - a2) * (note.row - Math.floor(note.row));
+      }
+    }
+    if (value2 === null) return;
+    const pos = whole && chart.chart === "grouped-bar" ? (band2(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2 : rowPosition(note.row);
+    const v2 = valueScale(value2);
+    const [ax, ay] = o2.horizontal ? [v2, pos] : [pos, v2];
+    if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
+    const width = Array.from(note.text).length * o2.fontSize * 0.6;
+    const height = o2.fontSize;
+    const middleX = ax > plot.left + plot.width / 2 ? -1 : 1;
+    const middleY = ay < plot.top + plot.height * 0.35 ? 1 : -1;
+    let best = null;
+    for (const far of [1, 1.8]) {
+      for (const dirX2 of [middleX, -middleX]) {
+        for (const dirY of [middleY, -middleY]) {
+          const tx2 = Math.min(
+            Math.max(ax + dirX2 * OFFSET.across * far, plot.left + 2),
+            right - 2
+          );
+          const ty2 = Math.min(
+            Math.max(
+              ay + dirY * OFFSET.along * far + (dirY > 0 ? height : 0),
+              plot.top + height
+            ),
+            bottom - 4
+          );
+          const left2 = dirX2 < 0 ? tx2 - width : tx2;
+          const textBox = [
+            left2,
+            ty2 - height * 0.8,
+            left2 + width,
+            ty2 + height * 0.25
+          ];
+          const outside = width * height - overlap(textBox, [plot.left, plot.top - height, right, bottom]);
+          const score = boxes.reduce((sum, b2) => sum + overlap(textBox, b2), 0) + segments.filter((seg) => crosses(seg, textBox)).length * 400 + placed.reduce((sum, b2) => sum + overlap(textBox, b2) * 4, 0) + outside * 2 + (dirX2 === middleX ? 0 : 1) + (dirY === middleY ? 0 : 1) + (far > 1 ? 30 : 0);
+          if (!best || score < best.score) best = { tx: tx2, ty: ty2, dirX: dirX2, score };
+        }
+      }
+    }
+    const { tx, ty, dirX } = best;
+    const left = dirX < 0 ? tx - width : tx;
+    placed.push([left, ty - height * 0.8, left + width, ty + height * 0.25]);
+    out.push(
+      text2(
+        "annotation",
+        { x: tx, y: ty, "text-anchor": dirX < 0 ? "end" : "start" },
+        note.text,
+        o2.halo ? HALO : {}
+      )
+    );
+    const sx = tx - dirX * 4;
+    const sy = ty - o2.fontSize * 0.35;
+    const dx = ax - sx;
+    const dy = ay - sy;
+    const length = Math.hypot(dx, dy);
+    if (length < 12) return;
+    const ux = dx / length;
+    const uy = dy / length;
+    const ex = ax - ux * 5;
+    const ey = ay - uy * 5;
+    const bend = length / 6;
+    const mx = (sx + ex) / 2 - uy * bend;
+    const my = (sy + ey) / 2 + ux * bend;
+    out.push(
+      sketch.curve(
+        `note-${i2}`,
+        [
+          [sx, sy],
+          [mx, my],
+          [ex, ey]
+        ],
+        LEADER
+      )
+    );
+    const hx = ex - mx;
+    const hy = ey - my;
+    const h2 = Math.hypot(hx, hy) || 1;
+    for (const [side, angle] of [
+      ["a", 0.5],
+      ["b", -0.5]
+    ]) {
+      const cos = Math.cos(Math.PI - angle);
+      const sin = Math.sin(Math.PI - angle);
+      const bx = (hx * cos - hy * sin) / h2 * 8;
+      const by = (hx * sin + hy * cos) / h2 * 8;
+      out.push(
+        sketch.line(`note-${i2}-${side}`, ex, ey, ex + bx, ey + by, {
+          ...LEADER,
+          roughness: 0.5
+        })
+      );
+    }
+  });
+}
 
 // node_modules/roughjs/bundled/rough.esm.js
 function t(t4, e3, s2) {
@@ -3789,6 +4060,9 @@ var Sketch = class {
       (o2) => this.generator.circle(x2, y2, diameter, o2)
     );
   }
+  curve(key, points, options) {
+    return this.draw(key, options, (o2) => this.generator.curve(points, o2));
+  }
   linearPath(key, points, options) {
     return this.draw(key, options, (o2) => this.generator.linearPath(points, o2));
   }
@@ -3950,7 +4224,11 @@ function renderTree(def, opts = {}) {
   });
   const num = (value2) => formatNumber(value2, precision);
   const renderer = renderers[chart.chart];
-  const values = [...renderer.yValues(chart), ...targetValues(chart)];
+  const values = [
+    ...renderer.yValues(chart),
+    ...targetValues(chart),
+    ...chart.notes.flatMap((n2) => n2.value === null ? [] : [n2.value])
+  ];
   const { yScale, yTicks, formatTick } = chart.scale === "log" ? logAxis(values, chart.unit) : linearAxis(values, renderer.zeroBaseline, chart.unit);
   const colors = seriesColors(palette);
   const hachureAngle = (series) => -41 + 60 * Math.floor(series / colors);
@@ -3981,22 +4259,22 @@ function renderTree(def, opts = {}) {
         labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
       }
     }
-    const plot = {
+    const plot2 = {
       left,
       top: L2.top,
       width: plotWidth,
       height: height - L2.top - L2.bottom - labelLayout.extraHeight
     };
-    if (!(plot.width > 0 && plot.height > 0)) {
+    if (!(plot2.width > 0 && plot2.height > 0)) {
       throw new RangeError(
         `Chart: ${width} \xD7 ${height} leaves no room to plot`
       );
     }
-    yScale.range([plot.top + plot.height, plot.top]);
+    yScale.range([plot2.top + plot2.height, plot2.top]);
     const xCenters = renderer.draw({
       sketch,
       out,
-      plot,
+      plot: plot2,
       chart,
       yScale,
       yTicks,
@@ -4033,21 +4311,21 @@ function renderTree(def, opts = {}) {
       );
     }
     const n2 = xCenters.length;
-    const step = n2 > 1 ? (xCenters[n2 - 1] - xCenters[0]) / (n2 - 1) : plot.width;
+    const step = n2 > 1 ? (xCenters[n2 - 1] - xCenters[0]) / (n2 - 1) : plot2.width;
     const slots2 = xCenters.map((center, i2) => {
-      const x2 = Math.max(center - step / 2, plot.left);
-      const right = Math.min(center + step / 2, plot.left + plot.width);
+      const x2 = Math.max(center - step / 2, plot2.left);
+      const right = Math.min(center + step / 2, plot2.left + plot2.width);
       return {
         label: chart.rows[i2].label,
         x: x2,
         width: right - x2,
-        top: plot.top,
-        bottom: plot.top + plot.height
+        top: plot2.top,
+        bottom: plot2.top + plot2.height
       };
     });
-    return { slots: slots2, axisTitles: axisTitles2 };
+    return { slots: slots2, axisTitles: axisTitles2, plot: plot2, centers: xCenters };
   };
-  const { slots, axisTitles } = chart.horizontal ? drawHorizontal({
+  const { slots, axisTitles, plot, centers } = chart.horizontal ? drawHorizontal({
     chart,
     width,
     height,
@@ -4062,6 +4340,18 @@ function renderTree(def, opts = {}) {
     measure,
     hachureAngle
   }) : drawVertical();
+  drawNotes({
+    chart,
+    sketch,
+    text: text2,
+    out,
+    plot,
+    valueScale: yScale,
+    centers,
+    horizontal: chart.horizontal,
+    fontSize: sizes.annotation,
+    halo: palette === "app"
+  });
   if (showTitle) {
     out.push(
       text2(

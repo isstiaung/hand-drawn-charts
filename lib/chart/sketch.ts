@@ -157,6 +157,10 @@ export class Sketch {
     );
   }
 
+  curve(key: string, points: Point[], options: ShapeOptions) {
+    return this.draw(key, options, (o) => this.generator.curve(points, o));
+  }
+
   linearPath(key: string, points: Point[], options: ShapeOptions) {
     return this.draw(key, options, (o) => this.generator.linearPath(points, o));
   }

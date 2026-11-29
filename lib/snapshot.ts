@@ -4,6 +4,7 @@ import {
   CHART_TYPES,
   FILL_STYLES,
   type ChartFont,
+  type ChartNote,
   type ChartSnapshot,
   type ChartTarget,
   type ChartType,
@@ -55,10 +56,17 @@ export function logBlocker(
 export function chartExtras(
   chart: Pick<
     ChartSnapshot,
-    "cumulative" | "target" | "logScale" | "chartType" | "horizontal" | "rows"
+    | "cumulative"
+    | "target"
+    | "logScale"
+    | "notes"
+    | "chartType"
+    | "horizontal"
+    | "rows"
   >
-): Pick<ChartDef, "cumulative" | "target" | "scale"> {
-  const extras: Pick<ChartDef, "cumulative" | "target" | "scale"> = {};
+): Pick<ChartDef, "cumulative" | "target" | "scale" | "notes"> {
+  const extras: Pick<ChartDef, "cumulative" | "target" | "scale" | "notes"> =
+    {};
   if (chart.cumulative) extras.cumulative = true;
   if (chart.target) {
     const { value, label, as } = chart.target;
@@ -69,6 +77,20 @@ export function chartExtras(
     };
   }
   if (chart.logScale && !logBlocker(chart)) extras.scale = "log";
+  // Notes the chart can place: on a row and series it has, with some text
+  const notes = chart.notes.filter(
+    (n) =>
+      n.row < chart.rows.length &&
+      n.series < (chart.rows[0]?.values.length ?? 0) &&
+      n.text.trim() !== ""
+  );
+  if (notes.length) {
+    extras.notes = notes.map(({ row, series, text }) => ({
+      row,
+      series,
+      text,
+    }));
+  }
   return extras;
 }
 
@@ -84,6 +106,7 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     cumulative,
     target,
     logScale,
+    notes,
     roughness,
     fillStyle,
     font,
@@ -100,6 +123,7 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     cumulative,
     target,
     logScale,
+    notes,
     roughness,
     fillStyle,
     font,
@@ -130,6 +154,27 @@ function readTarget(value: unknown): ChartTarget | null {
     label: text(t.label, ""),
     as: t.as === "pace" ? "pace" : "level",
   };
+}
+
+/** At most this many notes, as the renderer allows (lib/chart/def.ts) */
+const MAX_NOTES = 50;
+
+const index = (value: unknown) =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0
+    ? value
+    : null;
+
+function readNotes(value: unknown): ChartNote[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, MAX_NOTES).flatMap((item) => {
+    if (!item || typeof item !== "object") return [];
+    const n = item as Record<string, unknown>;
+    const row = index(n.row);
+    const series = index(n.series);
+    const text =
+      typeof n.text === "string" ? n.text.slice(0, LIMITS.textLength) : "";
+    return row === null || series === null ? [] : [{ row, series, text }];
+  });
 }
 
 const bool = (value: unknown, fallback: boolean) =>
@@ -178,6 +223,7 @@ export function sanitizeSnapshot(
     cumulative: bool(raw.cumulative, fallback.cumulative),
     target: raw.target === undefined ? fallback.target : readTarget(raw.target),
     logScale: bool(raw.logScale, fallback.logScale),
+    notes: raw.notes === undefined ? fallback.notes : readNotes(raw.notes),
     roughness:
       typeof roughness === "number" && Number.isFinite(roughness)
         ? Math.min(Math.max(roughness, 0), 4)

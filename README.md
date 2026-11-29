@@ -45,6 +45,8 @@ Every chart image on this page was drawn by the project's own renderer
 - A target line, flat or as a pace to keep; running totals; a log scale for
   values spanning orders of magnitude; and empty cells, which leave a gap
   while the row keeps its place.
+- Hand-written notes with arrows, pointing at any bar or point, placed clear
+  of the marks.
 - A roughness slider, seven fills, and 🎲 Re-roll for a fresh wobble. Strokes
   are seeded per shape, so the chart doesn't jitter while you type.
 - Big numbers abbreviate (`1.5M`), long labels slant, and the legend wraps.
