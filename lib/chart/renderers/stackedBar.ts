@@ -1,18 +1,18 @@
 import { scaleBand } from "d3-scale";
-import { seriesColor } from "../shared/colors";
-import { drawAxes } from "../shared/drawAxis";
-import { stackSegments, stackTotals } from "../shared/scales";
+import { drawAxes } from "../axes";
+import { seriesInk } from "../paint";
+import { stackSegments, stackTotals } from "../scales";
 import type { ChartRenderer } from "./types";
 
 export const stackedBar: ChartRenderer = {
   // The axis spans the stacked extremes (positive and negative totals per row)
-  yValues: (rows) => rows.flatMap((r) => stackTotals(r.values)),
+  yValues: (chart) => chart.rows.flatMap((r) => stackTotals(r.values)),
   zeroBaseline: true,
 
   draw(ctx) {
-    const { sketch, root, plot, rows, yScale } = ctx;
+    const { sketch, out, plot, chart, yScale } = ctx;
 
-    const indices = rows.map((_, i) => String(i));
+    const indices = chart.rows.map((_, i) => String(i));
     const xScale = scaleBand()
       .domain(indices)
       .range([plot.left, plot.left + plot.width])
@@ -23,7 +23,7 @@ export const stackedBar: ChartRenderer = {
     );
     drawAxes(ctx, xCenters);
 
-    rows.forEach((row, rowIdx) => {
+    chart.rows.forEach((row, rowIdx) => {
       const barX = xScale(String(rowIdx));
       if (barX === undefined) return;
 
@@ -31,7 +31,7 @@ export const stackedBar: ChartRenderer = {
         const barHeight = Math.abs(yScale(segment.start) - yScale(segment.end));
         if (barHeight <= 0) return;
 
-        root.appendChild(
+        out.push(
           sketch.rectangle(
             `segment-${rowIdx}-${seriesIdx}`,
             barX,
@@ -39,11 +39,12 @@ export const stackedBar: ChartRenderer = {
             xScale.bandwidth(),
             barHeight,
             {
-              fill: seriesColor(seriesIdx),
-              fillStyle: ctx.fillStyle,
-              roughness: ctx.roughness,
-              stroke: "black",
+              fill: seriesInk(seriesIdx),
+              fillStyle: chart.fill,
+              roughness: chart.roughness,
+              stroke: "ink",
               strokeWidth: 1.5,
+              hachureAngle: ctx.hachureAngle(seriesIdx),
             }
           )
         );

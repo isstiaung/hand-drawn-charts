@@ -18,6 +18,25 @@ Deploys happen only through Cloudflare Workers Builds when Sainath merges
 into `deploy-worker`. Never run `wrangler deploy` or deploy any other way.
 Work goes on a branch; Sainath merges.
 
+## The renderer is shared
+
+`lib/chart` draws every chart, with no DOM, and isstiaung.me draws its
+`sketch` figures with the same code, vendored as `lib-dist/render-chart.mjs`.
+So:
+
+- After changing anything under `lib/chart`, run `npm run build:renderer`
+  and commit `lib-dist/render-chart.mjs` with it. `lib/chart/bundle.test.ts`
+  fails while the bundle is stale.
+- The public surface is `renderChart(def, opts) → { width, height, body,
+  slots }` and the definition format in `lib/chart/def.ts`. A change that
+  would break an existing definition bumps `CHART_DEF_VERSION` and needs the
+  blog's side updated too; tell Sainath.
+- The editor must look the same unless a change means it to: the layout
+  constants are formulas of the font sizes that reproduce the editor's old
+  numbers exactly. The snapshots in `lib/chart/__snapshots__` cover the
+  blog's palette; to check the editor, compare its chart SVG before and
+  after in a browser.
+
 ## UI flows are explicit state machines
 
 Every flow that spans events, timers or async work is a small machine in

@@ -5,7 +5,7 @@ function tidy(label: string): string {
   return (
     label
       // d3 emits U+2212 for minus, which the chart font lacks
-      .replace("−", "-")
+      .replace("\u2212", "-")
       .replace(/k$/, "K")
       .replace(/G$/, "B")
   );
@@ -18,13 +18,15 @@ function tidy(label: string): string {
  */
 export function tickFormatter(
   scale: ScaleLinear<number, number>,
-  count: number
+  count: number,
+  /** Appended after any abbreviation: "%", " km" */
+  unit = ""
 ): (value: number) => string {
   const [lo, hi] = scale.domain();
   const max = Math.max(Math.abs(lo), Math.abs(hi));
   if (max < 10_000) {
     const plain = scale.tickFormat(count, ",~f");
-    return (value) => tidy(plain(value));
+    return (value) => tidy(plain(value)) + unit;
   }
 
   // Unlike scale.tickFormat's "s", this picks a suffix per value ("500K",
@@ -32,7 +34,7 @@ export function tickFormatter(
   const ticks = scale.ticks(count);
   const step = ticks.length > 1 ? Math.abs(ticks[1] - ticks[0]) : max;
   const abbreviated = format(`.${precisionRound(step, max)}~s`);
-  return (value) => tidy(abbreviated(value));
+  return (value) => tidy(abbreviated(value)) + unit;
 }
 
 const valueFormat = new Intl.NumberFormat(undefined, {

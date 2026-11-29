@@ -5,7 +5,7 @@ import { tooltipHidden, tooltipTransition } from "@/lib/machines/tooltip";
 import { useChartStore } from "@/lib/store";
 import { useChartDimensions } from "./charts/shared/useChartDimensions";
 import { FONT_FAMILY, FONT_NAME } from "./charts/shared/config";
-import { formatValue } from "./charts/shared/format";
+import { formatValue } from "@/lib/chart/format";
 import RoughChart from "./charts/RoughChart";
 
 /** True once the chart font is loaded (or failed to), so text measures right. */

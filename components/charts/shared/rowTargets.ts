@@ -1,16 +1,15 @@
+import type { Slot } from "@/lib/chart";
+import { formatValue } from "@/lib/chart/format";
+import { APP_SERIES_COLORS } from "@/lib/chart/paint";
 import type { TooltipEvent } from "@/lib/machines/tooltip";
 import type { DataRow, TooltipData } from "@/lib/types";
-import type { Plot } from "../renderers/types";
-import { seriesColor } from "./colors";
 import { EXPORT_EXCLUDE_ATTR } from "./config";
-import { formatValue } from "./format";
 import { svgNode } from "./svg";
 
 interface RowTargetOptions {
   svg: SVGSVGElement;
-  plot: Plot;
-  /** X center of each row, as returned by the renderer */
-  xCenters: number[];
+  /** One column per row, from the renderer */
+  slots: Slot[];
   rows: DataRow[];
   seriesNames: string[];
   /** Raw pointer/focus events; lib/machines/tooltip.ts decides what they do */
@@ -24,32 +23,25 @@ interface RowTargetOptions {
  */
 export function addRowTargets({
   svg,
-  plot,
-  xCenters,
+  slots,
   rows,
   seriesNames,
   onTooltip,
 }: RowTargetOptions) {
   const layer = svgNode("g", { [EXPORT_EXCLUDE_ATTR]: "" });
-  const n = xCenters.length;
-  // Rows are evenly spaced in every chart type
-  const step = n > 1 ? (xCenters[n - 1] - xCenters[0]) / (n - 1) : plot.width;
-
-  xCenters.forEach((center, i) => {
+  slots.forEach((slot, i) => {
     const row = rows[i];
     const items = row.values.map((value, s) => ({
-      color: seriesColor(s),
+      color: APP_SERIES_COLORS[s % APP_SERIES_COLORS.length],
       name: seriesNames[s] ?? `Series ${s + 1}`,
       value,
     }));
-    const left = Math.max(center - step / 2, plot.left);
-    const right = Math.min(center + step / 2, plot.left + plot.width);
-
+    const height = slot.bottom - slot.top;
     const target = svgNode("rect", {
-      x: left,
-      y: plot.top,
-      width: right - left,
-      height: plot.height,
+      x: slot.x,
+      y: slot.top,
+      width: slot.width,
+      height,
       fill: "transparent",
       class: "row-target",
       tabindex: 0,
@@ -84,7 +76,7 @@ export function addRowTargets({
       if (target.matches(":focus-visible")) {
         onTooltip({
           type: "FOCUS",
-          tip: tip(center, plot.top + plot.height / 3),
+          tip: tip(slot.x + slot.width / 2, slot.top + height / 3),
         });
       }
     });

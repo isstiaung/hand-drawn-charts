@@ -1,26 +1,27 @@
+import { CHART_DEF_VERSION, type ChartDef } from "./chart/def";
 import { slugify } from "./slug";
 import type { ChartSnapshot } from "./types";
 
 /**
  * A chart as a `sketch` figure definition for an Astro blog's figure
- * pipeline (isstiaung.me's src/data/figures/<name>.json): the blog draws it
- * at build time in its own colours and fonts.
+ * pipeline (isstiaung.me's src/data/figures/<name>.json). It's the
+ * renderer's own input (lib/chart/def.ts): the blog draws it at build time
+ * with lib-dist/render-chart.mjs, in its own colours and fonts.
  */
-export interface BlogFigure {
+export type BlogFigure = ChartDef & {
+  v: typeof CHART_DEF_VERSION;
   type: "sketch";
-  chart: ChartSnapshot["chartType"];
   title: string;
   xLabel: string;
   yLabel: string;
-  series: string[];
-  rows: { label: string; values: number[] }[];
   roughness: number;
   fill: ChartSnapshot["fillStyle"];
   seed: number;
-}
+};
 
 export function toBlogFigure(chart: ChartSnapshot): BlogFigure {
   return {
+    v: CHART_DEF_VERSION,
     type: "sketch",
     chart: chart.chartType,
     title: chart.title,

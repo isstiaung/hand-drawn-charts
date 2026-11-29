@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "generate-icons": "node scripts/generate-icons.mjs",
-    "preview": "next build && wrangler dev"
+    "preview": "next build && wrangler dev",
+    "build:renderer": "node scripts/build-renderer.mjs"
   },
   "dependencies": {
     "d3-array": "^3.2.4",
@@ -35,6 +36,7 @@
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",
     "daisyui": "^5.0.43",
+    "esbuild": "^0.25.12",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.28",
     "jsdom": "^29.1.1",
