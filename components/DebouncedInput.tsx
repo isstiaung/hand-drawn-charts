@@ -28,14 +28,21 @@ export default function DebouncedInput({
   ...inputProps
 }: Props) {
   const [local, setLocal] = useState(value);
+  const [lastValue, setLastValue] = useState(value);
   const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const pendingRef = useRef<string | null>(null);
 
-  // An outside change (undo, reset, a shared link) replaces any pending edit
+  // An outside change (undo, reset, a shared link) replaces what's shown,
+  // adjusted during render rather than in an effect, so there's no extra pass
+  if (value !== lastValue) {
+    setLastValue(value);
+    setLocal(value);
+  }
+
+  // ...and cancels any edit still waiting to commit
   useEffect(() => {
     clearTimeout(timerRef.current);
     pendingRef.current = null;
-    setLocal(value);
   }, [value]);
 
   useEffect(() => () => clearTimeout(timerRef.current), []);
