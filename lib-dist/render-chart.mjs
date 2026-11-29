@@ -4,18 +4,14 @@
 //   renderChart(def, opts) → { width, height, body, slots }
 //
 // See lib/chart/render.ts for the options and lib/chart/def.ts for the
-// definition format. Bundles: d3-array@3.2.4 (ISC), d3-color@3.1.0 (ISC), d3-format@3.1.2 (ISC), d3-interpolate@3.0.1 (ISC), d3-scale@4.0.2 (ISC), d3-time-format@4.1.0 (ISC), d3-time@3.1.0 (ISC), internmap@2.0.3 (ISC), roughjs@4.6.6 (MIT).
-// node_modules/d3-array/src/ascending.js
+// definition format. Bundles: d3-array@3.2.5 (ISC), d3-color@3.1.1 (ISC), d3-format@3.1.3 (ISC), d3-interpolate@3.0.2 (ISC), d3-scale@4.0.3 (ISC), d3-time-format@4.1.1 (ISC), d3-time@3.1.1 (ISC), roughjs@4.6.6 (MIT).
+// node_modules/d3-array/dist/d3-array.mjs
 function ascending(a2, b2) {
   return a2 == null || b2 == null ? NaN : a2 < b2 ? -1 : a2 > b2 ? 1 : a2 >= b2 ? 0 : NaN;
 }
-
-// node_modules/d3-array/src/descending.js
 function descending(a2, b2) {
   return a2 == null || b2 == null ? NaN : b2 < a2 ? -1 : b2 > a2 ? 1 : b2 >= a2 ? 0 : NaN;
 }
-
-// node_modules/d3-array/src/bisector.js
 function bisector(f2) {
   let compare1, compare2, delta;
   if (f2.length !== 2) {
@@ -58,25 +54,106 @@ function bisector(f2) {
 function zero() {
   return 0;
 }
-
-// node_modules/d3-array/src/number.js
 function number(x2) {
   return x2 === null ? NaN : +x2;
 }
-
-// node_modules/d3-array/src/bisect.js
 var ascendingBisect = bisector(ascending);
 var bisectRight = ascendingBisect.right;
 var bisectLeft = ascendingBisect.left;
 var bisectCenter = bisector(number).center;
-var bisect_default = bisectRight;
-
-// node_modules/internmap/src/index.js
+var blur2 = Blur2(blurf);
+var blurImage = Blur2(blurfImage);
+function Blur2(blur) {
+  return function(data, rx, ry = rx) {
+    if (!((rx = +rx) >= 0)) throw new RangeError("invalid rx");
+    if (!((ry = +ry) >= 0)) throw new RangeError("invalid ry");
+    let { data: values, width, height } = data;
+    if (!((width = Math.floor(width)) >= 0)) throw new RangeError("invalid width");
+    if (!((height = Math.floor(height !== void 0 ? height : values.length / width)) >= 0)) throw new RangeError("invalid height");
+    if (!width || !height || !rx && !ry) return data;
+    const blurx = rx && blur(rx);
+    const blury = ry && blur(ry);
+    const temp = values.slice();
+    if (blurx && blury) {
+      blurh(blurx, temp, values, width, height);
+      blurh(blurx, values, temp, width, height);
+      blurh(blurx, temp, values, width, height);
+      blurv(blury, values, temp, width, height);
+      blurv(blury, temp, values, width, height);
+      blurv(blury, values, temp, width, height);
+    } else if (blurx) {
+      blurh(blurx, values, temp, width, height);
+      blurh(blurx, temp, values, width, height);
+      blurh(blurx, values, temp, width, height);
+    } else if (blury) {
+      blurv(blury, values, temp, width, height);
+      blurv(blury, temp, values, width, height);
+      blurv(blury, values, temp, width, height);
+    }
+    return data;
+  };
+}
+function blurh(blur, T2, S2, w2, h2) {
+  for (let y2 = 0, n2 = w2 * h2; y2 < n2; ) {
+    blur(T2, S2, y2, y2 += w2, 1);
+  }
+}
+function blurv(blur, T2, S2, w2, h2) {
+  for (let x2 = 0, n2 = w2 * h2; x2 < w2; ++x2) {
+    blur(T2, S2, x2, x2 + n2, w2);
+  }
+}
+function blurfImage(radius) {
+  const blur = blurf(radius);
+  return (T2, S2, start, stop, step) => {
+    start <<= 2, stop <<= 2, step <<= 2;
+    blur(T2, S2, start + 0, stop + 0, step);
+    blur(T2, S2, start + 1, stop + 1, step);
+    blur(T2, S2, start + 2, stop + 2, step);
+    blur(T2, S2, start + 3, stop + 3, step);
+  };
+}
+function blurf(radius) {
+  const radius0 = Math.floor(radius);
+  if (radius0 === radius) return bluri(radius);
+  const t4 = radius - radius0;
+  const w2 = 2 * radius + 1;
+  return (T2, S2, start, stop, step) => {
+    if (!((stop -= step) >= start)) return;
+    let sum = radius0 * S2[start];
+    const s0 = step * radius0;
+    const s1 = s0 + step;
+    for (let i2 = start, j2 = start + s0; i2 < j2; i2 += step) {
+      sum += S2[Math.min(stop, i2)];
+    }
+    for (let i2 = start, j2 = stop; i2 <= j2; i2 += step) {
+      sum += S2[Math.min(stop, i2 + s0)];
+      T2[i2] = (sum + t4 * (S2[Math.max(start, i2 - s1)] + S2[Math.min(stop, i2 + s1)])) / w2;
+      sum -= S2[Math.max(start, i2 - s0)];
+    }
+  };
+}
+function bluri(radius) {
+  const w2 = 2 * radius + 1;
+  return (T2, S2, start, stop, step) => {
+    if (!((stop -= step) >= start)) return;
+    let sum = radius * S2[start];
+    const s2 = step * radius;
+    for (let i2 = start, j2 = start + s2; i2 < j2; i2 += step) {
+      sum += S2[Math.min(stop, i2)];
+    }
+    for (let i2 = start, j2 = stop; i2 <= j2; i2 += step) {
+      sum += S2[Math.min(stop, i2 + s2)];
+      T2[i2] = sum / w2;
+      sum -= S2[Math.max(start, i2 - s2)];
+    }
+  };
+}
 var InternMap = class extends Map {
   constructor(entries, key = keyof) {
     super();
     Object.defineProperties(this, { _intern: { value: /* @__PURE__ */ new Map() }, _key: { value: key } });
-    if (entries != null) for (const [key2, value] of entries) this.set(key2, value);
+    if (entries != null) for (const [key2, value2] of entries) this.set(key2, value2);
   }
   get(key) {
     return super.get(intern_get(this, key));
@@ -84,36 +161,36 @@ var InternMap = class extends Map {
   has(key) {
     return super.has(intern_get(this, key));
   }
-  set(key, value) {
-    return super.set(intern_set(this, key), value);
+  set(key, value2) {
+    return super.set(intern_set(this, key), value2);
   }
   delete(key) {
     return super.delete(intern_delete(this, key));
   }
 };
-function intern_get({ _intern, _key }, value) {
-  const key = _key(value);
-  return _intern.has(key) ? _intern.get(key) : value;
+function intern_get({ _intern, _key }, value2) {
+  const key = _key(value2);
+  return _intern.has(key) ? _intern.get(key) : value2;
 }
-function intern_set({ _intern, _key }, value) {
-  const key = _key(value);
+function intern_set({ _intern, _key }, value2) {
+  const key = _key(value2);
   if (_intern.has(key)) return _intern.get(key);
-  _intern.set(key, value);
-  return value;
+  _intern.set(key, value2);
+  return value2;
 }
-function intern_delete({ _intern, _key }, value) {
-  const key = _key(value);
+function intern_delete({ _intern, _key }, value2) {
+  const key = _key(value2);
   if (_intern.has(key)) {
-    value = _intern.get(key);
+    value2 = _intern.get(key);
     _intern.delete(key);
   }
-  return value;
+  return value2;
 }
-function keyof(value) {
-  return value !== null && typeof value === "object" ? value.valueOf() : value;
+function keyof(value2) {
+  return value2 !== null && typeof value2 === "object" ? value2.valueOf() : value2;
 }
-
-// node_modules/d3-array/src/ticks.js
+var array = Array.prototype;
+var slice = array.slice;
 var e10 = Math.sqrt(50);
 var e5 = Math.sqrt(10);
 var e2 = Math.sqrt(2);
@@ -162,48 +239,42 @@ function tickStep(start, stop, count) {
   const reverse = stop < start, inc = reverse ? tickIncrement(stop, start, count) : tickIncrement(start, stop, count);
   return (reverse ? -1 : 1) * (inc < 0 ? 1 / -inc : inc);
 }
-
-// node_modules/d3-array/src/max.js
 function max(values, valueof) {
   let max2;
   if (valueof === void 0) {
-    for (const value of values) {
-      if (value != null && (max2 < value || max2 === void 0 && value >= value)) {
-        max2 = value;
+    for (const value2 of values) {
+      if (value2 != null && (max2 < value2 || max2 === void 0 && value2 >= value2)) {
+        max2 = value2;
       }
     }
   } else {
     let index = -1;
-    for (let value of values) {
-      if ((value = valueof(value, ++index, values)) != null && (max2 < value || max2 === void 0 && value >= value)) {
-        max2 = value;
+    for (let value2 of values) {
+      if ((value2 = valueof(value2, ++index, values)) != null && (max2 < value2 || max2 === void 0 && value2 >= value2)) {
+        max2 = value2;
       }
     }
   }
   return max2;
 }
-
-// node_modules/d3-array/src/min.js
 function min(values, valueof) {
   let min2;
   if (valueof === void 0) {
-    for (const value of values) {
-      if (value != null && (min2 > value || min2 === void 0 && value >= value)) {
-        min2 = value;
+    for (const value2 of values) {
+      if (value2 != null && (min2 > value2 || min2 === void 0 && value2 >= value2)) {
+        min2 = value2;
       }
     }
   } else {
     let index = -1;
-    for (let value of values) {
-      if ((value = valueof(value, ++index, values)) != null && (min2 > value || min2 === void 0 && value >= value)) {
-        min2 = value;
+    for (let value2 of values) {
+      if ((value2 = valueof(value2, ++index, values)) != null && (min2 > value2 || min2 === void 0 && value2 >= value2)) {
+        min2 = value2;
       }
     }
   }
   return min2;
 }
-
-// node_modules/d3-array/src/range.js
 function range(start, stop, step) {
   start = +start, stop = +stop, step = (n2 = arguments.length) < 2 ? (stop = start, start = 0, 1) : n2 < 3 ? 1 : +step;
   var i2 = -1, n2 = Math.max(0, Math.ceil((stop - start) / step)) | 0, range2 = new Array(n2);
@@ -212,123 +283,21 @@ function range(start, stop, step) {
   }
   return range2;
 }
-
-// node_modules/d3-scale/src/init.js
-function initRange(domain, range2) {
-  switch (arguments.length) {
-    case 0:
-      break;
-    case 1:
-      this.range(domain);
-      break;
-    default:
-      this.range(range2).domain(domain);
-      break;
-  }
-  return this;
-}
-
-// node_modules/d3-scale/src/ordinal.js
-var implicit = /* @__PURE__ */ Symbol("implicit");
-function ordinal() {
-  var index = new InternMap(), domain = [], range2 = [], unknown = implicit;
-  function scale(d2) {
-    let i2 = index.get(d2);
-    if (i2 === void 0) {
-      if (unknown !== implicit) return unknown;
-      index.set(d2, i2 = domain.push(d2) - 1);
+var shuffle = shuffler(Math.random);
+function shuffler(random) {
+  return function shuffle2(array2, i0 = 0, i1 = array2.length) {
+    let m2 = i1 - (i0 = +i0);
+    while (m2) {
+      const i2 = random() * m2-- | 0, t4 = array2[m2 + i0];
+      array2[m2 + i0] = array2[i2 + i0];
+      array2[i2 + i0] = t4;
     }
-    return range2[i2 % range2.length];
-  }
-  scale.domain = function(_2) {
-    if (!arguments.length) return domain.slice();
-    domain = [], index = new InternMap();
-    for (const value of _2) {
-      if (index.has(value)) continue;
-      index.set(value, domain.push(value) - 1);
-    }
-    return scale;
+    return array2;
   };
-  scale.range = function(_2) {
-    return arguments.length ? (range2 = Array.from(_2), scale) : range2.slice();
-  };
-  scale.unknown = function(_2) {
-    return arguments.length ? (unknown = _2, scale) : unknown;
-  };
-  scale.copy = function() {
-    return ordinal(domain, range2).unknown(unknown);
-  };
-  initRange.apply(scale, arguments);
-  return scale;
 }
 
-// node_modules/d3-scale/src/band.js
-function band() {
-  var scale = ordinal().unknown(void 0), domain = scale.domain, ordinalRange = scale.range, r0 = 0, r1 = 1, step, bandwidth, round = false, paddingInner = 0, paddingOuter = 0, align = 0.5;
-  delete scale.unknown;
-  function rescale() {
-    var n2 = domain().length, reverse = r1 < r0, start = reverse ? r1 : r0, stop = reverse ? r0 : r1;
-    step = (stop - start) / Math.max(1, n2 - paddingInner + paddingOuter * 2);
-    if (round) step = Math.floor(step);
-    start += (stop - start - step * (n2 - paddingInner)) * align;
-    bandwidth = step * (1 - paddingInner);
-    if (round) start = Math.round(start), bandwidth = Math.round(bandwidth);
-    var values = range(n2).map(function(i2) {
-      return start + step * i2;
-    });
-    return ordinalRange(reverse ? values.reverse() : values);
-  }
-  scale.domain = function(_2) {
-    return arguments.length ? (domain(_2), rescale()) : domain();
-  };
-  scale.range = function(_2) {
-    return arguments.length ? ([r0, r1] = _2, r0 = +r0, r1 = +r1, rescale()) : [r0, r1];
-  };
-  scale.rangeRound = function(_2) {
-    return [r0, r1] = _2, r0 = +r0, r1 = +r1, round = true, rescale();
-  };
-  scale.bandwidth = function() {
-    return bandwidth;
-  };
-  scale.step = function() {
-    return step;
-  };
-  scale.round = function(_2) {
-    return arguments.length ? (round = !!_2, rescale()) : round;
-  };
-  scale.padding = function(_2) {
-    return arguments.length ? (paddingInner = Math.min(1, paddingOuter = +_2), rescale()) : paddingInner;
-  };
-  scale.paddingInner = function(_2) {
-    return arguments.length ? (paddingInner = Math.min(1, _2), rescale()) : paddingInner;
-  };
-  scale.paddingOuter = function(_2) {
-    return arguments.length ? (paddingOuter = +_2, rescale()) : paddingOuter;
-  };
-  scale.align = function(_2) {
-    return arguments.length ? (align = Math.max(0, Math.min(1, _2)), rescale()) : align;
-  };
-  scale.copy = function() {
-    return band(domain(), [r0, r1]).round(round).paddingInner(paddingInner).paddingOuter(paddingOuter).align(align);
-  };
-  return initRange.apply(rescale(), arguments);
-}
-function pointish(scale) {
-  var copy2 = scale.copy;
-  scale.padding = scale.paddingOuter;
-  delete scale.paddingInner;
-  delete scale.paddingOuter;
-  scale.copy = function() {
-    return pointish(copy2());
-  };
-  return scale;
-}
-function point() {
-  return pointish(band.apply(null, arguments).paddingInner(1));
-}
-
-// node_modules/d3-color/src/define.js
-function define_default(constructor, factory, prototype) {
+// node_modules/d3-color/dist/d3-color.mjs
+function define(constructor, factory, prototype) {
   constructor.prototype = factory.prototype = prototype;
   prototype.constructor = constructor;
 }
@@ -337,8 +306,6 @@ function extend(parent, definition) {
   for (var key in definition) prototype[key] = definition[key];
   return prototype;
 }
-
-// node_modules/d3-color/src/color.js
 function Color() {
 }
 var darker = 0.7;
@@ -503,7 +470,7 @@ var named = {
   yellow: 16776960,
   yellowgreen: 10145074
 };
-define_default(Color, color, {
+define(Color, color, {
   copy(channels) {
     return Object.assign(new this.constructor(), this, channels);
   },
@@ -557,7 +524,7 @@ function Rgb(r2, g2, b2, opacity) {
   this.b = +b2;
   this.opacity = +opacity;
 }
-define_default(Rgb, rgb, extend(Color, {
+define(Rgb, rgb, extend(Color, {
   brighter(k2) {
     k2 = k2 == null ? brighter : Math.pow(brighter, k2);
     return new Rgb(this.r * k2, this.g * k2, this.b * k2, this.opacity);
@@ -595,12 +562,12 @@ function rgb_formatRgb() {
 function clampa(opacity) {
   return isNaN(opacity) ? 1 : Math.max(0, Math.min(1, opacity));
 }
-function clampi(value) {
-  return Math.max(0, Math.min(255, Math.round(value) || 0));
+function clampi(value2) {
+  return Math.max(0, Math.min(255, Math.round(value2) || 0));
 }
-function hex(value) {
-  value = clampi(value);
-  return (value < 16 ? "0" : "") + value.toString(16);
+function hex(value2) {
+  value2 = clampi(value2);
+  return (value2 < 16 ? "0" : "") + value2.toString(16);
 }
 function hsla(h2, s2, l2, a2) {
   if (a2 <= 0) h2 = s2 = l2 = NaN;
@@ -635,7 +602,7 @@ function Hsl(h2, s2, l2, opacity) {
   this.l = +l2;
   this.opacity = +opacity;
 }
-define_default(Hsl, hsl, extend(Color, {
+define(Hsl, hsl, extend(Color, {
   brighter(k2) {
     k2 = k2 == null ? brighter : Math.pow(brighter, k2);
     return new Hsl(this.h, this.s, this.l * k2, this.opacity);
@@ -664,78 +631,211 @@ define_default(Hsl, hsl, extend(Color, {
     return `${a2 === 1 ? "hsl(" : "hsla("}${clamph(this.h)}, ${clampt(this.s) * 100}%, ${clampt(this.l) * 100}%${a2 === 1 ? ")" : `, ${a2})`}`;
   }
 }));
-function clamph(value) {
-  value = (value || 0) % 360;
-  return value < 0 ? value + 360 : value;
+function clamph(value2) {
+  value2 = (value2 || 0) % 360;
+  return value2 < 0 ? value2 + 360 : value2;
 }
-function clampt(value) {
-  return Math.max(0, Math.min(1, value || 0));
+function clampt(value2) {
+  return Math.max(0, Math.min(1, value2 || 0));
 }
 function hsl2rgb(h2, m1, m2) {
   return (h2 < 60 ? m1 + (m2 - m1) * h2 / 60 : h2 < 180 ? m2 : h2 < 240 ? m1 + (m2 - m1) * (240 - h2) / 60 : m1) * 255;
 }
-
-// node_modules/d3-interpolate/src/basis.js
-function basis(t1, v0, v1, v2, v3) {
-  var t2 = t1 * t1, t3 = t2 * t1;
-  return ((1 - 3 * t1 + 3 * t2 - t3) * v0 + (4 - 6 * t2 + 3 * t3) * v1 + (1 + 3 * t1 + 3 * t2 - 3 * t3) * v2 + t3 * v3) / 6;
+var radians = Math.PI / 180;
+var degrees = 180 / Math.PI;
+var K = 18;
+var Xn = 0.96422;
+var Yn = 1;
+var Zn = 0.82521;
+var t0 = 4 / 29;
+var t1 = 6 / 29;
+var t2 = 3 * t1 * t1;
+var t3 = t1 * t1 * t1;
+function labConvert(o2) {
+  if (o2 instanceof Lab) return new Lab(o2.l, o2.a, o2.b, o2.opacity);
+  if (o2 instanceof Hcl) return hcl2lab(o2);
+  if (!(o2 instanceof Rgb)) o2 = rgbConvert(o2);
+  var r2 = rgb2lrgb(o2.r), g2 = rgb2lrgb(o2.g), b2 = rgb2lrgb(o2.b), y2 = xyz2lab((0.2225045 * r2 + 0.7168786 * g2 + 0.0606169 * b2) / Yn), x2, z2;
+  if (r2 === g2 && g2 === b2) x2 = z2 = y2;
+  else {
+    x2 = xyz2lab((0.4360747 * r2 + 0.3850649 * g2 + 0.1430804 * b2) / Xn);
+    z2 = xyz2lab((0.0139322 * r2 + 0.0971045 * g2 + 0.7141733 * b2) / Zn);
+  }
+  return new Lab(116 * y2 - 16, 500 * (x2 - y2), 200 * (y2 - z2), o2.opacity);
 }
-function basis_default(values) {
+function lab(l2, a2, b2, opacity) {
+  return arguments.length === 1 ? labConvert(l2) : new Lab(l2, a2, b2, opacity == null ? 1 : opacity);
+}
+function Lab(l2, a2, b2, opacity) {
+  this.l = +l2;
+  this.a = +a2;
+  this.b = +b2;
+  this.opacity = +opacity;
+}
+define(Lab, lab, extend(Color, {
+  brighter(k2) {
+    return new Lab(this.l + K * (k2 == null ? 1 : k2), this.a, this.b, this.opacity);
+  },
+  darker(k2) {
+    return new Lab(this.l - K * (k2 == null ? 1 : k2), this.a, this.b, this.opacity);
+  },
+  rgb() {
+    var y2 = (this.l + 16) / 116, x2 = isNaN(this.a) ? y2 : y2 + this.a / 500, z2 = isNaN(this.b) ? y2 : y2 - this.b / 200;
+    x2 = Xn * lab2xyz(x2);
+    y2 = Yn * lab2xyz(y2);
+    z2 = Zn * lab2xyz(z2);
+    return new Rgb(
+      lrgb2rgb(3.1338561 * x2 - 1.6168667 * y2 - 0.4906146 * z2),
+      lrgb2rgb(-0.9787684 * x2 + 1.9161415 * y2 + 0.033454 * z2),
+      lrgb2rgb(0.0719453 * x2 - 0.2289914 * y2 + 1.4052427 * z2),
+      this.opacity
+    );
+  }
+}));
+function xyz2lab(t4) {
+  return t4 > t3 ? Math.pow(t4, 1 / 3) : t4 / t2 + t0;
+}
+function lab2xyz(t4) {
+  return t4 > t1 ? t4 * t4 * t4 : t2 * (t4 - t0);
+}
+function lrgb2rgb(x2) {
+  return 255 * (x2 <= 31308e-7 ? 12.92 * x2 : 1.055 * Math.pow(x2, 1 / 2.4) - 0.055);
+}
+function rgb2lrgb(x2) {
+  return (x2 /= 255) <= 0.04045 ? x2 / 12.92 : Math.pow((x2 + 0.055) / 1.055, 2.4);
+}
+function hclConvert(o2) {
+  if (o2 instanceof Hcl) return new Hcl(o2.h, o2.c, o2.l, o2.opacity);
+  if (!(o2 instanceof Lab)) o2 = labConvert(o2);
+  if (o2.a === 0 && o2.b === 0) return new Hcl(NaN, 0 < o2.l && o2.l < 100 ? 0 : NaN, o2.l, o2.opacity);
+  var h2 = Math.atan2(o2.b, o2.a) * degrees;
+  return new Hcl(h2 < 0 ? h2 + 360 : h2, Math.sqrt(o2.a * o2.a + o2.b * o2.b), o2.l, o2.opacity);
+}
+function hcl(h2, c2, l2, opacity) {
+  return arguments.length === 1 ? hclConvert(h2) : new Hcl(h2, c2, l2, opacity == null ? 1 : opacity);
+}
+function Hcl(h2, c2, l2, opacity) {
+  this.h = +h2;
+  this.c = +c2;
+  this.l = +l2;
+  this.opacity = +opacity;
+}
+function hcl2lab(o2) {
+  if (isNaN(o2.h)) return new Lab(o2.l, 0, 0, o2.opacity);
+  var h2 = o2.h * radians;
+  return new Lab(o2.l, Math.cos(h2) * o2.c, Math.sin(h2) * o2.c, o2.opacity);
+}
+define(Hcl, hcl, extend(Color, {
+  brighter(k2) {
+    return new Hcl(this.h, this.c, this.l + K * (k2 == null ? 1 : k2), this.opacity);
+  },
+  darker(k2) {
+    return new Hcl(this.h, this.c, this.l - K * (k2 == null ? 1 : k2), this.opacity);
+  },
+  rgb() {
+    return hcl2lab(this).rgb();
+  }
+}));
+var A = -0.14861;
+var B = 1.78277;
+var C = -0.29227;
+var D = -0.90649;
+var E = 1.97294;
+var ED = E * D;
+var EB = E * B;
+var BC_DA = B * C - D * A;
+function cubehelixConvert(o2) {
+  if (o2 instanceof Cubehelix) return new Cubehelix(o2.h, o2.s, o2.l, o2.opacity);
+  if (!(o2 instanceof Rgb)) o2 = rgbConvert(o2);
+  var r2 = o2.r / 255, g2 = o2.g / 255, b2 = o2.b / 255, l2 = (BC_DA * b2 + ED * r2 - EB * g2) / (BC_DA + ED - EB), bl = b2 - l2, k2 = (E * (g2 - l2) - C * bl) / D, s2 = Math.sqrt(k2 * k2 + bl * bl) / (E * l2 * (1 - l2)), h2 = s2 ? Math.atan2(k2, bl) * degrees - 120 : NaN;
+  return new Cubehelix(h2 < 0 ? h2 + 360 : h2, s2, l2, o2.opacity);
+}
+function cubehelix(h2, s2, l2, opacity) {
+  return arguments.length === 1 ? cubehelixConvert(h2) : new Cubehelix(h2, s2, l2, opacity == null ? 1 : opacity);
+}
+function Cubehelix(h2, s2, l2, opacity) {
+  this.h = +h2;
+  this.s = +s2;
+  this.l = +l2;
+  this.opacity = +opacity;
+}
+define(Cubehelix, cubehelix, extend(Color, {
+  brighter(k2) {
+    k2 = k2 == null ? brighter : Math.pow(brighter, k2);
+    return new Cubehelix(this.h, this.s, this.l * k2, this.opacity);
+  },
+  darker(k2) {
+    k2 = k2 == null ? darker : Math.pow(darker, k2);
+    return new Cubehelix(this.h, this.s, this.l * k2, this.opacity);
+  },
+  rgb() {
+    var h2 = isNaN(this.h) ? 0 : (this.h + 120) * radians, l2 = +this.l, a2 = isNaN(this.s) ? 0 : this.s * l2 * (1 - l2), cosh2 = Math.cos(h2), sinh2 = Math.sin(h2);
+    return new Rgb(
+      255 * (l2 + a2 * (A * cosh2 + B * sinh2)),
+      255 * (l2 + a2 * (C * cosh2 + D * sinh2)),
+      255 * (l2 + a2 * (E * cosh2)),
+      this.opacity
+    );
+  }
+}));
+
+// node_modules/d3-interpolate/dist/d3-interpolate.mjs
+function basis(t12, v0, v1, v2, v3) {
+  var t22 = t12 * t12, t32 = t22 * t12;
+  return ((1 - 3 * t12 + 3 * t22 - t32) * v0 + (4 - 6 * t22 + 3 * t32) * v1 + (1 + 3 * t12 + 3 * t22 - 3 * t32) * v2 + t32 * v3) / 6;
+}
+function basis$1(values) {
   var n2 = values.length - 1;
-  return function(t2) {
-    var i2 = t2 <= 0 ? t2 = 0 : t2 >= 1 ? (t2 = 1, n2 - 1) : Math.floor(t2 * n2), v1 = values[i2], v2 = values[i2 + 1], v0 = i2 > 0 ? values[i2 - 1] : 2 * v1 - v2, v3 = i2 < n2 - 1 ? values[i2 + 2] : 2 * v2 - v1;
-    return basis((t2 - i2 / n2) * n2, v0, v1, v2, v3);
+  return function(t4) {
+    var i2 = t4 <= 0 ? t4 = 0 : t4 >= 1 ? (t4 = 1, n2 - 1) : Math.floor(t4 * n2), v1 = values[i2], v2 = values[i2 + 1], v0 = i2 > 0 ? values[i2 - 1] : 2 * v1 - v2, v3 = i2 < n2 - 1 ? values[i2 + 2] : 2 * v2 - v1;
+    return basis((t4 - i2 / n2) * n2, v0, v1, v2, v3);
   };
 }
-
-// node_modules/d3-interpolate/src/basisClosed.js
-function basisClosed_default(values) {
+function basisClosed(values) {
   var n2 = values.length;
-  return function(t2) {
-    var i2 = Math.floor(((t2 %= 1) < 0 ? ++t2 : t2) * n2), v0 = values[(i2 + n2 - 1) % n2], v1 = values[i2 % n2], v2 = values[(i2 + 1) % n2], v3 = values[(i2 + 2) % n2];
-    return basis((t2 - i2 / n2) * n2, v0, v1, v2, v3);
+  return function(t4) {
+    var i2 = Math.floor(((t4 %= 1) < 0 ? ++t4 : t4) * n2), v0 = values[(i2 + n2 - 1) % n2], v1 = values[i2 % n2], v2 = values[(i2 + 1) % n2], v3 = values[(i2 + 2) % n2];
+    return basis((t4 - i2 / n2) * n2, v0, v1, v2, v3);
   };
 }
-
-// node_modules/d3-interpolate/src/constant.js
-var constant_default = (x2) => () => x2;
-
-// node_modules/d3-interpolate/src/color.js
+var constant = (x2) => () => x2;
 function linear(a2, d2) {
-  return function(t2) {
-    return a2 + t2 * d2;
+  return function(t4) {
+    return a2 + t4 * d2;
   };
 }
 function exponential(a2, b2, y2) {
-  return a2 = Math.pow(a2, y2), b2 = Math.pow(b2, y2) - a2, y2 = 1 / y2, function(t2) {
-    return Math.pow(a2 + t2 * b2, y2);
+  return a2 = Math.pow(a2, y2), b2 = Math.pow(b2, y2) - a2, y2 = 1 / y2, function(t4) {
+    return Math.pow(a2 + t4 * b2, y2);
   };
+}
+function hue$1(a2, b2) {
+  var d2 = b2 - a2;
+  return d2 ? linear(a2, d2 > 180 || d2 < -180 ? d2 - 360 * Math.round(d2 / 360) : d2) : constant(isNaN(a2) ? b2 : a2);
 }
 function gamma(y2) {
   return (y2 = +y2) === 1 ? nogamma : function(a2, b2) {
-    return b2 - a2 ? exponential(a2, b2, y2) : constant_default(isNaN(a2) ? b2 : a2);
+    return b2 - a2 ? exponential(a2, b2, y2) : constant(isNaN(a2) ? b2 : a2);
   };
 }
 function nogamma(a2, b2) {
   var d2 = b2 - a2;
-  return d2 ? linear(a2, d2) : constant_default(isNaN(a2) ? b2 : a2);
+  return d2 ? linear(a2, d2) : constant(isNaN(a2) ? b2 : a2);
 }
-
-// node_modules/d3-interpolate/src/rgb.js
-var rgb_default = (function rgbGamma(y2) {
+var rgb2 = (function rgbGamma(y2) {
   var color2 = gamma(y2);
-  function rgb2(start, end) {
+  function rgb3(start, end) {
     var r2 = color2((start = rgb(start)).r, (end = rgb(end)).r), g2 = color2(start.g, end.g), b2 = color2(start.b, end.b), opacity = nogamma(start.opacity, end.opacity);
-    return function(t2) {
-      start.r = r2(t2);
-      start.g = g2(t2);
-      start.b = b2(t2);
-      start.opacity = opacity(t2);
+    return function(t4) {
+      start.r = r2(t4);
+      start.g = g2(t4);
+      start.b = b2(t4);
+      start.opacity = opacity(t4);
       return start + "";
     };
   }
-  rgb2.gamma = rgbGamma;
-  return rgb2;
+  rgb3.gamma = rgbGamma;
+  return rgb3;
 })(1);
 function rgbSpline(spline) {
   return function(colors) {
@@ -750,75 +850,63 @@ function rgbSpline(spline) {
     g2 = spline(g2);
     b2 = spline(b2);
     color2.opacity = 1;
-    return function(t2) {
-      color2.r = r2(t2);
-      color2.g = g2(t2);
-      color2.b = b2(t2);
+    return function(t4) {
+      color2.r = r2(t4);
+      color2.g = g2(t4);
+      color2.b = b2(t4);
       return color2 + "";
     };
   };
 }
-var rgbBasis = rgbSpline(basis_default);
-var rgbBasisClosed = rgbSpline(basisClosed_default);
-
-// node_modules/d3-interpolate/src/numberArray.js
-function numberArray_default(a2, b2) {
+var rgbBasis = rgbSpline(basis$1);
+var rgbBasisClosed = rgbSpline(basisClosed);
+function numberArray(a2, b2) {
   if (!b2) b2 = [];
   var n2 = a2 ? Math.min(b2.length, a2.length) : 0, c2 = b2.slice(), i2;
-  return function(t2) {
-    for (i2 = 0; i2 < n2; ++i2) c2[i2] = a2[i2] * (1 - t2) + b2[i2] * t2;
+  return function(t4) {
+    for (i2 = 0; i2 < n2; ++i2) c2[i2] = a2[i2] * (1 - t4) + b2[i2] * t4;
     return c2;
   };
 }
 function isNumberArray(x2) {
   return ArrayBuffer.isView(x2) && !(x2 instanceof DataView);
 }
-
-// node_modules/d3-interpolate/src/array.js
 function genericArray(a2, b2) {
   var nb = b2 ? b2.length : 0, na = a2 ? Math.min(nb, a2.length) : 0, x2 = new Array(na), c2 = new Array(nb), i2;
-  for (i2 = 0; i2 < na; ++i2) x2[i2] = value_default(a2[i2], b2[i2]);
+  for (i2 = 0; i2 < na; ++i2) x2[i2] = value(a2[i2], b2[i2]);
   for (; i2 < nb; ++i2) c2[i2] = b2[i2];
-  return function(t2) {
-    for (i2 = 0; i2 < na; ++i2) c2[i2] = x2[i2](t2);
+  return function(t4) {
+    for (i2 = 0; i2 < na; ++i2) c2[i2] = x2[i2](t4);
     return c2;
   };
 }
-
-// node_modules/d3-interpolate/src/date.js
-function date_default(a2, b2) {
+function date(a2, b2) {
   var d2 = /* @__PURE__ */ new Date();
-  return a2 = +a2, b2 = +b2, function(t2) {
-    return d2.setTime(a2 * (1 - t2) + b2 * t2), d2;
+  return a2 = +a2, b2 = +b2, function(t4) {
+    return d2.setTime(a2 * (1 - t4) + b2 * t4), d2;
   };
 }
-
-// node_modules/d3-interpolate/src/number.js
-function number_default(a2, b2) {
-  return a2 = +a2, b2 = +b2, function(t2) {
-    return a2 * (1 - t2) + b2 * t2;
+function number2(a2, b2) {
+  return a2 = +a2, b2 = +b2, function(t4) {
+    return a2 * (1 - t4) + b2 * t4;
   };
 }
-
-// node_modules/d3-interpolate/src/object.js
-function object_default(a2, b2) {
+function object(a2, b2) {
   var i2 = {}, c2 = {}, k2;
   if (a2 === null || typeof a2 !== "object") a2 = {};
   if (b2 === null || typeof b2 !== "object") b2 = {};
   for (k2 in b2) {
     if (k2 in a2) {
-      i2[k2] = value_default(a2[k2], b2[k2]);
+      i2[k2] = value(a2[k2], b2[k2]);
     } else {
       c2[k2] = b2[k2];
     }
   }
-  return function(t2) {
-    for (k2 in i2) c2[k2] = i2[k2](t2);
+  return function(t4) {
+    for (k2 in i2) c2[k2] = i2[k2](t4);
     return c2;
   };
 }
-
-// node_modules/d3-interpolate/src/string.js
 var reA = /[-+]?(?:\d+\.?\d*|\.?\d+)(?:[eE][-+]?\d+)?/g;
 var reB = new RegExp(reA.source, "g");
 function zero2(b2) {
@@ -827,11 +915,11 @@ function zero2(b2) {
   };
 }
 function one(b2) {
-  return function(t2) {
-    return b2(t2) + "";
+  return function(t4) {
+    return b2(t4) + "";
   };
 }
-function string_default(a2, b2) {
+function string(a2, b2) {
   var bi = reA.lastIndex = reB.lastIndex = 0, am, bm, bs, i2 = -1, s2 = [], q2 = [];
   a2 = a2 + "", b2 = b2 + "";
   while ((am = reA.exec(a2)) && (bm = reB.exec(b2))) {
@@ -845,7 +933,7 @@ function string_default(a2, b2) {
       else s2[++i2] = bm;
     } else {
       s2[++i2] = null;
-      q2.push({ i: i2, x: number_default(am, bm) });
+      q2.push({ i: i2, x: number2(am, bm) });
     }
     bi = reB.lastIndex;
   }
@@ -854,124 +942,203 @@ function string_default(a2, b2) {
     if (s2[i2]) s2[i2] += bs;
     else s2[++i2] = bs;
   }
-  return s2.length < 2 ? q2[0] ? one(q2[0].x) : zero2(b2) : (b2 = q2.length, function(t2) {
-    for (var i3 = 0, o2; i3 < b2; ++i3) s2[(o2 = q2[i3]).i] = o2.x(t2);
+  return s2.length < 2 ? q2[0] ? one(q2[0].x) : zero2(b2) : (b2 = q2.length, function(t4) {
+    for (var i3 = 0, o2; i3 < b2; ++i3) s2[(o2 = q2[i3]).i] = o2.x(t4);
     return s2.join("");
   });
 }
-
-// node_modules/d3-interpolate/src/value.js
-function value_default(a2, b2) {
-  var t2 = typeof b2, c2;
-  return b2 == null || t2 === "boolean" ? constant_default(b2) : (t2 === "number" ? number_default : t2 === "string" ? (c2 = color(b2)) ? (b2 = c2, rgb_default) : string_default : b2 instanceof color ? rgb_default : b2 instanceof Date ? date_default : isNumberArray(b2) ? numberArray_default : Array.isArray(b2) ? genericArray : typeof b2.valueOf !== "function" && typeof b2.toString !== "function" || isNaN(b2) ? object_default : number_default)(a2, b2);
+function value(a2, b2) {
+  var t4 = typeof b2, c2;
+  return b2 == null || t4 === "boolean" ? constant(b2) : (t4 === "number" ? number2 : t4 === "string" ? (c2 = color(b2)) ? (b2 = c2, rgb2) : string : b2 instanceof color ? rgb2 : b2 instanceof Date ? date : isNumberArray(b2) ? numberArray : Array.isArray(b2) ? genericArray : typeof b2.valueOf !== "function" && typeof b2.toString !== "function" || isNaN(b2) ? object : number2)(a2, b2);
 }
-
-// node_modules/d3-interpolate/src/round.js
-function round_default(a2, b2) {
-  return a2 = +a2, b2 = +b2, function(t2) {
-    return Math.round(a2 * (1 - t2) + b2 * t2);
+function round(a2, b2) {
+  return a2 = +a2, b2 = +b2, function(t4) {
+    return Math.round(a2 * (1 - t4) + b2 * t4);
   };
 }
-
-// node_modules/d3-scale/src/constant.js
-function constants(x2) {
-  return function() {
-    return x2;
+var degrees2 = 180 / Math.PI;
+var identity = {
+  translateX: 0,
+  translateY: 0,
+  rotate: 0,
+  skewX: 0,
+  scaleX: 1,
+  scaleY: 1
+};
+function decompose(a2, b2, c2, d2, e3, f2) {
+  var scaleX, scaleY, skewX;
+  if (scaleX = Math.sqrt(a2 * a2 + b2 * b2)) a2 /= scaleX, b2 /= scaleX;
+  if (skewX = a2 * c2 + b2 * d2) c2 -= a2 * skewX, d2 -= b2 * skewX;
+  if (scaleY = Math.sqrt(c2 * c2 + d2 * d2)) c2 /= scaleY, d2 /= scaleY, skewX /= scaleY;
+  if (a2 * d2 < b2 * c2) a2 = -a2, b2 = -b2, skewX = -skewX, scaleX = -scaleX;
+  return {
+    translateX: e3,
+    translateY: f2,
+    rotate: Math.atan2(b2, a2) * degrees2,
+    skewX: Math.atan(skewX) * degrees2,
+    scaleX,
+    scaleY
   };
 }
-
-// node_modules/d3-scale/src/number.js
-function number2(x2) {
-  return +x2;
+var svgNode;
+function parseCss(value2) {
+  const m2 = new (typeof DOMMatrix === "function" ? DOMMatrix : WebKitCSSMatrix)(value2 + "");
+  return m2.isIdentity ? identity : decompose(m2.a, m2.b, m2.c, m2.d, m2.e, m2.f);
 }
-
-// node_modules/d3-scale/src/continuous.js
-var unit = [0, 1];
-function identity(x2) {
-  return x2;
+function parseSvg(value2) {
+  if (value2 == null) return identity;
+  if (!svgNode) svgNode = document.createElementNS("http://www.w3.org/2000/svg", "g");
+  svgNode.setAttribute("transform", value2);
+  if (!(value2 = svgNode.transform.baseVal.consolidate())) return identity;
+  value2 = value2.matrix;
+  return decompose(value2.a, value2.b, value2.c, value2.d, value2.e, value2.f);
 }
-function normalize(a2, b2) {
-  return (b2 -= a2 = +a2) ? function(x2) {
-    return (x2 - a2) / b2;
-  } : constants(isNaN(b2) ? NaN : 0.5);
-}
-function clamper(a2, b2) {
-  var t2;
-  if (a2 > b2) t2 = a2, a2 = b2, b2 = t2;
-  return function(x2) {
-    return Math.max(a2, Math.min(b2, x2));
-  };
-}
-function bimap(domain, range2, interpolate) {
-  var d0 = domain[0], d1 = domain[1], r0 = range2[0], r1 = range2[1];
-  if (d1 < d0) d0 = normalize(d1, d0), r0 = interpolate(r1, r0);
-  else d0 = normalize(d0, d1), r0 = interpolate(r0, r1);
-  return function(x2) {
-    return r0(d0(x2));
-  };
-}
-function polymap(domain, range2, interpolate) {
-  var j2 = Math.min(domain.length, range2.length) - 1, d2 = new Array(j2), r2 = new Array(j2), i2 = -1;
-  if (domain[j2] < domain[0]) {
-    domain = domain.slice().reverse();
-    range2 = range2.slice().reverse();
+function interpolateTransform(parse, pxComma, pxParen, degParen) {
+  function pop(s2) {
+    return s2.length ? s2.pop() + " " : "";
   }
-  while (++i2 < j2) {
-    d2[i2] = normalize(domain[i2], domain[i2 + 1]);
-    r2[i2] = interpolate(range2[i2], range2[i2 + 1]);
+  function translate(xa, ya, xb, yb, s2, q2) {
+    if (xa !== xb || ya !== yb) {
+      var i2 = s2.push("translate(", null, pxComma, null, pxParen);
+      q2.push({ i: i2 - 4, x: number2(xa, xb) }, { i: i2 - 2, x: number2(ya, yb) });
+    } else if (xb || yb) {
+      s2.push("translate(" + xb + pxComma + yb + pxParen);
+    }
   }
-  return function(x2) {
-    var i3 = bisect_default(domain, x2, 1, j2) - 1;
-    return r2[i3](d2[i3](x2));
-  };
-}
-function copy(source, target) {
-  return target.domain(source.domain()).range(source.range()).interpolate(source.interpolate()).clamp(source.clamp()).unknown(source.unknown());
-}
-function transformer() {
-  var domain = unit, range2 = unit, interpolate = value_default, transform, untransform, unknown, clamp = identity, piecewise, output, input;
-  function rescale() {
-    var n2 = Math.min(domain.length, range2.length);
-    if (clamp !== identity) clamp = clamper(domain[0], domain[n2 - 1]);
-    piecewise = n2 > 2 ? polymap : bimap;
-    output = input = null;
-    return scale;
+  function rotate(a2, b2, s2, q2) {
+    if (a2 !== b2) {
+      if (a2 - b2 > 180) b2 += 360;
+      else if (b2 - a2 > 180) a2 += 360;
+      q2.push({ i: s2.push(pop(s2) + "rotate(", null, degParen) - 2, x: number2(a2, b2) });
+    } else if (b2) {
+      s2.push(pop(s2) + "rotate(" + b2 + degParen);
+    }
   }
-  function scale(x2) {
-    return x2 == null || isNaN(x2 = +x2) ? unknown : (output || (output = piecewise(domain.map(transform), range2, interpolate)))(transform(clamp(x2)));
+  function skewX(a2, b2, s2, q2) {
+    if (a2 !== b2) {
+      q2.push({ i: s2.push(pop(s2) + "skewX(", null, degParen) - 2, x: number2(a2, b2) });
+    } else if (b2) {
+      s2.push(pop(s2) + "skewX(" + b2 + degParen);
+    }
   }
-  scale.invert = function(y2) {
-    return clamp(untransform((input || (input = piecewise(range2, domain.map(transform), number_default)))(y2)));
-  };
-  scale.domain = function(_2) {
-    return arguments.length ? (domain = Array.from(_2, number2), rescale()) : domain.slice();
-  };
-  scale.range = function(_2) {
-    return arguments.length ? (range2 = Array.from(_2), rescale()) : range2.slice();
-  };
-  scale.rangeRound = function(_2) {
-    return range2 = Array.from(_2), interpolate = round_default, rescale();
-  };
-  scale.clamp = function(_2) {
-    return arguments.length ? (clamp = _2 ? true : identity, rescale()) : clamp !== identity;
-  };
-  scale.interpolate = function(_2) {
-    return arguments.length ? (interpolate = _2, rescale()) : interpolate;
-  };
-  scale.unknown = function(_2) {
-    return arguments.length ? (unknown = _2, scale) : unknown;
-  };
-  return function(t2, u2) {
-    transform = t2, untransform = u2;
-    return rescale();
+  function scale(xa, ya, xb, yb, s2, q2) {
+    if (xa !== xb || ya !== yb) {
+      var i2 = s2.push(pop(s2) + "scale(", null, ",", null, ")");
+      q2.push({ i: i2 - 4, x: number2(xa, xb) }, { i: i2 - 2, x: number2(ya, yb) });
+    } else if (xb !== 1 || yb !== 1) {
+      s2.push(pop(s2) + "scale(" + xb + "," + yb + ")");
+    }
+  }
+  return function(a2, b2) {
+    var s2 = [], q2 = [];
+    a2 = parse(a2), b2 = parse(b2);
+    translate(a2.translateX, a2.translateY, b2.translateX, b2.translateY, s2, q2);
+    rotate(a2.rotate, b2.rotate, s2, q2);
+    skewX(a2.skewX, b2.skewX, s2, q2);
+    scale(a2.scaleX, a2.scaleY, b2.scaleX, b2.scaleY, s2, q2);
+    a2 = b2 = null;
+    return function(t4) {
+      var i2 = -1, n2 = q2.length, o2;
+      while (++i2 < n2) s2[(o2 = q2[i2]).i] = o2.x(t4);
+      return s2.join("");
+    };
   };
 }
-function continuous() {
-  return transformer()(identity, identity);
+var interpolateTransformCss = interpolateTransform(parseCss, "px, ", "px)", "deg)");
+var interpolateTransformSvg = interpolateTransform(parseSvg, ", ", ")", ")");
+var epsilon2 = 1e-12;
+function cosh(x2) {
+  return ((x2 = Math.exp(x2)) + 1 / x2) / 2;
 }
+function sinh(x2) {
+  return ((x2 = Math.exp(x2)) - 1 / x2) / 2;
+}
+function tanh(x2) {
+  return ((x2 = Math.exp(2 * x2)) - 1) / (x2 + 1);
+}
+var zoom = (function zoomRho(rho, rho2, rho4) {
+  function zoom2(p0, p1) {
+    var ux0 = p0[0], uy0 = p0[1], w0 = p0[2], ux1 = p1[0], uy1 = p1[1], w1 = p1[2], dx = ux1 - ux0, dy = uy1 - uy0, d2 = dx * dx + dy * dy, i2, S2;
+    if (d2 < epsilon2) {
+      S2 = Math.log(w1 / w0) / rho;
+      i2 = function(t4) {
+        return [
+          ux0 + t4 * dx,
+          uy0 + t4 * dy,
+          w0 * Math.exp(rho * t4 * S2)
+        ];
+      };
+    } else {
+      var d1 = Math.sqrt(d2), b0 = (w1 * w1 - w0 * w0 + rho4 * d2) / (2 * w0 * rho2 * d1), b1 = (w1 * w1 - w0 * w0 - rho4 * d2) / (2 * w1 * rho2 * d1), r0 = Math.log(Math.sqrt(b0 * b0 + 1) - b0), r1 = Math.log(Math.sqrt(b1 * b1 + 1) - b1);
+      S2 = (r1 - r0) / rho;
+      i2 = function(t4) {
+        var s2 = t4 * S2, coshr0 = cosh(r0), u2 = w0 / (rho2 * d1) * (coshr0 * tanh(rho * s2 + r0) - sinh(r0));
+        return [
+          ux0 + u2 * dx,
+          uy0 + u2 * dy,
+          w0 * coshr0 / cosh(rho * s2 + r0)
+        ];
+      };
+    }
+    i2.duration = Math.abs(S2) * 1e3 * rho / Math.SQRT2;
+    return i2;
+  }
+  zoom2.rho = function(_2) {
+    var _1 = Math.max(1e-3, +_2), _22 = _1 * _1, _4 = _22 * _22;
+    return zoomRho(_1, _22, _4);
+  };
+  return zoom2;
+})(Math.SQRT2, 2, 4);
+function hsl2(hue) {
+  return function(start, end) {
+    var h2 = hue((start = hsl(start)).h, (end = hsl(end)).h), s2 = nogamma(start.s, end.s), l2 = nogamma(start.l, end.l), opacity = nogamma(start.opacity, end.opacity);
+    return function(t4) {
+      start.h = h2(t4);
+      start.s = s2(t4);
+      start.l = l2(t4);
+      start.opacity = opacity(t4);
+      return start + "";
+    };
+  };
+}
+var hsl_default = hsl2(hue$1);
+var hslLong = hsl2(nogamma);
+function hcl2(hue) {
+  return function(start, end) {
+    var h2 = hue((start = hcl(start)).h, (end = hcl(end)).h), c2 = nogamma(start.c, end.c), l2 = nogamma(start.l, end.l), opacity = nogamma(start.opacity, end.opacity);
+    return function(t4) {
+      start.h = h2(t4);
+      start.c = c2(t4);
+      start.l = l2(t4);
+      start.opacity = opacity(t4);
+      return start + "";
+    };
+  };
+}
+var hcl_default = hcl2(hue$1);
+var hclLong = hcl2(nogamma);
+function cubehelix2(hue) {
+  return (function cubehelixGamma(y2) {
+    y2 = +y2;
+    function cubehelix3(start, end) {
+      var h2 = hue((start = cubehelix(start)).h, (end = cubehelix(end)).h), s2 = nogamma(start.s, end.s), l2 = nogamma(start.l, end.l), opacity = nogamma(start.opacity, end.opacity);
+      return function(t4) {
+        start.h = h2(t4);
+        start.s = s2(t4);
+        start.l = l2(Math.pow(t4, y2));
+        start.opacity = opacity(t4);
+        return start + "";
+      };
+    }
+    cubehelix3.gamma = cubehelixGamma;
+    return cubehelix3;
+  })(1);
+}
+var cubehelix_default = cubehelix2(hue$1);
+var cubehelixLong = cubehelix2(nogamma);
 
-// node_modules/d3-format/src/formatDecimal.js
-function formatDecimal_default(x2) {
+// node_modules/d3-format/dist/d3-format.mjs
+function formatDecimal(x2) {
   return Math.abs(x2 = Math.round(x2)) >= 1e21 ? x2.toLocaleString("en").replace(/,/g, "") : x2.toString(10);
 }
 function formatDecimalParts(x2, p2) {
@@ -982,36 +1149,28 @@ function formatDecimalParts(x2, p2) {
     +x2.slice(i2 + 1)
   ];
 }
-
-// node_modules/d3-format/src/exponent.js
-function exponent_default(x2) {
+function exponent(x2) {
   return x2 = formatDecimalParts(Math.abs(x2)), x2 ? x2[1] : NaN;
 }
-
-// node_modules/d3-format/src/formatGroup.js
-function formatGroup_default(grouping, thousands) {
-  return function(value, width) {
-    var i2 = value.length, t2 = [], j2 = 0, g2 = grouping[0], length = 0;
+function formatGroup(grouping, thousands) {
+  return function(value2, width) {
+    var i2 = value2.length, t4 = [], j2 = 0, g2 = grouping[0], length = 0;
     while (i2 > 0 && g2 > 0) {
       if (length + g2 + 1 > width) g2 = Math.max(1, width - length);
-      t2.push(value.substring(i2 -= g2, i2 + g2));
+      t4.push(value2.substring(i2 -= g2, i2 + g2));
       if ((length += g2 + 1) > width) break;
       g2 = grouping[j2 = (j2 + 1) % grouping.length];
     }
-    return t2.reverse().join(thousands);
+    return t4.reverse().join(thousands);
   };
 }
-
-// node_modules/d3-format/src/formatNumerals.js
-function formatNumerals_default(numerals) {
-  return function(value) {
-    return value.replace(/[0-9]/g, function(i2) {
+function formatNumerals(numerals) {
+  return function(value2) {
+    return value2.replace(/[0-9]/g, function(i2) {
       return numerals[+i2];
     });
   };
 }
-
-// node_modules/d3-format/src/formatSpecifier.js
 var re = /^(?:(.)?([<>=^]))?([+\-( ])?([$#])?(0)?(\d+)?(,)?(\.\d+)?(~)?([a-z%])?$/i;
 function formatSpecifier(specifier) {
   if (!(match = re.exec(specifier))) throw new Error("invalid format: " + specifier);
@@ -1045,9 +1204,7 @@ function FormatSpecifier(specifier) {
 FormatSpecifier.prototype.toString = function() {
   return this.fill + this.align + this.sign + this.symbol + (this.zero ? "0" : "") + (this.width === void 0 ? "" : Math.max(1, this.width | 0)) + (this.comma ? "," : "") + (this.precision === void 0 ? "" : "." + Math.max(0, this.precision | 0)) + (this.trim ? "~" : "") + this.type;
 };
-
-// node_modules/d3-format/src/formatTrim.js
-function formatTrim_default(s2) {
+function formatTrim(s2) {
   out: for (var n2 = s2.length, i2 = 1, i0 = -1, i1; i2 < n2; ++i2) {
     switch (s2[i2]) {
       case ".":
@@ -1065,112 +1222,102 @@ function formatTrim_default(s2) {
   }
   return i0 > 0 ? s2.slice(0, i0) + s2.slice(i1 + 1) : s2;
 }
-
-// node_modules/d3-format/src/formatPrefixAuto.js
 var prefixExponent;
-function formatPrefixAuto_default(x2, p2) {
+function formatPrefixAuto(x2, p2) {
   var d2 = formatDecimalParts(x2, p2);
   if (!d2) return prefixExponent = void 0, x2.toPrecision(p2);
-  var coefficient = d2[0], exponent = d2[1], i2 = exponent - (prefixExponent = Math.max(-8, Math.min(8, Math.floor(exponent / 3))) * 3) + 1, n2 = coefficient.length;
+  var coefficient = d2[0], exponent2 = d2[1], i2 = exponent2 - (prefixExponent = Math.max(-8, Math.min(8, Math.floor(exponent2 / 3))) * 3) + 1, n2 = coefficient.length;
   return i2 === n2 ? coefficient : i2 > n2 ? coefficient + new Array(i2 - n2 + 1).join("0") : i2 > 0 ? coefficient.slice(0, i2) + "." + coefficient.slice(i2) : "0." + new Array(1 - i2).join("0") + formatDecimalParts(x2, Math.max(0, p2 + i2 - 1))[0];
 }
-
-// node_modules/d3-format/src/formatRounded.js
-function formatRounded_default(x2, p2) {
+function formatRounded(x2, p2) {
   var d2 = formatDecimalParts(x2, p2);
   if (!d2) return x2 + "";
-  var coefficient = d2[0], exponent = d2[1];
-  return exponent < 0 ? "0." + new Array(-exponent).join("0") + coefficient : coefficient.length > exponent + 1 ? coefficient.slice(0, exponent + 1) + "." + coefficient.slice(exponent + 1) : coefficient + new Array(exponent - coefficient.length + 2).join("0");
+  var coefficient = d2[0], exponent2 = d2[1];
+  return exponent2 < 0 ? "0." + new Array(-exponent2).join("0") + coefficient : coefficient.length > exponent2 + 1 ? coefficient.slice(0, exponent2 + 1) + "." + coefficient.slice(exponent2 + 1) : coefficient + new Array(exponent2 - coefficient.length + 2).join("0");
 }
-
-// node_modules/d3-format/src/formatTypes.js
-var formatTypes_default = {
+var formatTypes = {
   "%": (x2, p2) => (x2 * 100).toFixed(p2),
   "b": (x2) => Math.round(x2).toString(2),
   "c": (x2) => x2 + "",
-  "d": formatDecimal_default,
+  "d": formatDecimal,
   "e": (x2, p2) => x2.toExponential(p2),
   "f": (x2, p2) => x2.toFixed(p2),
   "g": (x2, p2) => x2.toPrecision(p2),
   "o": (x2) => Math.round(x2).toString(8),
-  "p": (x2, p2) => formatRounded_default(x2 * 100, p2),
-  "r": formatRounded_default,
-  "s": formatPrefixAuto_default,
+  "p": (x2, p2) => formatRounded(x2 * 100, p2),
+  "r": formatRounded,
+  "s": formatPrefixAuto,
   "X": (x2) => Math.round(x2).toString(16).toUpperCase(),
   "x": (x2) => Math.round(x2).toString(16)
 };
-
-// node_modules/d3-format/src/identity.js
-function identity_default(x2) {
+function identity2(x2) {
   return x2;
 }
-
-// node_modules/d3-format/src/locale.js
 var map = Array.prototype.map;
 var prefixes = ["y", "z", "a", "f", "p", "n", "\xB5", "m", "", "k", "M", "G", "T", "P", "E", "Z", "Y"];
-function locale_default(locale2) {
-  var group = locale2.grouping === void 0 || locale2.thousands === void 0 ? identity_default : formatGroup_default(map.call(locale2.grouping, Number), locale2.thousands + ""), currencyPrefix = locale2.currency === void 0 ? "" : locale2.currency[0] + "", currencySuffix = locale2.currency === void 0 ? "" : locale2.currency[1] + "", decimal = locale2.decimal === void 0 ? "." : locale2.decimal + "", numerals = locale2.numerals === void 0 ? identity_default : formatNumerals_default(map.call(locale2.numerals, String)), percent = locale2.percent === void 0 ? "%" : locale2.percent + "", minus = locale2.minus === void 0 ? "\u2212" : locale2.minus + "", nan = locale2.nan === void 0 ? "NaN" : locale2.nan + "";
+function formatLocale(locale2) {
+  var group = locale2.grouping === void 0 || locale2.thousands === void 0 ? identity2 : formatGroup(map.call(locale2.grouping, Number), locale2.thousands + ""), currencyPrefix = locale2.currency === void 0 ? "" : locale2.currency[0] + "", currencySuffix = locale2.currency === void 0 ? "" : locale2.currency[1] + "", decimal = locale2.decimal === void 0 ? "." : locale2.decimal + "", numerals = locale2.numerals === void 0 ? identity2 : formatNumerals(map.call(locale2.numerals, String)), percent = locale2.percent === void 0 ? "%" : locale2.percent + "", minus = locale2.minus === void 0 ? "\u2212" : locale2.minus + "", nan = locale2.nan === void 0 ? "NaN" : locale2.nan + "";
   function newFormat(specifier, options) {
     specifier = formatSpecifier(specifier);
     var fill = specifier.fill, align = specifier.align, sign = specifier.sign, symbol = specifier.symbol, zero3 = specifier.zero, width = specifier.width, comma = specifier.comma, precision = specifier.precision, trim = specifier.trim, type = specifier.type;
     if (type === "n") comma = true, type = "g";
-    else if (!formatTypes_default[type]) precision === void 0 && (precision = 12), trim = true, type = "g";
+    else if (!formatTypes[type]) precision === void 0 && (precision = 12), trim = true, type = "g";
     if (zero3 || fill === "0" && align === "=") zero3 = true, fill = "0", align = "=";
     var prefix = (options && options.prefix !== void 0 ? options.prefix : "") + (symbol === "$" ? currencyPrefix : symbol === "#" && /[boxX]/.test(type) ? "0" + type.toLowerCase() : ""), suffix = (symbol === "$" ? currencySuffix : /[%p]/.test(type) ? percent : "") + (options && options.suffix !== void 0 ? options.suffix : "");
-    var formatType = formatTypes_default[type], maybeSuffix = /[defgprs%]/.test(type);
+    var formatType = formatTypes[type], maybeSuffix = /[defgprs%]/.test(type);
     precision = precision === void 0 ? 6 : /[gprs]/.test(type) ? Math.max(1, Math.min(21, precision)) : Math.max(0, Math.min(20, precision));
-    function format2(value) {
+    function format2(value2) {
       var valuePrefix = prefix, valueSuffix = suffix, i2, n2, c2;
       if (type === "c") {
-        valueSuffix = formatType(value) + valueSuffix;
-        value = "";
+        valueSuffix = formatType(value2) + valueSuffix;
+        value2 = "";
       } else {
-        value = +value;
-        var valueNegative = value < 0 || 1 / value < 0;
-        value = isNaN(value) ? nan : formatType(Math.abs(value), precision);
-        if (trim) value = formatTrim_default(value);
-        if (valueNegative && +value === 0 && sign !== "+") valueNegative = false;
+        value2 = +value2;
+        var valueNegative = value2 < 0 || 1 / value2 < 0;
+        value2 = isNaN(value2) ? nan : formatType(Math.abs(value2), precision);
+        if (trim) value2 = formatTrim(value2);
+        if (valueNegative && +value2 === 0 && sign !== "+") valueNegative = false;
         valuePrefix = (valueNegative ? sign === "(" ? sign : minus : sign === "-" || sign === "(" ? "" : sign) + valuePrefix;
-        valueSuffix = (type === "s" && !isNaN(value) && prefixExponent !== void 0 ? prefixes[8 + prefixExponent / 3] : "") + valueSuffix + (valueNegative && sign === "(" ? ")" : "");
+        valueSuffix = (type === "s" && !isNaN(value2) && prefixExponent !== void 0 ? prefixes[8 + prefixExponent / 3] : "") + valueSuffix + (valueNegative && sign === "(" ? ")" : "");
         if (maybeSuffix) {
-          i2 = -1, n2 = value.length;
+          i2 = -1, n2 = value2.length;
           while (++i2 < n2) {
-            if (c2 = value.charCodeAt(i2), 48 > c2 || c2 > 57) {
-              valueSuffix = (c2 === 46 ? decimal + value.slice(i2 + 1) : value.slice(i2)) + valueSuffix;
-              value = value.slice(0, i2);
+            if (c2 = value2.charCodeAt(i2), 48 > c2 || c2 > 57) {
+              valueSuffix = (c2 === 46 ? decimal + value2.slice(i2 + 1) : value2.slice(i2)) + valueSuffix;
+              value2 = value2.slice(0, i2);
               break;
             }
           }
         }
       }
-      if (comma && !zero3) value = group(value, Infinity);
-      var length = valuePrefix.length + value.length + valueSuffix.length, padding = length < width ? new Array(width - length + 1).join(fill) : "";
-      if (comma && zero3) value = group(padding + value, padding.length ? width - valueSuffix.length : Infinity), padding = "";
+      if (comma && !zero3) value2 = group(value2, Infinity);
+      var length = valuePrefix.length + value2.length + valueSuffix.length, padding = length < width ? new Array(width - length + 1).join(fill) : "";
+      if (comma && zero3) value2 = group(padding + value2, padding.length ? width - valueSuffix.length : Infinity), padding = "";
       switch (align) {
         case "<":
-          value = valuePrefix + value + valueSuffix + padding;
+          value2 = valuePrefix + value2 + valueSuffix + padding;
           break;
         case "=":
-          value = valuePrefix + padding + value + valueSuffix;
+          value2 = valuePrefix + padding + value2 + valueSuffix;
           break;
         case "^":
-          value = padding.slice(0, length = padding.length >> 1) + valuePrefix + value + valueSuffix + padding.slice(length);
+          value2 = padding.slice(0, length = padding.length >> 1) + valuePrefix + value2 + valueSuffix + padding.slice(length);
           break;
         default:
-          value = padding + valuePrefix + value + valueSuffix;
+          value2 = padding + valuePrefix + value2 + valueSuffix;
           break;
       }
-      return numerals(value);
+      return numerals(value2);
     }
     format2.toString = function() {
       return specifier + "";
     };
     return format2;
   }
-  function formatPrefix2(specifier, value) {
-    var e3 = Math.max(-8, Math.min(8, Math.floor(exponent_default(value) / 3))) * 3, k2 = Math.pow(10, -e3), f2 = newFormat((specifier = formatSpecifier(specifier), specifier.type = "f", specifier), { suffix: prefixes[8 + e3 / 3] });
-    return function(value2) {
-      return f2(k2 * value2);
+  function formatPrefix2(specifier, value2) {
+    var e3 = Math.max(-8, Math.min(8, Math.floor(exponent(value2) / 3))) * 3, k2 = Math.pow(10, -e3), f2 = newFormat((specifier = formatSpecifier(specifier), specifier.type = "f", specifier), { suffix: prefixes[8 + e3 / 3] });
+    return function(value3) {
+      return f2(k2 * value3);
     };
   }
   return {
@@ -1178,8 +1325,6 @@ function locale_default(locale2) {
     formatPrefix: formatPrefix2
   };
 }
-
-// node_modules/d3-format/src/defaultLocale.js
 var locale;
 var format;
 var formatPrefix;
@@ -1189,56 +1334,247 @@ defaultLocale({
   currency: ["$", ""]
 });
 function defaultLocale(definition) {
-  locale = locale_default(definition);
+  locale = formatLocale(definition);
   format = locale.format;
   formatPrefix = locale.formatPrefix;
   return locale;
 }
-
-// node_modules/d3-format/src/precisionFixed.js
-function precisionFixed_default(step) {
-  return Math.max(0, -exponent_default(Math.abs(step)));
+function precisionFixed(step) {
+  return Math.max(0, -exponent(Math.abs(step)));
 }
-
-// node_modules/d3-format/src/precisionPrefix.js
-function precisionPrefix_default(step, value) {
-  return Math.max(0, Math.max(-8, Math.min(8, Math.floor(exponent_default(value) / 3))) * 3 - exponent_default(Math.abs(step)));
+function precisionPrefix(step, value2) {
+  return Math.max(0, Math.max(-8, Math.min(8, Math.floor(exponent(value2) / 3))) * 3 - exponent(Math.abs(step)));
 }
-
-// node_modules/d3-format/src/precisionRound.js
-function precisionRound_default(step, max2) {
+function precisionRound(step, max2) {
   step = Math.abs(step), max2 = Math.abs(max2) - step;
-  return Math.max(0, exponent_default(max2) - exponent_default(step)) + 1;
+  return Math.max(0, exponent(max2) - exponent(step)) + 1;
 }
 
-// node_modules/d3-scale/src/tickFormat.js
+// node_modules/d3-scale/dist/d3-scale.mjs
+function initRange(domain, range2) {
+  switch (arguments.length) {
+    case 0:
+      break;
+    case 1:
+      this.range(domain);
+      break;
+    default:
+      this.range(range2).domain(domain);
+      break;
+  }
+  return this;
+}
+var implicit = /* @__PURE__ */ Symbol("implicit");
+function ordinal() {
+  var index = new InternMap(), domain = [], range2 = [], unknown = implicit;
+  function scale(d2) {
+    let i2 = index.get(d2);
+    if (i2 === void 0) {
+      if (unknown !== implicit) return unknown;
+      index.set(d2, i2 = domain.push(d2) - 1);
+    }
+    return range2[i2 % range2.length];
+  }
+  scale.domain = function(_2) {
+    if (!arguments.length) return domain.slice();
+    domain = [], index = new InternMap();
+    for (const value2 of _2) {
+      if (index.has(value2)) continue;
+      index.set(value2, domain.push(value2) - 1);
+    }
+    return scale;
+  };
+  scale.range = function(_2) {
+    return arguments.length ? (range2 = Array.from(_2), scale) : range2.slice();
+  };
+  scale.unknown = function(_2) {
+    return arguments.length ? (unknown = _2, scale) : unknown;
+  };
+  scale.copy = function() {
+    return ordinal(domain, range2).unknown(unknown);
+  };
+  initRange.apply(scale, arguments);
+  return scale;
+}
+function band() {
+  var scale = ordinal().unknown(void 0), domain = scale.domain, ordinalRange = scale.range, r0 = 0, r1 = 1, step, bandwidth, round2 = false, paddingInner = 0, paddingOuter = 0, align = 0.5;
+  delete scale.unknown;
+  function rescale() {
+    var n2 = domain().length, reverse = r1 < r0, start = reverse ? r1 : r0, stop = reverse ? r0 : r1;
+    step = (stop - start) / Math.max(1, n2 - paddingInner + paddingOuter * 2);
+    if (round2) step = Math.floor(step);
+    start += (stop - start - step * (n2 - paddingInner)) * align;
+    bandwidth = step * (1 - paddingInner);
+    if (round2) start = Math.round(start), bandwidth = Math.round(bandwidth);
+    var values = range(n2).map(function(i2) {
+      return start + step * i2;
+    });
+    return ordinalRange(reverse ? values.reverse() : values);
+  }
+  scale.domain = function(_2) {
+    return arguments.length ? (domain(_2), rescale()) : domain();
+  };
+  scale.range = function(_2) {
+    return arguments.length ? ([r0, r1] = _2, r0 = +r0, r1 = +r1, rescale()) : [r0, r1];
+  };
+  scale.rangeRound = function(_2) {
+    return [r0, r1] = _2, r0 = +r0, r1 = +r1, round2 = true, rescale();
+  };
+  scale.bandwidth = function() {
+    return bandwidth;
+  };
+  scale.step = function() {
+    return step;
+  };
+  scale.round = function(_2) {
+    return arguments.length ? (round2 = !!_2, rescale()) : round2;
+  };
+  scale.padding = function(_2) {
+    return arguments.length ? (paddingInner = Math.min(1, paddingOuter = +_2), rescale()) : paddingInner;
+  };
+  scale.paddingInner = function(_2) {
+    return arguments.length ? (paddingInner = Math.min(1, _2), rescale()) : paddingInner;
+  };
+  scale.paddingOuter = function(_2) {
+    return arguments.length ? (paddingOuter = +_2, rescale()) : paddingOuter;
+  };
+  scale.align = function(_2) {
+    return arguments.length ? (align = Math.max(0, Math.min(1, _2)), rescale()) : align;
+  };
+  scale.copy = function() {
+    return band(domain(), [r0, r1]).round(round2).paddingInner(paddingInner).paddingOuter(paddingOuter).align(align);
+  };
+  return initRange.apply(rescale(), arguments);
+}
+function pointish(scale) {
+  var copy = scale.copy;
+  scale.padding = scale.paddingOuter;
+  delete scale.paddingInner;
+  delete scale.paddingOuter;
+  scale.copy = function() {
+    return pointish(copy());
+  };
+  return scale;
+}
+function point() {
+  return pointish(band.apply(null, arguments).paddingInner(1));
+}
+function constants(x2) {
+  return function() {
+    return x2;
+  };
+}
+function number$1(x2) {
+  return +x2;
+}
+var unit = [0, 1];
+function identity$1(x2) {
+  return x2;
+}
+function normalize(a2, b2) {
+  return (b2 -= a2 = +a2) ? function(x2) {
+    return (x2 - a2) / b2;
+  } : constants(isNaN(b2) ? NaN : 0.5);
+}
+function clamper(a2, b2) {
+  var t4;
+  if (a2 > b2) t4 = a2, a2 = b2, b2 = t4;
+  return function(x2) {
+    return Math.max(a2, Math.min(b2, x2));
+  };
+}
+function bimap(domain, range2, interpolate) {
+  var d0 = domain[0], d1 = domain[1], r0 = range2[0], r1 = range2[1];
+  if (d1 < d0) d0 = normalize(d1, d0), r0 = interpolate(r1, r0);
+  else d0 = normalize(d0, d1), r0 = interpolate(r0, r1);
+  return function(x2) {
+    return r0(d0(x2));
+  };
+}
+function polymap(domain, range2, interpolate) {
+  var j2 = Math.min(domain.length, range2.length) - 1, d2 = new Array(j2), r2 = new Array(j2), i2 = -1;
+  if (domain[j2] < domain[0]) {
+    domain = domain.slice().reverse();
+    range2 = range2.slice().reverse();
+  }
+  while (++i2 < j2) {
+    d2[i2] = normalize(domain[i2], domain[i2 + 1]);
+    r2[i2] = interpolate(range2[i2], range2[i2 + 1]);
+  }
+  return function(x2) {
+    var i3 = bisectRight(domain, x2, 1, j2) - 1;
+    return r2[i3](d2[i3](x2));
+  };
+}
+function copy$1(source, target) {
+  return target.domain(source.domain()).range(source.range()).interpolate(source.interpolate()).clamp(source.clamp()).unknown(source.unknown());
+}
+function transformer$2() {
+  var domain = unit, range2 = unit, interpolate$1 = value, transform, untransform, unknown, clamp = identity$1, piecewise2, output, input;
+  function rescale() {
+    var n2 = Math.min(domain.length, range2.length);
+    if (clamp !== identity$1) clamp = clamper(domain[0], domain[n2 - 1]);
+    piecewise2 = n2 > 2 ? polymap : bimap;
+    output = input = null;
+    return scale;
+  }
+  function scale(x2) {
+    return x2 == null || isNaN(x2 = +x2) ? unknown : (output || (output = piecewise2(domain.map(transform), range2, interpolate$1)))(transform(clamp(x2)));
+  }
+  scale.invert = function(y2) {
+    return clamp(untransform((input || (input = piecewise2(range2, domain.map(transform), number2)))(y2)));
+  };
+  scale.domain = function(_2) {
+    return arguments.length ? (domain = Array.from(_2, number$1), rescale()) : domain.slice();
+  };
+  scale.range = function(_2) {
+    return arguments.length ? (range2 = Array.from(_2), rescale()) : range2.slice();
+  };
+  scale.rangeRound = function(_2) {
+    return range2 = Array.from(_2), interpolate$1 = round, rescale();
+  };
+  scale.clamp = function(_2) {
+    return arguments.length ? (clamp = _2 ? true : identity$1, rescale()) : clamp !== identity$1;
+  };
+  scale.interpolate = function(_2) {
+    return arguments.length ? (interpolate$1 = _2, rescale()) : interpolate$1;
+  };
+  scale.unknown = function(_2) {
+    return arguments.length ? (unknown = _2, scale) : unknown;
+  };
+  return function(t4, u2) {
+    transform = t4, untransform = u2;
+    return rescale();
+  };
+}
+function continuous() {
+  return transformer$2()(identity$1, identity$1);
+}
 function tickFormat(start, stop, count, specifier) {
   var step = tickStep(start, stop, count), precision;
   specifier = formatSpecifier(specifier == null ? ",f" : specifier);
   switch (specifier.type) {
     case "s": {
-      var value = Math.max(Math.abs(start), Math.abs(stop));
-      if (specifier.precision == null && !isNaN(precision = precisionPrefix_default(step, value))) specifier.precision = precision;
-      return formatPrefix(specifier, value);
+      var value2 = Math.max(Math.abs(start), Math.abs(stop));
+      if (specifier.precision == null && !isNaN(precision = precisionPrefix(step, value2))) specifier.precision = precision;
+      return formatPrefix(specifier, value2);
     }
     case "":
     case "e":
     case "g":
     case "p":
     case "r": {
-      if (specifier.precision == null && !isNaN(precision = precisionRound_default(step, Math.max(Math.abs(start), Math.abs(stop))))) specifier.precision = precision - (specifier.type === "e");
+      if (specifier.precision == null && !isNaN(precision = precisionRound(step, Math.max(Math.abs(start), Math.abs(stop))))) specifier.precision = precision - (specifier.type === "e");
       break;
     }
     case "f":
     case "%": {
-      if (specifier.precision == null && !isNaN(precision = precisionFixed_default(step))) specifier.precision = precision - (specifier.type === "%") * 2;
+      if (specifier.precision == null && !isNaN(precision = precisionFixed(step))) specifier.precision = precision - (specifier.type === "%") * 2;
       break;
     }
   }
   return format(specifier);
 }
-
-// node_modules/d3-scale/src/linear.js
 function linearish(scale) {
   var domain = scale.domain;
   scale.ticks = function(count) {
@@ -1287,7 +1623,7 @@ function linearish(scale) {
 function linear2() {
   var scale = continuous();
   scale.copy = function() {
-    return copy(scale, linear2());
+    return copy$1(scale, linear2());
   };
   initRange.apply(scale, arguments);
   return linearish(scale);
@@ -1399,10 +1735,10 @@ var MAX_VALUE = 1e15;
 function fail(message) {
   throw new Error(`Chart definition: ${message}`);
 }
-var text = (value, field) => {
-  if (value === void 0) return "";
-  if (typeof value !== "string") fail(`"${field}" must be a string`);
-  return value;
+var text = (value2, field) => {
+  if (value2 === void 0) return "";
+  if (typeof value2 !== "string") fail(`"${field}" must be a string`);
+  return value2;
 };
 function readChartDef(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) {
@@ -1443,14 +1779,14 @@ function readChartDef(input) {
     if (!Array.isArray(r2.values) || r2.values.length !== series.length) {
       fail(`${name} needs ${series.length} values, one per series`);
     }
-    const values = r2.values.map((value, j2) => {
-      if (typeof value !== "number" || !Number.isFinite(value)) {
+    const values = r2.values.map((value2, j2) => {
+      if (typeof value2 !== "number" || !Number.isFinite(value2)) {
         fail(`${name}: value ${j2 + 1} isn't a number`);
       }
-      if (Math.abs(value) > MAX_VALUE) {
+      if (Math.abs(value2) > MAX_VALUE) {
         fail(`${name}: value ${j2 + 1} is beyond \xB1${MAX_VALUE}`);
       }
-      return value;
+      return value2;
     });
     return { label, values };
   });
@@ -1486,17 +1822,17 @@ function tickFormatter(scale, count, unit2 = "") {
   const tickValues = scale.ticks(count);
   const tickStep2 = tickValues.length > 1 ? Math.abs(tickValues[1] - tickValues[0]) : max2;
   if (tickStep2 > 0 && tickStep2 < 1e-15) {
-    const exponent = format(".3~e");
-    return (value) => tidy(exponent(value)) + unit2;
+    const exponent2 = format(".3~e");
+    return (value2) => tidy(exponent2(value2)) + unit2;
   }
   if (max2 < 1e4) {
     const plain = scale.tickFormat(count, ",~f");
-    return (value) => tidy(plain(value)) + unit2;
+    return (value2) => tidy(plain(value2)) + unit2;
   }
   const ticks2 = scale.ticks(count);
   const step = ticks2.length > 1 ? Math.abs(ticks2[1] - ticks2[0]) : max2;
-  const abbreviated = format(`.${precisionRound_default(step, max2)}~s`);
-  return (value) => tidy(abbreviated(value)) + unit2;
+  const abbreviated = format(`.${precisionRound(step, max2)}~s`);
+  return (value2) => tidy(abbreviated(value2)) + unit2;
 }
 var valueFormat = new Intl.NumberFormat(void 0, {
   maximumFractionDigits: 6
@@ -1546,17 +1882,17 @@ var LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\u
 function escapeXml(text2) {
   return text2.replace(NOT_XML, "").replace(LONE_SURROGATE, "\uFFFD").replace(/[&<>"']/g, (c2) => ESCAPES[c2]);
 }
-function formatNumber(value, precision) {
-  if (precision === void 0) return String(value);
-  const rounded = Number(value.toFixed(precision));
+function formatNumber(value2, precision) {
+  if (precision === void 0) return String(value2);
+  const rounded = Number(value2.toFixed(precision));
   return String(rounded === 0 ? 0 : rounded);
 }
 function toMarkup(nodes, precision) {
   return nodes.map((node) => {
     if (typeof node === "string") return escapeXml(node);
     const attrs = Object.entries(node.attrs).map(
-      ([key, value]) => ` ${key}="${escapeXml(
-        typeof value === "number" ? formatNumber(value, precision) : value
+      ([key, value2]) => ` ${key}="${escapeXml(
+        typeof value2 === "number" ? formatNumber(value2, precision) : value2
       )}"`
     ).join("");
     return node.children.length ? `<${node.tag}${attrs}>${toMarkup(node.children, precision)}</${node.tag}>` : `<${node.tag}${attrs}/>`;
@@ -1662,14 +1998,14 @@ var groupedBar = {
     chart.rows.forEach((row, rowIdx) => {
       const x0 = xScale(String(rowIdx));
       if (x0 === void 0) return;
-      row.values.forEach((value, seriesIdx) => {
-        const barHeight = Math.abs(yScale(value) - y0);
+      row.values.forEach((value2, seriesIdx) => {
+        const barHeight = Math.abs(yScale(value2) - y0);
         if (barHeight <= 0) return;
         out.push(
           sketch.rectangle(
             `bar-${rowIdx}-${seriesIdx}`,
             x0 + (xSub(String(seriesIdx)) ?? 0),
-            Math.min(yScale(value), y0),
+            Math.min(yScale(value2), y0),
             xSub.bandwidth(),
             barHeight,
             {
@@ -1746,23 +2082,23 @@ function fittedDomain(values) {
 function stackSegments(values) {
   let positive = 0;
   let negative = 0;
-  return values.map((value) => {
-    if (value >= 0) {
-      const segment2 = { start: positive, end: positive + value };
-      positive += value;
+  return values.map((value2) => {
+    if (value2 >= 0) {
+      const segment2 = { start: positive, end: positive + value2 };
+      positive += value2;
       return segment2;
     }
-    const segment = { start: negative + value, end: negative };
-    negative += value;
+    const segment = { start: negative + value2, end: negative };
+    negative += value2;
     return segment;
   });
 }
 function stackTotals(values) {
   let positive = 0;
   let negative = 0;
-  for (const value of values) {
-    if (value >= 0) positive += value;
-    else negative += value;
+  for (const value2 of values) {
+    if (value2 >= 0) positive += value2;
+    else negative += value2;
   }
   return [positive, negative];
 }
@@ -1810,55 +2146,55 @@ var stackedBar = {
 };
 
 // node_modules/roughjs/bundled/rough.esm.js
-function t(t2, e3, s2) {
-  if (t2 && t2.length) {
+function t(t4, e3, s2) {
+  if (t4 && t4.length) {
     const [n2, o2] = e3, a2 = Math.PI / 180 * s2, h2 = Math.cos(a2), r2 = Math.sin(a2);
-    for (const e4 of t2) {
-      const [t3, s3] = e4;
-      e4[0] = (t3 - n2) * h2 - (s3 - o2) * r2 + n2, e4[1] = (t3 - n2) * r2 + (s3 - o2) * h2 + o2;
+    for (const e4 of t4) {
+      const [t5, s3] = e4;
+      e4[0] = (t5 - n2) * h2 - (s3 - o2) * r2 + n2, e4[1] = (t5 - n2) * r2 + (s3 - o2) * h2 + o2;
     }
   }
 }
-function e(t2, e3) {
-  return t2[0] === e3[0] && t2[1] === e3[1];
+function e(t4, e3) {
+  return t4[0] === e3[0] && t4[1] === e3[1];
 }
 function s(s2, n2, o2, a2 = 1) {
   const h2 = o2, r2 = Math.max(n2, 0.1), i2 = s2[0] && s2[0][0] && "number" == typeof s2[0][0] ? [s2] : s2, c2 = [0, 0];
   if (h2) for (const e3 of i2) t(e3, c2, h2);
-  const l2 = (function(t2, s3, n3) {
+  const l2 = (function(t4, s3, n3) {
     const o3 = [];
-    for (const s4 of t2) {
-      const t3 = [...s4];
-      e(t3[0], t3[t3.length - 1]) || t3.push([t3[0][0], t3[0][1]]), t3.length > 2 && o3.push(t3);
+    for (const s4 of t4) {
+      const t5 = [...s4];
+      e(t5[0], t5[t5.length - 1]) || t5.push([t5[0][0], t5[0][1]]), t5.length > 2 && o3.push(t5);
     }
     const a3 = [];
     s3 = Math.max(s3, 0.1);
     const h3 = [];
-    for (const t3 of o3) for (let e3 = 0; e3 < t3.length - 1; e3++) {
-      const s4 = t3[e3], n4 = t3[e3 + 1];
+    for (const t5 of o3) for (let e3 = 0; e3 < t5.length - 1; e3++) {
+      const s4 = t5[e3], n4 = t5[e3 + 1];
       if (s4[1] !== n4[1]) {
-        const t4 = Math.min(s4[1], n4[1]);
-        h3.push({ ymin: t4, ymax: Math.max(s4[1], n4[1]), x: t4 === s4[1] ? s4[0] : n4[0], islope: (n4[0] - s4[0]) / (n4[1] - s4[1]) });
+        const t6 = Math.min(s4[1], n4[1]);
+        h3.push({ ymin: t6, ymax: Math.max(s4[1], n4[1]), x: t6 === s4[1] ? s4[0] : n4[0], islope: (n4[0] - s4[0]) / (n4[1] - s4[1]) });
       }
     }
-    if (h3.sort(((t3, e3) => t3.ymin < e3.ymin ? -1 : t3.ymin > e3.ymin ? 1 : t3.x < e3.x ? -1 : t3.x > e3.x ? 1 : t3.ymax === e3.ymax ? 0 : (t3.ymax - e3.ymax) / Math.abs(t3.ymax - e3.ymax))), !h3.length) return a3;
+    if (h3.sort(((t5, e3) => t5.ymin < e3.ymin ? -1 : t5.ymin > e3.ymin ? 1 : t5.x < e3.x ? -1 : t5.x > e3.x ? 1 : t5.ymax === e3.ymax ? 0 : (t5.ymax - e3.ymax) / Math.abs(t5.ymax - e3.ymax))), !h3.length) return a3;
     let r3 = [], i3 = h3[0].ymin, c3 = 0;
     for (; r3.length || h3.length; ) {
       if (h3.length) {
-        let t3 = -1;
-        for (let e3 = 0; e3 < h3.length && !(h3[e3].ymin > i3); e3++) t3 = e3;
-        h3.splice(0, t3 + 1).forEach(((t4) => {
-          r3.push({ s: i3, edge: t4 });
+        let t5 = -1;
+        for (let e3 = 0; e3 < h3.length && !(h3[e3].ymin > i3); e3++) t5 = e3;
+        h3.splice(0, t5 + 1).forEach(((t6) => {
+          r3.push({ s: i3, edge: t6 });
         }));
       }
-      if (r3 = r3.filter(((t3) => !(t3.edge.ymax <= i3))), r3.sort(((t3, e3) => t3.edge.x === e3.edge.x ? 0 : (t3.edge.x - e3.edge.x) / Math.abs(t3.edge.x - e3.edge.x))), (1 !== n3 || c3 % s3 == 0) && r3.length > 1) for (let t3 = 0; t3 < r3.length; t3 += 2) {
-        const e3 = t3 + 1;
+      if (r3 = r3.filter(((t5) => !(t5.edge.ymax <= i3))), r3.sort(((t5, e3) => t5.edge.x === e3.edge.x ? 0 : (t5.edge.x - e3.edge.x) / Math.abs(t5.edge.x - e3.edge.x))), (1 !== n3 || c3 % s3 == 0) && r3.length > 1) for (let t5 = 0; t5 < r3.length; t5 += 2) {
+        const e3 = t5 + 1;
         if (e3 >= r3.length) break;
-        const s4 = r3[t3].edge, n4 = r3[e3].edge;
+        const s4 = r3[t5].edge, n4 = r3[e3].edge;
         a3.push([[Math.round(s4.x), i3], [Math.round(n4.x), i3]]);
       }
-      i3 += n3, r3.forEach(((t3) => {
-        t3.edge.x = t3.edge.x + n3 * t3.edge.islope;
+      i3 += n3, r3.forEach(((t5) => {
+        t5.edge.x = t5.edge.x + n3 * t5.edge.islope;
       })), c3++;
     }
     return a3;
@@ -1867,74 +2203,74 @@ function s(s2, n2, o2, a2 = 1) {
     for (const e3 of i2) t(e3, c2, -h2);
     !(function(e3, s3, n3) {
       const o3 = [];
-      e3.forEach(((t2) => o3.push(...t2))), t(o3, s3, n3);
+      e3.forEach(((t4) => o3.push(...t4))), t(o3, s3, n3);
     })(l2, c2, -h2);
   }
   return l2;
 }
-function n(t2, e3) {
+function n(t4, e3) {
   var n2;
   const o2 = e3.hachureAngle + 90;
   let a2 = e3.hachureGap;
   a2 < 0 && (a2 = 4 * e3.strokeWidth), a2 = Math.round(Math.max(a2, 0.1));
   let h2 = 1;
-  return e3.roughness >= 1 && ((null === (n2 = e3.randomizer) || void 0 === n2 ? void 0 : n2.next()) || Math.random()) > 0.7 && (h2 = a2), s(t2, a2, o2, h2 || 1);
+  return e3.roughness >= 1 && ((null === (n2 = e3.randomizer) || void 0 === n2 ? void 0 : n2.next()) || Math.random()) > 0.7 && (h2 = a2), s(t4, a2, o2, h2 || 1);
 }
 var o = class {
-  constructor(t2) {
-    this.helper = t2;
+  constructor(t4) {
+    this.helper = t4;
   }
-  fillPolygons(t2, e3) {
-    return this._fillPolygons(t2, e3);
+  fillPolygons(t4, e3) {
+    return this._fillPolygons(t4, e3);
   }
-  _fillPolygons(t2, e3) {
-    const s2 = n(t2, e3);
+  _fillPolygons(t4, e3) {
+    const s2 = n(t4, e3);
     return { type: "fillSketch", ops: this.renderLines(s2, e3) };
   }
-  renderLines(t2, e3) {
+  renderLines(t4, e3) {
     const s2 = [];
-    for (const n2 of t2) s2.push(...this.helper.doubleLineOps(n2[0][0], n2[0][1], n2[1][0], n2[1][1], e3));
+    for (const n2 of t4) s2.push(...this.helper.doubleLineOps(n2[0][0], n2[0][1], n2[1][0], n2[1][1], e3));
     return s2;
   }
 };
-function a(t2) {
-  const e3 = t2[0], s2 = t2[1];
+function a(t4) {
+  const e3 = t4[0], s2 = t4[1];
   return Math.sqrt(Math.pow(e3[0] - s2[0], 2) + Math.pow(e3[1] - s2[1], 2));
 }
 var h = class extends o {
-  fillPolygons(t2, e3) {
+  fillPolygons(t4, e3) {
     let s2 = e3.hachureGap;
     s2 < 0 && (s2 = 4 * e3.strokeWidth), s2 = Math.max(s2, 0.1);
-    const o2 = n(t2, Object.assign({}, e3, { hachureGap: s2 })), h2 = Math.PI / 180 * e3.hachureAngle, r2 = [], i2 = 0.5 * s2 * Math.cos(h2), c2 = 0.5 * s2 * Math.sin(h2);
-    for (const [t3, e4] of o2) a([t3, e4]) && r2.push([[t3[0] - i2, t3[1] + c2], [...e4]], [[t3[0] + i2, t3[1] - c2], [...e4]]);
+    const o2 = n(t4, Object.assign({}, e3, { hachureGap: s2 })), h2 = Math.PI / 180 * e3.hachureAngle, r2 = [], i2 = 0.5 * s2 * Math.cos(h2), c2 = 0.5 * s2 * Math.sin(h2);
+    for (const [t5, e4] of o2) a([t5, e4]) && r2.push([[t5[0] - i2, t5[1] + c2], [...e4]], [[t5[0] + i2, t5[1] - c2], [...e4]]);
     return { type: "fillSketch", ops: this.renderLines(r2, e3) };
   }
 };
 var r = class extends o {
-  fillPolygons(t2, e3) {
-    const s2 = this._fillPolygons(t2, e3), n2 = Object.assign({}, e3, { hachureAngle: e3.hachureAngle + 90 }), o2 = this._fillPolygons(t2, n2);
+  fillPolygons(t4, e3) {
+    const s2 = this._fillPolygons(t4, e3), n2 = Object.assign({}, e3, { hachureAngle: e3.hachureAngle + 90 }), o2 = this._fillPolygons(t4, n2);
     return s2.ops = s2.ops.concat(o2.ops), s2;
   }
 };
 var i = class {
-  constructor(t2) {
-    this.helper = t2;
+  constructor(t4) {
+    this.helper = t4;
   }
-  fillPolygons(t2, e3) {
-    const s2 = n(t2, e3 = Object.assign({}, e3, { hachureAngle: 0 }));
+  fillPolygons(t4, e3) {
+    const s2 = n(t4, e3 = Object.assign({}, e3, { hachureAngle: 0 }));
     return this.dotsOnLines(s2, e3);
   }
-  dotsOnLines(t2, e3) {
+  dotsOnLines(t4, e3) {
     const s2 = [];
     let n2 = e3.hachureGap;
     n2 < 0 && (n2 = 4 * e3.strokeWidth), n2 = Math.max(n2, 0.1);
     let o2 = e3.fillWeight;
     o2 < 0 && (o2 = e3.strokeWidth / 2);
     const h2 = n2 / 4;
-    for (const r2 of t2) {
-      const t3 = a(r2), i2 = t3 / n2, c2 = Math.ceil(i2) - 1, l2 = t3 - c2 * n2, u2 = (r2[0][0] + r2[1][0]) / 2 - n2 / 4, p2 = Math.min(r2[0][1], r2[1][1]);
-      for (let t4 = 0; t4 < c2; t4++) {
-        const a2 = p2 + l2 + t4 * n2, r3 = u2 - h2 + 2 * Math.random() * h2, i3 = a2 - h2 + 2 * Math.random() * h2, c3 = this.helper.ellipse(r3, i3, o2, o2, e3);
+    for (const r2 of t4) {
+      const t5 = a(r2), i2 = t5 / n2, c2 = Math.ceil(i2) - 1, l2 = t5 - c2 * n2, u2 = (r2[0][0] + r2[1][0]) / 2 - n2 / 4, p2 = Math.min(r2[0][1], r2[1][1]);
+      for (let t6 = 0; t6 < c2; t6++) {
+        const a2 = p2 + l2 + t6 * n2, r3 = u2 - h2 + 2 * Math.random() * h2, i3 = a2 - h2 + 2 * Math.random() * h2, c3 = this.helper.ellipse(r3, i3, o2, o2, e3);
         s2.push(...c3.ops);
       }
     }
@@ -1942,44 +2278,44 @@ var i = class {
   }
 };
 var c = class {
-  constructor(t2) {
-    this.helper = t2;
+  constructor(t4) {
+    this.helper = t4;
   }
-  fillPolygons(t2, e3) {
-    const s2 = n(t2, e3);
+  fillPolygons(t4, e3) {
+    const s2 = n(t4, e3);
     return { type: "fillSketch", ops: this.dashedLine(s2, e3) };
   }
-  dashedLine(t2, e3) {
+  dashedLine(t4, e3) {
     const s2 = e3.dashOffset < 0 ? e3.hachureGap < 0 ? 4 * e3.strokeWidth : e3.hachureGap : e3.dashOffset, n2 = e3.dashGap < 0 ? e3.hachureGap < 0 ? 4 * e3.strokeWidth : e3.hachureGap : e3.dashGap, o2 = [];
-    return t2.forEach(((t3) => {
-      const h2 = a(t3), r2 = Math.floor(h2 / (s2 + n2)), i2 = (h2 + n2 - r2 * (s2 + n2)) / 2;
-      let c2 = t3[0], l2 = t3[1];
-      c2[0] > l2[0] && (c2 = t3[1], l2 = t3[0]);
+    return t4.forEach(((t5) => {
+      const h2 = a(t5), r2 = Math.floor(h2 / (s2 + n2)), i2 = (h2 + n2 - r2 * (s2 + n2)) / 2;
+      let c2 = t5[0], l2 = t5[1];
+      c2[0] > l2[0] && (c2 = t5[1], l2 = t5[0]);
       const u2 = Math.atan((l2[1] - c2[1]) / (l2[0] - c2[0]));
-      for (let t4 = 0; t4 < r2; t4++) {
-        const a2 = t4 * (s2 + n2), h3 = a2 + s2, r3 = [c2[0] + a2 * Math.cos(u2) + i2 * Math.cos(u2), c2[1] + a2 * Math.sin(u2) + i2 * Math.sin(u2)], l3 = [c2[0] + h3 * Math.cos(u2) + i2 * Math.cos(u2), c2[1] + h3 * Math.sin(u2) + i2 * Math.sin(u2)];
+      for (let t6 = 0; t6 < r2; t6++) {
+        const a2 = t6 * (s2 + n2), h3 = a2 + s2, r3 = [c2[0] + a2 * Math.cos(u2) + i2 * Math.cos(u2), c2[1] + a2 * Math.sin(u2) + i2 * Math.sin(u2)], l3 = [c2[0] + h3 * Math.cos(u2) + i2 * Math.cos(u2), c2[1] + h3 * Math.sin(u2) + i2 * Math.sin(u2)];
         o2.push(...this.helper.doubleLineOps(r3[0], r3[1], l3[0], l3[1], e3));
       }
     })), o2;
   }
 };
 var l = class {
-  constructor(t2) {
-    this.helper = t2;
+  constructor(t4) {
+    this.helper = t4;
   }
-  fillPolygons(t2, e3) {
-    const s2 = e3.hachureGap < 0 ? 4 * e3.strokeWidth : e3.hachureGap, o2 = e3.zigzagOffset < 0 ? s2 : e3.zigzagOffset, a2 = n(t2, e3 = Object.assign({}, e3, { hachureGap: s2 + o2 }));
+  fillPolygons(t4, e3) {
+    const s2 = e3.hachureGap < 0 ? 4 * e3.strokeWidth : e3.hachureGap, o2 = e3.zigzagOffset < 0 ? s2 : e3.zigzagOffset, a2 = n(t4, e3 = Object.assign({}, e3, { hachureGap: s2 + o2 }));
     return { type: "fillSketch", ops: this.zigzagLines(a2, o2, e3) };
   }
-  zigzagLines(t2, e3, s2) {
+  zigzagLines(t4, e3, s2) {
     const n2 = [];
-    return t2.forEach(((t3) => {
-      const o2 = a(t3), h2 = Math.round(o2 / (2 * e3));
-      let r2 = t3[0], i2 = t3[1];
-      r2[0] > i2[0] && (r2 = t3[1], i2 = t3[0]);
+    return t4.forEach(((t5) => {
+      const o2 = a(t5), h2 = Math.round(o2 / (2 * e3));
+      let r2 = t5[0], i2 = t5[1];
+      r2[0] > i2[0] && (r2 = t5[1], i2 = t5[0]);
       const c2 = Math.atan((i2[1] - r2[1]) / (i2[0] - r2[0]));
-      for (let t4 = 0; t4 < h2; t4++) {
-        const o3 = 2 * t4 * e3, a2 = 2 * (t4 + 1) * e3, h3 = Math.sqrt(2 * Math.pow(e3, 2)), i3 = [r2[0] + o3 * Math.cos(c2), r2[1] + o3 * Math.sin(c2)], l2 = [r2[0] + a2 * Math.cos(c2), r2[1] + a2 * Math.sin(c2)], u2 = [i3[0] + h3 * Math.cos(c2 + Math.PI / 4), i3[1] + h3 * Math.sin(c2 + Math.PI / 4)];
+      for (let t6 = 0; t6 < h2; t6++) {
+        const o3 = 2 * t6 * e3, a2 = 2 * (t6 + 1) * e3, h3 = Math.sqrt(2 * Math.pow(e3, 2)), i3 = [r2[0] + o3 * Math.cos(c2), r2[1] + o3 * Math.sin(c2)], l2 = [r2[0] + a2 * Math.cos(c2), r2[1] + a2 * Math.sin(c2)], u2 = [i3[0] + h3 * Math.cos(c2 + Math.PI / 4), i3[1] + h3 * Math.sin(c2 + Math.PI / 4)];
         n2.push(...this.helper.doubleLineOps(i3[0], i3[1], u2[0], u2[1], s2), ...this.helper.doubleLineOps(u2[0], u2[1], l2[0], l2[1], s2));
       }
     })), n2;
@@ -1987,8 +2323,8 @@ var l = class {
 };
 var u = {};
 var p = class {
-  constructor(t2) {
-    this.seed = t2;
+  constructor(t4) {
+    this.seed = t4;
   }
   next() {
     return this.seed ? (2 ** 31 - 1 & (this.seed = Math.imul(48271, this.seed))) / 2 ** 31 : Math.random();
@@ -1998,46 +2334,46 @@ var f = 0;
 var d = 1;
 var g = 2;
 var M = { A: 7, a: 7, C: 6, c: 6, H: 1, h: 1, L: 2, l: 2, M: 2, m: 2, Q: 4, q: 4, S: 4, s: 4, T: 2, t: 2, V: 1, v: 1, Z: 0, z: 0 };
-function k(t2, e3) {
-  return t2.type === e3;
+function k(t4, e3) {
+  return t4.type === e3;
 }
-function b(t2) {
-  const e3 = [], s2 = (function(t3) {
+function b(t4) {
+  const e3 = [], s2 = (function(t5) {
     const e4 = new Array();
-    for (; "" !== t3; ) if (t3.match(/^([ \t\r\n,]+)/)) t3 = t3.substr(RegExp.$1.length);
-    else if (t3.match(/^([aAcChHlLmMqQsStTvVzZ])/)) e4[e4.length] = { type: f, text: RegExp.$1 }, t3 = t3.substr(RegExp.$1.length);
+    for (; "" !== t5; ) if (t5.match(/^([ \t\r\n,]+)/)) t5 = t5.substr(RegExp.$1.length);
+    else if (t5.match(/^([aAcChHlLmMqQsStTvVzZ])/)) e4[e4.length] = { type: f, text: RegExp.$1 }, t5 = t5.substr(RegExp.$1.length);
     else {
-      if (!t3.match(/^(([-+]?[0-9]+(\.[0-9]*)?|[-+]?\.[0-9]+)([eE][-+]?[0-9]+)?)/)) return [];
-      e4[e4.length] = { type: d, text: `${parseFloat(RegExp.$1)}` }, t3 = t3.substr(RegExp.$1.length);
+      if (!t5.match(/^(([-+]?[0-9]+(\.[0-9]*)?|[-+]?\.[0-9]+)([eE][-+]?[0-9]+)?)/)) return [];
+      e4[e4.length] = { type: d, text: `${parseFloat(RegExp.$1)}` }, t5 = t5.substr(RegExp.$1.length);
     }
     return e4[e4.length] = { type: g, text: "" }, e4;
-  })(t2);
+  })(t4);
   let n2 = "BOD", o2 = 0, a2 = s2[o2];
   for (; !k(a2, g); ) {
     let h2 = 0;
     const r2 = [];
     if ("BOD" === n2) {
-      if ("M" !== a2.text && "m" !== a2.text) return b("M0,0" + t2);
+      if ("M" !== a2.text && "m" !== a2.text) return b("M0,0" + t4);
       o2++, h2 = M[a2.text], n2 = a2.text;
     } else k(a2, d) ? h2 = M[n2] : (o2++, h2 = M[a2.text], n2 = a2.text);
     if (!(o2 + h2 < s2.length)) throw new Error("Path data ended short");
-    for (let t3 = o2; t3 < o2 + h2; t3++) {
-      const e4 = s2[t3];
+    for (let t5 = o2; t5 < o2 + h2; t5++) {
+      const e4 = s2[t5];
       if (!k(e4, d)) throw new Error("Param not a number: " + n2 + "," + e4.text);
       r2[r2.length] = +e4.text;
     }
     if ("number" != typeof M[n2]) throw new Error("Bad segment: " + n2);
     {
-      const t3 = { key: n2, data: r2 };
-      e3.push(t3), o2 += h2, a2 = s2[o2], "M" === n2 && (n2 = "L"), "m" === n2 && (n2 = "l");
+      const t5 = { key: n2, data: r2 };
+      e3.push(t5), o2 += h2, a2 = s2[o2], "M" === n2 && (n2 = "L"), "m" === n2 && (n2 = "l");
     }
   }
   return e3;
 }
-function y(t2) {
+function y(t4) {
   let e3 = 0, s2 = 0, n2 = 0, o2 = 0;
   const a2 = [];
-  for (const { key: h2, data: r2 } of t2) switch (h2) {
+  for (const { key: h2, data: r2 } of t4) switch (h2) {
     case "M":
       a2.push({ key: "M", data: [...r2] }), [e3, s2] = r2, [n2, o2] = r2;
       break;
@@ -2054,16 +2390,16 @@ function y(t2) {
       a2.push({ key: "C", data: [...r2] }), e3 = r2[4], s2 = r2[5];
       break;
     case "c": {
-      const t3 = r2.map(((t4, n3) => n3 % 2 ? t4 + s2 : t4 + e3));
-      a2.push({ key: "C", data: t3 }), e3 = t3[4], s2 = t3[5];
+      const t5 = r2.map(((t6, n3) => n3 % 2 ? t6 + s2 : t6 + e3));
+      a2.push({ key: "C", data: t5 }), e3 = t5[4], s2 = t5[5];
       break;
     }
     case "Q":
       a2.push({ key: "Q", data: [...r2] }), e3 = r2[2], s2 = r2[3];
       break;
     case "q": {
-      const t3 = r2.map(((t4, n3) => n3 % 2 ? t4 + s2 : t4 + e3));
-      a2.push({ key: "Q", data: t3 }), e3 = t3[2], s2 = t3[3];
+      const t5 = r2.map(((t6, n3) => n3 % 2 ? t6 + s2 : t6 + e3));
+      a2.push({ key: "Q", data: t5 }), e3 = t5[2], s2 = t5[3];
       break;
     }
     case "A":
@@ -2088,8 +2424,8 @@ function y(t2) {
       a2.push({ key: "S", data: [...r2] }), e3 = r2[2], s2 = r2[3];
       break;
     case "s": {
-      const t3 = r2.map(((t4, n3) => n3 % 2 ? t4 + s2 : t4 + e3));
-      a2.push({ key: "S", data: t3 }), e3 = t3[2], s2 = t3[3];
+      const t5 = r2.map(((t6, n3) => n3 % 2 ? t6 + s2 : t6 + e3));
+      a2.push({ key: "S", data: t5 }), e3 = t5[2], s2 = t5[3];
       break;
     }
     case "T":
@@ -2104,10 +2440,10 @@ function y(t2) {
   }
   return a2;
 }
-function m(t2) {
+function m(t4) {
   const e3 = [];
   let s2 = "", n2 = 0, o2 = 0, a2 = 0, h2 = 0, r2 = 0, i2 = 0;
-  for (const { key: c2, data: l2 } of t2) {
+  for (const { key: c2, data: l2 } of t4) {
     switch (c2) {
       case "M":
         e3.push({ key: "M", data: [...l2] }), [n2, o2] = l2, [a2, h2] = l2;
@@ -2125,29 +2461,29 @@ function m(t2) {
         o2 = l2[0], e3.push({ key: "L", data: [n2, o2] });
         break;
       case "S": {
-        let t3 = 0, a3 = 0;
-        "C" === s2 || "S" === s2 ? (t3 = n2 + (n2 - r2), a3 = o2 + (o2 - i2)) : (t3 = n2, a3 = o2), e3.push({ key: "C", data: [t3, a3, ...l2] }), r2 = l2[0], i2 = l2[1], n2 = l2[2], o2 = l2[3];
+        let t5 = 0, a3 = 0;
+        "C" === s2 || "S" === s2 ? (t5 = n2 + (n2 - r2), a3 = o2 + (o2 - i2)) : (t5 = n2, a3 = o2), e3.push({ key: "C", data: [t5, a3, ...l2] }), r2 = l2[0], i2 = l2[1], n2 = l2[2], o2 = l2[3];
         break;
       }
       case "T": {
-        const [t3, a3] = l2;
+        const [t5, a3] = l2;
         let h3 = 0, c3 = 0;
         "Q" === s2 || "T" === s2 ? (h3 = n2 + (n2 - r2), c3 = o2 + (o2 - i2)) : (h3 = n2, c3 = o2);
-        const u2 = n2 + 2 * (h3 - n2) / 3, p2 = o2 + 2 * (c3 - o2) / 3, f2 = t3 + 2 * (h3 - t3) / 3, d2 = a3 + 2 * (c3 - a3) / 3;
-        e3.push({ key: "C", data: [u2, p2, f2, d2, t3, a3] }), r2 = h3, i2 = c3, n2 = t3, o2 = a3;
+        const u2 = n2 + 2 * (h3 - n2) / 3, p2 = o2 + 2 * (c3 - o2) / 3, f2 = t5 + 2 * (h3 - t5) / 3, d2 = a3 + 2 * (c3 - a3) / 3;
+        e3.push({ key: "C", data: [u2, p2, f2, d2, t5, a3] }), r2 = h3, i2 = c3, n2 = t5, o2 = a3;
         break;
       }
       case "Q": {
-        const [t3, s3, a3, h3] = l2, c3 = n2 + 2 * (t3 - n2) / 3, u2 = o2 + 2 * (s3 - o2) / 3, p2 = a3 + 2 * (t3 - a3) / 3, f2 = h3 + 2 * (s3 - h3) / 3;
-        e3.push({ key: "C", data: [c3, u2, p2, f2, a3, h3] }), r2 = t3, i2 = s3, n2 = a3, o2 = h3;
+        const [t5, s3, a3, h3] = l2, c3 = n2 + 2 * (t5 - n2) / 3, u2 = o2 + 2 * (s3 - o2) / 3, p2 = a3 + 2 * (t5 - a3) / 3, f2 = h3 + 2 * (s3 - h3) / 3;
+        e3.push({ key: "C", data: [c3, u2, p2, f2, a3, h3] }), r2 = t5, i2 = s3, n2 = a3, o2 = h3;
         break;
       }
       case "A": {
-        const t3 = Math.abs(l2[0]), s3 = Math.abs(l2[1]), a3 = l2[2], h3 = l2[3], r3 = l2[4], i3 = l2[5], c3 = l2[6];
-        if (0 === t3 || 0 === s3) e3.push({ key: "C", data: [n2, o2, i3, c3, i3, c3] }), n2 = i3, o2 = c3;
+        const t5 = Math.abs(l2[0]), s3 = Math.abs(l2[1]), a3 = l2[2], h3 = l2[3], r3 = l2[4], i3 = l2[5], c3 = l2[6];
+        if (0 === t5 || 0 === s3) e3.push({ key: "C", data: [n2, o2, i3, c3, i3, c3] }), n2 = i3, o2 = c3;
         else if (n2 !== i3 || o2 !== c3) {
-          x(n2, o2, i3, c3, t3, s3, a3, h3, r3).forEach((function(t4) {
-            e3.push({ key: "C", data: t4 });
+          x(n2, o2, i3, c3, t5, s3, a3, h3, r3).forEach((function(t6) {
+            e3.push({ key: "C", data: t6 });
           })), n2 = i3, o2 = c3;
         }
         break;
@@ -2159,99 +2495,99 @@ function m(t2) {
   }
   return e3;
 }
-function w(t2, e3, s2) {
-  return [t2 * Math.cos(s2) - e3 * Math.sin(s2), t2 * Math.sin(s2) + e3 * Math.cos(s2)];
+function w(t4, e3, s2) {
+  return [t4 * Math.cos(s2) - e3 * Math.sin(s2), t4 * Math.sin(s2) + e3 * Math.cos(s2)];
 }
-function x(t2, e3, s2, n2, o2, a2, h2, r2, i2, c2) {
+function x(t4, e3, s2, n2, o2, a2, h2, r2, i2, c2) {
   const l2 = (u2 = h2, Math.PI * u2 / 180);
   var u2;
   let p2 = [], f2 = 0, d2 = 0, g2 = 0, M2 = 0;
   if (c2) [f2, d2, g2, M2] = c2;
   else {
-    [t2, e3] = w(t2, e3, -l2), [s2, n2] = w(s2, n2, -l2);
-    const h3 = (t2 - s2) / 2, c3 = (e3 - n2) / 2;
+    [t4, e3] = w(t4, e3, -l2), [s2, n2] = w(s2, n2, -l2);
+    const h3 = (t4 - s2) / 2, c3 = (e3 - n2) / 2;
     let u3 = h3 * h3 / (o2 * o2) + c3 * c3 / (a2 * a2);
     u3 > 1 && (u3 = Math.sqrt(u3), o2 *= u3, a2 *= u3);
     const p3 = o2 * o2, k3 = a2 * a2, b3 = p3 * k3 - p3 * c3 * c3 - k3 * h3 * h3, y3 = p3 * c3 * c3 + k3 * h3 * h3, m3 = (r2 === i2 ? -1 : 1) * Math.sqrt(Math.abs(b3 / y3));
-    g2 = m3 * o2 * c3 / a2 + (t2 + s2) / 2, M2 = m3 * -a2 * h3 / o2 + (e3 + n2) / 2, f2 = Math.asin(parseFloat(((e3 - M2) / a2).toFixed(9))), d2 = Math.asin(parseFloat(((n2 - M2) / a2).toFixed(9))), t2 < g2 && (f2 = Math.PI - f2), s2 < g2 && (d2 = Math.PI - d2), f2 < 0 && (f2 = 2 * Math.PI + f2), d2 < 0 && (d2 = 2 * Math.PI + d2), i2 && f2 > d2 && (f2 -= 2 * Math.PI), !i2 && d2 > f2 && (d2 -= 2 * Math.PI);
+    g2 = m3 * o2 * c3 / a2 + (t4 + s2) / 2, M2 = m3 * -a2 * h3 / o2 + (e3 + n2) / 2, f2 = Math.asin(parseFloat(((e3 - M2) / a2).toFixed(9))), d2 = Math.asin(parseFloat(((n2 - M2) / a2).toFixed(9))), t4 < g2 && (f2 = Math.PI - f2), s2 < g2 && (d2 = Math.PI - d2), f2 < 0 && (f2 = 2 * Math.PI + f2), d2 < 0 && (d2 = 2 * Math.PI + d2), i2 && f2 > d2 && (f2 -= 2 * Math.PI), !i2 && d2 > f2 && (d2 -= 2 * Math.PI);
   }
   let k2 = d2 - f2;
   if (Math.abs(k2) > 120 * Math.PI / 180) {
-    const t3 = d2, e4 = s2, r3 = n2;
-    d2 = i2 && d2 > f2 ? f2 + 120 * Math.PI / 180 * 1 : f2 + 120 * Math.PI / 180 * -1, p2 = x(s2 = g2 + o2 * Math.cos(d2), n2 = M2 + a2 * Math.sin(d2), e4, r3, o2, a2, h2, 0, i2, [d2, t3, g2, M2]);
+    const t5 = d2, e4 = s2, r3 = n2;
+    d2 = i2 && d2 > f2 ? f2 + 120 * Math.PI / 180 * 1 : f2 + 120 * Math.PI / 180 * -1, p2 = x(s2 = g2 + o2 * Math.cos(d2), n2 = M2 + a2 * Math.sin(d2), e4, r3, o2, a2, h2, 0, i2, [d2, t5, g2, M2]);
   }
   k2 = d2 - f2;
-  const b2 = Math.cos(f2), y2 = Math.sin(f2), m2 = Math.cos(d2), P2 = Math.sin(d2), v2 = Math.tan(k2 / 4), S2 = 4 / 3 * o2 * v2, O2 = 4 / 3 * a2 * v2, L2 = [t2, e3], T2 = [t2 + S2 * y2, e3 - O2 * b2], D2 = [s2 + S2 * P2, n2 - O2 * m2], A2 = [s2, n2];
-  if (T2[0] = 2 * L2[0] - T2[0], T2[1] = 2 * L2[1] - T2[1], c2) return [T2, D2, A2].concat(p2);
+  const b2 = Math.cos(f2), y2 = Math.sin(f2), m2 = Math.cos(d2), P2 = Math.sin(d2), v2 = Math.tan(k2 / 4), S2 = 4 / 3 * o2 * v2, O2 = 4 / 3 * a2 * v2, L2 = [t4, e3], T2 = [t4 + S2 * y2, e3 - O2 * b2], D3 = [s2 + S2 * P2, n2 - O2 * m2], A3 = [s2, n2];
+  if (T2[0] = 2 * L2[0] - T2[0], T2[1] = 2 * L2[1] - T2[1], c2) return [T2, D3, A3].concat(p2);
   {
-    p2 = [T2, D2, A2].concat(p2);
-    const t3 = [];
+    p2 = [T2, D3, A3].concat(p2);
+    const t5 = [];
     for (let e4 = 0; e4 < p2.length; e4 += 3) {
       const s3 = w(p2[e4][0], p2[e4][1], l2), n3 = w(p2[e4 + 1][0], p2[e4 + 1][1], l2), o3 = w(p2[e4 + 2][0], p2[e4 + 2][1], l2);
-      t3.push([s3[0], s3[1], n3[0], n3[1], o3[0], o3[1]]);
+      t5.push([s3[0], s3[1], n3[0], n3[1], o3[0], o3[1]]);
     }
-    return t3;
+    return t5;
   }
 }
-var P = { randOffset: function(t2, e3) {
-  return G(t2, e3);
-}, randOffsetWithRange: function(t2, e3, s2) {
-  return E(t2, e3, s2);
-}, ellipse: function(t2, e3, s2, n2, o2) {
+var P = { randOffset: function(t4, e3) {
+  return G(t4, e3);
+}, randOffsetWithRange: function(t4, e3, s2) {
+  return E2(t4, e3, s2);
+}, ellipse: function(t4, e3, s2, n2, o2) {
   const a2 = T(s2, n2, o2);
-  return D(t2, e3, o2, a2).opset;
-}, doubleLineOps: function(t2, e3, s2, n2, o2) {
-  return $(t2, e3, s2, n2, o2, true);
+  return D2(t4, e3, o2, a2).opset;
+}, doubleLineOps: function(t4, e3, s2, n2, o2) {
+  return $(t4, e3, s2, n2, o2, true);
 } };
-function v(t2, e3, s2, n2, o2) {
-  return { type: "path", ops: $(t2, e3, s2, n2, o2) };
+function v(t4, e3, s2, n2, o2) {
+  return { type: "path", ops: $(t4, e3, s2, n2, o2) };
 }
-function S(t2, e3, s2) {
-  const n2 = (t2 || []).length;
+function S(t4, e3, s2) {
+  const n2 = (t4 || []).length;
   if (n2 > 2) {
     const o2 = [];
-    for (let e4 = 0; e4 < n2 - 1; e4++) o2.push(...$(t2[e4][0], t2[e4][1], t2[e4 + 1][0], t2[e4 + 1][1], s2));
-    return e3 && o2.push(...$(t2[n2 - 1][0], t2[n2 - 1][1], t2[0][0], t2[0][1], s2)), { type: "path", ops: o2 };
+    for (let e4 = 0; e4 < n2 - 1; e4++) o2.push(...$(t4[e4][0], t4[e4][1], t4[e4 + 1][0], t4[e4 + 1][1], s2));
+    return e3 && o2.push(...$(t4[n2 - 1][0], t4[n2 - 1][1], t4[0][0], t4[0][1], s2)), { type: "path", ops: o2 };
   }
-  return 2 === n2 ? v(t2[0][0], t2[0][1], t2[1][0], t2[1][1], s2) : { type: "path", ops: [] };
+  return 2 === n2 ? v(t4[0][0], t4[0][1], t4[1][0], t4[1][1], s2) : { type: "path", ops: [] };
 }
-function O(t2, e3, s2, n2, o2) {
-  return (function(t3, e4) {
-    return S(t3, true, e4);
-  })([[t2, e3], [t2 + s2, e3], [t2 + s2, e3 + n2], [t2, e3 + n2]], o2);
+function O(t4, e3, s2, n2, o2) {
+  return (function(t5, e4) {
+    return S(t5, true, e4);
+  })([[t4, e3], [t4 + s2, e3], [t4 + s2, e3 + n2], [t4, e3 + n2]], o2);
 }
-function L(t2, e3) {
-  if (t2.length) {
-    const s2 = "number" == typeof t2[0][0] ? [t2] : t2, n2 = j(s2[0], 1 * (1 + 0.2 * e3.roughness), e3), o2 = e3.disableMultiStroke ? [] : j(s2[0], 1.5 * (1 + 0.22 * e3.roughness), z(e3));
-    for (let t3 = 1; t3 < s2.length; t3++) {
-      const a2 = s2[t3];
+function L(t4, e3) {
+  if (t4.length) {
+    const s2 = "number" == typeof t4[0][0] ? [t4] : t4, n2 = j(s2[0], 1 * (1 + 0.2 * e3.roughness), e3), o2 = e3.disableMultiStroke ? [] : j(s2[0], 1.5 * (1 + 0.22 * e3.roughness), z(e3));
+    for (let t5 = 1; t5 < s2.length; t5++) {
+      const a2 = s2[t5];
       if (a2.length) {
-        const t4 = j(a2, 1 * (1 + 0.2 * e3.roughness), e3), s3 = e3.disableMultiStroke ? [] : j(a2, 1.5 * (1 + 0.22 * e3.roughness), z(e3));
-        for (const e4 of t4) "move" !== e4.op && n2.push(e4);
-        for (const t5 of s3) "move" !== t5.op && o2.push(t5);
+        const t6 = j(a2, 1 * (1 + 0.2 * e3.roughness), e3), s3 = e3.disableMultiStroke ? [] : j(a2, 1.5 * (1 + 0.22 * e3.roughness), z(e3));
+        for (const e4 of t6) "move" !== e4.op && n2.push(e4);
+        for (const t7 of s3) "move" !== t7.op && o2.push(t7);
       }
     }
     return { type: "path", ops: n2.concat(o2) };
   }
   return { type: "path", ops: [] };
 }
-function T(t2, e3, s2) {
-  const n2 = Math.sqrt(2 * Math.PI * Math.sqrt((Math.pow(t2 / 2, 2) + Math.pow(e3 / 2, 2)) / 2)), o2 = Math.ceil(Math.max(s2.curveStepCount, s2.curveStepCount / Math.sqrt(200) * n2)), a2 = 2 * Math.PI / o2;
-  let h2 = Math.abs(t2 / 2), r2 = Math.abs(e3 / 2);
+function T(t4, e3, s2) {
+  const n2 = Math.sqrt(2 * Math.PI * Math.sqrt((Math.pow(t4 / 2, 2) + Math.pow(e3 / 2, 2)) / 2)), o2 = Math.ceil(Math.max(s2.curveStepCount, s2.curveStepCount / Math.sqrt(200) * n2)), a2 = 2 * Math.PI / o2;
+  let h2 = Math.abs(t4 / 2), r2 = Math.abs(e3 / 2);
   const i2 = 1 - s2.curveFitting;
   return h2 += G(h2 * i2, s2), r2 += G(r2 * i2, s2), { increment: a2, rx: h2, ry: r2 };
 }
-function D(t2, e3, s2, n2) {
-  const [o2, a2] = F(n2.increment, t2, e3, n2.rx, n2.ry, 1, n2.increment * E(0.1, E(0.4, 1, s2), s2), s2);
+function D2(t4, e3, s2, n2) {
+  const [o2, a2] = F(n2.increment, t4, e3, n2.rx, n2.ry, 1, n2.increment * E2(0.1, E2(0.4, 1, s2), s2), s2);
   let h2 = q(o2, null, s2);
   if (!s2.disableMultiStroke && 0 !== s2.roughness) {
-    const [o3] = F(n2.increment, t2, e3, n2.rx, n2.ry, 1.5, 0, s2), a3 = q(o3, null, s2);
+    const [o3] = F(n2.increment, t4, e3, n2.rx, n2.ry, 1.5, 0, s2), a3 = q(o3, null, s2);
     h2 = h2.concat(a3);
   }
   return { estimatedPoints: a2, opset: { type: "path", ops: h2 } };
 }
-function A(t2, e3, s2, n2, o2, a2, h2, r2, i2) {
-  const c2 = t2, l2 = e3;
+function A2(t4, e3, s2, n2, o2, a2, h2, r2, i2) {
+  const c2 = t4, l2 = e3;
   let u2 = Math.abs(s2 / 2), p2 = Math.abs(n2 / 2);
   u2 += G(0.01 * u2, i2), p2 += G(0.01 * p2, i2);
   let f2 = o2, d2 = a2;
@@ -2259,15 +2595,15 @@ function A(t2, e3, s2, n2, o2, a2, h2, r2, i2) {
   d2 - f2 > 2 * Math.PI && (f2 = 0, d2 = 2 * Math.PI);
   const g2 = 2 * Math.PI / i2.curveStepCount, M2 = Math.min(g2 / 2, (d2 - f2) / 2), k2 = V(M2, c2, l2, u2, p2, f2, d2, 1, i2);
   if (!i2.disableMultiStroke) {
-    const t3 = V(M2, c2, l2, u2, p2, f2, d2, 1.5, i2);
-    k2.push(...t3);
+    const t5 = V(M2, c2, l2, u2, p2, f2, d2, 1.5, i2);
+    k2.push(...t5);
   }
   return h2 && (r2 ? k2.push(...$(c2, l2, c2 + u2 * Math.cos(f2), l2 + p2 * Math.sin(f2), i2), ...$(c2, l2, c2 + u2 * Math.cos(d2), l2 + p2 * Math.sin(d2), i2)) : k2.push({ op: "lineTo", data: [c2, l2] }, { op: "lineTo", data: [c2 + u2 * Math.cos(f2), l2 + p2 * Math.sin(f2)] })), { type: "path", ops: k2 };
 }
-function _(t2, e3) {
-  const s2 = m(y(b(t2))), n2 = [];
+function _(t4, e3) {
+  const s2 = m(y(b(t4))), n2 = [];
   let o2 = [0, 0], a2 = [0, 0];
-  for (const { key: t3, data: h2 } of s2) switch (t3) {
+  for (const { key: t5, data: h2 } of s2) switch (t5) {
     case "M":
       a2 = [h2[0], h2[1]], o2 = [h2[0], h2[1]];
       break;
@@ -2275,8 +2611,8 @@ function _(t2, e3) {
       n2.push(...$(a2[0], a2[1], h2[0], h2[1], e3)), a2 = [h2[0], h2[1]];
       break;
     case "C": {
-      const [t4, s3, o3, r2, i2, c2] = h2;
-      n2.push(...Z(t4, s3, o3, r2, i2, c2, a2, e3)), a2 = [i2, c2];
+      const [t6, s3, o3, r2, i2, c2] = h2;
+      n2.push(...Z(t6, s3, o3, r2, i2, c2, a2, e3)), a2 = [i2, c2];
       break;
     }
     case "Z":
@@ -2284,20 +2620,20 @@ function _(t2, e3) {
   }
   return { type: "path", ops: n2 };
 }
-function I(t2, e3) {
+function I(t4, e3) {
   const s2 = [];
-  for (const n2 of t2) if (n2.length) {
-    const t3 = e3.maxRandomnessOffset || 0, o2 = n2.length;
+  for (const n2 of t4) if (n2.length) {
+    const t5 = e3.maxRandomnessOffset || 0, o2 = n2.length;
     if (o2 > 2) {
-      s2.push({ op: "move", data: [n2[0][0] + G(t3, e3), n2[0][1] + G(t3, e3)] });
-      for (let a2 = 1; a2 < o2; a2++) s2.push({ op: "lineTo", data: [n2[a2][0] + G(t3, e3), n2[a2][1] + G(t3, e3)] });
+      s2.push({ op: "move", data: [n2[0][0] + G(t5, e3), n2[0][1] + G(t5, e3)] });
+      for (let a2 = 1; a2 < o2; a2++) s2.push({ op: "lineTo", data: [n2[a2][0] + G(t5, e3), n2[a2][1] + G(t5, e3)] });
     }
   }
   return { type: "fillPath", ops: s2 };
 }
-function C(t2, e3) {
-  return (function(t3, e4) {
-    let s2 = t3.fillStyle || "hachure";
+function C2(t4, e3) {
+  return (function(t5, e4) {
+    let s2 = t5.fillStyle || "hachure";
     if (!u[s2]) switch (s2) {
       case "zigzag":
         u[s2] || (u[s2] = new h(e4));
@@ -2318,133 +2654,133 @@ function C(t2, e3) {
         s2 = "hachure", u[s2] || (u[s2] = new o(e4));
     }
     return u[s2];
-  })(e3, P).fillPolygons(t2, e3);
+  })(e3, P).fillPolygons(t4, e3);
 }
-function z(t2) {
-  const e3 = Object.assign({}, t2);
-  return e3.randomizer = void 0, t2.seed && (e3.seed = t2.seed + 1), e3;
+function z(t4) {
+  const e3 = Object.assign({}, t4);
+  return e3.randomizer = void 0, t4.seed && (e3.seed = t4.seed + 1), e3;
 }
-function W(t2) {
-  return t2.randomizer || (t2.randomizer = new p(t2.seed || 0)), t2.randomizer.next();
+function W(t4) {
+  return t4.randomizer || (t4.randomizer = new p(t4.seed || 0)), t4.randomizer.next();
 }
-function E(t2, e3, s2, n2 = 1) {
-  return s2.roughness * n2 * (W(s2) * (e3 - t2) + t2);
+function E2(t4, e3, s2, n2 = 1) {
+  return s2.roughness * n2 * (W(s2) * (e3 - t4) + t4);
 }
-function G(t2, e3, s2 = 1) {
-  return E(-t2, t2, e3, s2);
+function G(t4, e3, s2 = 1) {
+  return E2(-t4, t4, e3, s2);
 }
-function $(t2, e3, s2, n2, o2, a2 = false) {
-  const h2 = a2 ? o2.disableMultiStrokeFill : o2.disableMultiStroke, r2 = R(t2, e3, s2, n2, o2, true, false);
+function $(t4, e3, s2, n2, o2, a2 = false) {
+  const h2 = a2 ? o2.disableMultiStrokeFill : o2.disableMultiStroke, r2 = R(t4, e3, s2, n2, o2, true, false);
   if (h2) return r2;
-  const i2 = R(t2, e3, s2, n2, o2, true, true);
+  const i2 = R(t4, e3, s2, n2, o2, true, true);
   return r2.concat(i2);
 }
-function R(t2, e3, s2, n2, o2, a2, h2) {
-  const r2 = Math.pow(t2 - s2, 2) + Math.pow(e3 - n2, 2), i2 = Math.sqrt(r2);
+function R(t4, e3, s2, n2, o2, a2, h2) {
+  const r2 = Math.pow(t4 - s2, 2) + Math.pow(e3 - n2, 2), i2 = Math.sqrt(r2);
   let c2 = 1;
   c2 = i2 < 200 ? 1 : i2 > 500 ? 0.4 : -16668e-7 * i2 + 1.233334;
   let l2 = o2.maxRandomnessOffset || 0;
   l2 * l2 * 100 > r2 && (l2 = i2 / 10);
   const u2 = l2 / 2, p2 = 0.2 + 0.2 * W(o2);
-  let f2 = o2.bowing * o2.maxRandomnessOffset * (n2 - e3) / 200, d2 = o2.bowing * o2.maxRandomnessOffset * (t2 - s2) / 200;
+  let f2 = o2.bowing * o2.maxRandomnessOffset * (n2 - e3) / 200, d2 = o2.bowing * o2.maxRandomnessOffset * (t4 - s2) / 200;
   f2 = G(f2, o2, c2), d2 = G(d2, o2, c2);
   const g2 = [], M2 = () => G(u2, o2, c2), k2 = () => G(l2, o2, c2), b2 = o2.preserveVertices;
-  return a2 && (h2 ? g2.push({ op: "move", data: [t2 + (b2 ? 0 : M2()), e3 + (b2 ? 0 : M2())] }) : g2.push({ op: "move", data: [t2 + (b2 ? 0 : G(l2, o2, c2)), e3 + (b2 ? 0 : G(l2, o2, c2))] })), h2 ? g2.push({ op: "bcurveTo", data: [f2 + t2 + (s2 - t2) * p2 + M2(), d2 + e3 + (n2 - e3) * p2 + M2(), f2 + t2 + 2 * (s2 - t2) * p2 + M2(), d2 + e3 + 2 * (n2 - e3) * p2 + M2(), s2 + (b2 ? 0 : M2()), n2 + (b2 ? 0 : M2())] }) : g2.push({ op: "bcurveTo", data: [f2 + t2 + (s2 - t2) * p2 + k2(), d2 + e3 + (n2 - e3) * p2 + k2(), f2 + t2 + 2 * (s2 - t2) * p2 + k2(), d2 + e3 + 2 * (n2 - e3) * p2 + k2(), s2 + (b2 ? 0 : k2()), n2 + (b2 ? 0 : k2())] }), g2;
+  return a2 && (h2 ? g2.push({ op: "move", data: [t4 + (b2 ? 0 : M2()), e3 + (b2 ? 0 : M2())] }) : g2.push({ op: "move", data: [t4 + (b2 ? 0 : G(l2, o2, c2)), e3 + (b2 ? 0 : G(l2, o2, c2))] })), h2 ? g2.push({ op: "bcurveTo", data: [f2 + t4 + (s2 - t4) * p2 + M2(), d2 + e3 + (n2 - e3) * p2 + M2(), f2 + t4 + 2 * (s2 - t4) * p2 + M2(), d2 + e3 + 2 * (n2 - e3) * p2 + M2(), s2 + (b2 ? 0 : M2()), n2 + (b2 ? 0 : M2())] }) : g2.push({ op: "bcurveTo", data: [f2 + t4 + (s2 - t4) * p2 + k2(), d2 + e3 + (n2 - e3) * p2 + k2(), f2 + t4 + 2 * (s2 - t4) * p2 + k2(), d2 + e3 + 2 * (n2 - e3) * p2 + k2(), s2 + (b2 ? 0 : k2()), n2 + (b2 ? 0 : k2())] }), g2;
 }
-function j(t2, e3, s2) {
-  if (!t2.length) return [];
+function j(t4, e3, s2) {
+  if (!t4.length) return [];
   const n2 = [];
-  n2.push([t2[0][0] + G(e3, s2), t2[0][1] + G(e3, s2)]), n2.push([t2[0][0] + G(e3, s2), t2[0][1] + G(e3, s2)]);
-  for (let o2 = 1; o2 < t2.length; o2++) n2.push([t2[o2][0] + G(e3, s2), t2[o2][1] + G(e3, s2)]), o2 === t2.length - 1 && n2.push([t2[o2][0] + G(e3, s2), t2[o2][1] + G(e3, s2)]);
+  n2.push([t4[0][0] + G(e3, s2), t4[0][1] + G(e3, s2)]), n2.push([t4[0][0] + G(e3, s2), t4[0][1] + G(e3, s2)]);
+  for (let o2 = 1; o2 < t4.length; o2++) n2.push([t4[o2][0] + G(e3, s2), t4[o2][1] + G(e3, s2)]), o2 === t4.length - 1 && n2.push([t4[o2][0] + G(e3, s2), t4[o2][1] + G(e3, s2)]);
   return q(n2, null, s2);
 }
-function q(t2, e3, s2) {
-  const n2 = t2.length, o2 = [];
+function q(t4, e3, s2) {
+  const n2 = t4.length, o2 = [];
   if (n2 > 3) {
     const a2 = [], h2 = 1 - s2.curveTightness;
-    o2.push({ op: "move", data: [t2[1][0], t2[1][1]] });
+    o2.push({ op: "move", data: [t4[1][0], t4[1][1]] });
     for (let e4 = 1; e4 + 2 < n2; e4++) {
-      const s3 = t2[e4];
-      a2[0] = [s3[0], s3[1]], a2[1] = [s3[0] + (h2 * t2[e4 + 1][0] - h2 * t2[e4 - 1][0]) / 6, s3[1] + (h2 * t2[e4 + 1][1] - h2 * t2[e4 - 1][1]) / 6], a2[2] = [t2[e4 + 1][0] + (h2 * t2[e4][0] - h2 * t2[e4 + 2][0]) / 6, t2[e4 + 1][1] + (h2 * t2[e4][1] - h2 * t2[e4 + 2][1]) / 6], a2[3] = [t2[e4 + 1][0], t2[e4 + 1][1]], o2.push({ op: "bcurveTo", data: [a2[1][0], a2[1][1], a2[2][0], a2[2][1], a2[3][0], a2[3][1]] });
+      const s3 = t4[e4];
+      a2[0] = [s3[0], s3[1]], a2[1] = [s3[0] + (h2 * t4[e4 + 1][0] - h2 * t4[e4 - 1][0]) / 6, s3[1] + (h2 * t4[e4 + 1][1] - h2 * t4[e4 - 1][1]) / 6], a2[2] = [t4[e4 + 1][0] + (h2 * t4[e4][0] - h2 * t4[e4 + 2][0]) / 6, t4[e4 + 1][1] + (h2 * t4[e4][1] - h2 * t4[e4 + 2][1]) / 6], a2[3] = [t4[e4 + 1][0], t4[e4 + 1][1]], o2.push({ op: "bcurveTo", data: [a2[1][0], a2[1][1], a2[2][0], a2[2][1], a2[3][0], a2[3][1]] });
     }
     if (e3 && 2 === e3.length) {
-      const t3 = s2.maxRandomnessOffset;
-      o2.push({ op: "lineTo", data: [e3[0] + G(t3, s2), e3[1] + G(t3, s2)] });
+      const t5 = s2.maxRandomnessOffset;
+      o2.push({ op: "lineTo", data: [e3[0] + G(t5, s2), e3[1] + G(t5, s2)] });
     }
-  } else 3 === n2 ? (o2.push({ op: "move", data: [t2[1][0], t2[1][1]] }), o2.push({ op: "bcurveTo", data: [t2[1][0], t2[1][1], t2[2][0], t2[2][1], t2[2][0], t2[2][1]] })) : 2 === n2 && o2.push(...R(t2[0][0], t2[0][1], t2[1][0], t2[1][1], s2, true, true));
+  } else 3 === n2 ? (o2.push({ op: "move", data: [t4[1][0], t4[1][1]] }), o2.push({ op: "bcurveTo", data: [t4[1][0], t4[1][1], t4[2][0], t4[2][1], t4[2][0], t4[2][1]] })) : 2 === n2 && o2.push(...R(t4[0][0], t4[0][1], t4[1][0], t4[1][1], s2, true, true));
   return o2;
 }
-function F(t2, e3, s2, n2, o2, a2, h2, r2) {
+function F(t4, e3, s2, n2, o2, a2, h2, r2) {
   const i2 = [], c2 = [];
   if (0 === r2.roughness) {
-    t2 /= 4, c2.push([e3 + n2 * Math.cos(-t2), s2 + o2 * Math.sin(-t2)]);
-    for (let a3 = 0; a3 <= 2 * Math.PI; a3 += t2) {
-      const t3 = [e3 + n2 * Math.cos(a3), s2 + o2 * Math.sin(a3)];
-      i2.push(t3), c2.push(t3);
+    t4 /= 4, c2.push([e3 + n2 * Math.cos(-t4), s2 + o2 * Math.sin(-t4)]);
+    for (let a3 = 0; a3 <= 2 * Math.PI; a3 += t4) {
+      const t5 = [e3 + n2 * Math.cos(a3), s2 + o2 * Math.sin(a3)];
+      i2.push(t5), c2.push(t5);
     }
-    c2.push([e3 + n2 * Math.cos(0), s2 + o2 * Math.sin(0)]), c2.push([e3 + n2 * Math.cos(t2), s2 + o2 * Math.sin(t2)]);
+    c2.push([e3 + n2 * Math.cos(0), s2 + o2 * Math.sin(0)]), c2.push([e3 + n2 * Math.cos(t4), s2 + o2 * Math.sin(t4)]);
   } else {
     const l2 = G(0.5, r2) - Math.PI / 2;
-    c2.push([G(a2, r2) + e3 + 0.9 * n2 * Math.cos(l2 - t2), G(a2, r2) + s2 + 0.9 * o2 * Math.sin(l2 - t2)]);
+    c2.push([G(a2, r2) + e3 + 0.9 * n2 * Math.cos(l2 - t4), G(a2, r2) + s2 + 0.9 * o2 * Math.sin(l2 - t4)]);
     const u2 = 2 * Math.PI + l2 - 0.01;
-    for (let h3 = l2; h3 < u2; h3 += t2) {
-      const t3 = [G(a2, r2) + e3 + n2 * Math.cos(h3), G(a2, r2) + s2 + o2 * Math.sin(h3)];
-      i2.push(t3), c2.push(t3);
+    for (let h3 = l2; h3 < u2; h3 += t4) {
+      const t5 = [G(a2, r2) + e3 + n2 * Math.cos(h3), G(a2, r2) + s2 + o2 * Math.sin(h3)];
+      i2.push(t5), c2.push(t5);
     }
     c2.push([G(a2, r2) + e3 + n2 * Math.cos(l2 + 2 * Math.PI + 0.5 * h2), G(a2, r2) + s2 + o2 * Math.sin(l2 + 2 * Math.PI + 0.5 * h2)]), c2.push([G(a2, r2) + e3 + 0.98 * n2 * Math.cos(l2 + h2), G(a2, r2) + s2 + 0.98 * o2 * Math.sin(l2 + h2)]), c2.push([G(a2, r2) + e3 + 0.9 * n2 * Math.cos(l2 + 0.5 * h2), G(a2, r2) + s2 + 0.9 * o2 * Math.sin(l2 + 0.5 * h2)]);
   }
   return [c2, i2];
 }
-function V(t2, e3, s2, n2, o2, a2, h2, r2, i2) {
+function V(t4, e3, s2, n2, o2, a2, h2, r2, i2) {
   const c2 = a2 + G(0.1, i2), l2 = [];
-  l2.push([G(r2, i2) + e3 + 0.9 * n2 * Math.cos(c2 - t2), G(r2, i2) + s2 + 0.9 * o2 * Math.sin(c2 - t2)]);
-  for (let a3 = c2; a3 <= h2; a3 += t2) l2.push([G(r2, i2) + e3 + n2 * Math.cos(a3), G(r2, i2) + s2 + o2 * Math.sin(a3)]);
+  l2.push([G(r2, i2) + e3 + 0.9 * n2 * Math.cos(c2 - t4), G(r2, i2) + s2 + 0.9 * o2 * Math.sin(c2 - t4)]);
+  for (let a3 = c2; a3 <= h2; a3 += t4) l2.push([G(r2, i2) + e3 + n2 * Math.cos(a3), G(r2, i2) + s2 + o2 * Math.sin(a3)]);
   return l2.push([e3 + n2 * Math.cos(h2), s2 + o2 * Math.sin(h2)]), l2.push([e3 + n2 * Math.cos(h2), s2 + o2 * Math.sin(h2)]), q(l2, null, i2);
 }
-function Z(t2, e3, s2, n2, o2, a2, h2, r2) {
+function Z(t4, e3, s2, n2, o2, a2, h2, r2) {
   const i2 = [], c2 = [r2.maxRandomnessOffset || 1, (r2.maxRandomnessOffset || 1) + 0.3];
   let l2 = [0, 0];
   const u2 = r2.disableMultiStroke ? 1 : 2, p2 = r2.preserveVertices;
-  for (let f2 = 0; f2 < u2; f2++) 0 === f2 ? i2.push({ op: "move", data: [h2[0], h2[1]] }) : i2.push({ op: "move", data: [h2[0] + (p2 ? 0 : G(c2[0], r2)), h2[1] + (p2 ? 0 : G(c2[0], r2))] }), l2 = p2 ? [o2, a2] : [o2 + G(c2[f2], r2), a2 + G(c2[f2], r2)], i2.push({ op: "bcurveTo", data: [t2 + G(c2[f2], r2), e3 + G(c2[f2], r2), s2 + G(c2[f2], r2), n2 + G(c2[f2], r2), l2[0], l2[1]] });
+  for (let f2 = 0; f2 < u2; f2++) 0 === f2 ? i2.push({ op: "move", data: [h2[0], h2[1]] }) : i2.push({ op: "move", data: [h2[0] + (p2 ? 0 : G(c2[0], r2)), h2[1] + (p2 ? 0 : G(c2[0], r2))] }), l2 = p2 ? [o2, a2] : [o2 + G(c2[f2], r2), a2 + G(c2[f2], r2)], i2.push({ op: "bcurveTo", data: [t4 + G(c2[f2], r2), e3 + G(c2[f2], r2), s2 + G(c2[f2], r2), n2 + G(c2[f2], r2), l2[0], l2[1]] });
   return i2;
 }
-function Q(t2) {
-  return [...t2];
+function Q(t4) {
+  return [...t4];
 }
-function H(t2, e3 = 0) {
-  const s2 = t2.length;
+function H(t4, e3 = 0) {
+  const s2 = t4.length;
   if (s2 < 3) throw new Error("A curve must have at least three points.");
   const n2 = [];
-  if (3 === s2) n2.push(Q(t2[0]), Q(t2[1]), Q(t2[2]), Q(t2[2]));
+  if (3 === s2) n2.push(Q(t4[0]), Q(t4[1]), Q(t4[2]), Q(t4[2]));
   else {
     const s3 = [];
-    s3.push(t2[0], t2[0]);
-    for (let e4 = 1; e4 < t2.length; e4++) s3.push(t2[e4]), e4 === t2.length - 1 && s3.push(t2[e4]);
+    s3.push(t4[0], t4[0]);
+    for (let e4 = 1; e4 < t4.length; e4++) s3.push(t4[e4]), e4 === t4.length - 1 && s3.push(t4[e4]);
     const o2 = [], a2 = 1 - e3;
     n2.push(Q(s3[0]));
-    for (let t3 = 1; t3 + 2 < s3.length; t3++) {
-      const e4 = s3[t3];
-      o2[0] = [e4[0], e4[1]], o2[1] = [e4[0] + (a2 * s3[t3 + 1][0] - a2 * s3[t3 - 1][0]) / 6, e4[1] + (a2 * s3[t3 + 1][1] - a2 * s3[t3 - 1][1]) / 6], o2[2] = [s3[t3 + 1][0] + (a2 * s3[t3][0] - a2 * s3[t3 + 2][0]) / 6, s3[t3 + 1][1] + (a2 * s3[t3][1] - a2 * s3[t3 + 2][1]) / 6], o2[3] = [s3[t3 + 1][0], s3[t3 + 1][1]], n2.push(o2[1], o2[2], o2[3]);
+    for (let t5 = 1; t5 + 2 < s3.length; t5++) {
+      const e4 = s3[t5];
+      o2[0] = [e4[0], e4[1]], o2[1] = [e4[0] + (a2 * s3[t5 + 1][0] - a2 * s3[t5 - 1][0]) / 6, e4[1] + (a2 * s3[t5 + 1][1] - a2 * s3[t5 - 1][1]) / 6], o2[2] = [s3[t5 + 1][0] + (a2 * s3[t5][0] - a2 * s3[t5 + 2][0]) / 6, s3[t5 + 1][1] + (a2 * s3[t5][1] - a2 * s3[t5 + 2][1]) / 6], o2[3] = [s3[t5 + 1][0], s3[t5 + 1][1]], n2.push(o2[1], o2[2], o2[3]);
     }
   }
   return n2;
 }
-function N(t2, e3) {
-  return Math.pow(t2[0] - e3[0], 2) + Math.pow(t2[1] - e3[1], 2);
+function N(t4, e3) {
+  return Math.pow(t4[0] - e3[0], 2) + Math.pow(t4[1] - e3[1], 2);
 }
-function B(t2, e3, s2) {
+function B2(t4, e3, s2) {
   const n2 = N(e3, s2);
-  if (0 === n2) return N(t2, e3);
-  let o2 = ((t2[0] - e3[0]) * (s2[0] - e3[0]) + (t2[1] - e3[1]) * (s2[1] - e3[1])) / n2;
-  return o2 = Math.max(0, Math.min(1, o2)), N(t2, J(e3, s2, o2));
+  if (0 === n2) return N(t4, e3);
+  let o2 = ((t4[0] - e3[0]) * (s2[0] - e3[0]) + (t4[1] - e3[1]) * (s2[1] - e3[1])) / n2;
+  return o2 = Math.max(0, Math.min(1, o2)), N(t4, J(e3, s2, o2));
 }
-function J(t2, e3, s2) {
-  return [t2[0] + (e3[0] - t2[0]) * s2, t2[1] + (e3[1] - t2[1]) * s2];
+function J(t4, e3, s2) {
+  return [t4[0] + (e3[0] - t4[0]) * s2, t4[1] + (e3[1] - t4[1]) * s2];
 }
-function K(t2, e3, s2, n2) {
+function K2(t4, e3, s2, n2) {
   const o2 = n2 || [];
-  if ((function(t3, e4) {
-    const s3 = t3[e4 + 0], n3 = t3[e4 + 1], o3 = t3[e4 + 2], a3 = t3[e4 + 3];
+  if ((function(t5, e4) {
+    const s3 = t5[e4 + 0], n3 = t5[e4 + 1], o3 = t5[e4 + 2], a3 = t5[e4 + 3];
     let h3 = 3 * n3[0] - 2 * s3[0] - a3[0];
     h3 *= h3;
     let r2 = 3 * n3[1] - 2 * s3[1] - a3[1];
@@ -2453,132 +2789,132 @@ function K(t2, e3, s2, n2) {
     i2 *= i2;
     let c2 = 3 * o3[1] - 2 * a3[1] - s3[1];
     return c2 *= c2, h3 < i2 && (h3 = i2), r2 < c2 && (r2 = c2), h3 + r2;
-  })(t2, e3) < s2) {
-    const s3 = t2[e3 + 0];
+  })(t4, e3) < s2) {
+    const s3 = t4[e3 + 0];
     if (o2.length) {
       (a2 = o2[o2.length - 1], h2 = s3, Math.sqrt(N(a2, h2))) > 1 && o2.push(s3);
     } else o2.push(s3);
-    o2.push(t2[e3 + 3]);
+    o2.push(t4[e3 + 3]);
   } else {
-    const n3 = 0.5, a3 = t2[e3 + 0], h3 = t2[e3 + 1], r2 = t2[e3 + 2], i2 = t2[e3 + 3], c2 = J(a3, h3, n3), l2 = J(h3, r2, n3), u2 = J(r2, i2, n3), p2 = J(c2, l2, n3), f2 = J(l2, u2, n3), d2 = J(p2, f2, n3);
-    K([a3, c2, p2, d2], 0, s2, o2), K([d2, f2, u2, i2], 0, s2, o2);
+    const n3 = 0.5, a3 = t4[e3 + 0], h3 = t4[e3 + 1], r2 = t4[e3 + 2], i2 = t4[e3 + 3], c2 = J(a3, h3, n3), l2 = J(h3, r2, n3), u2 = J(r2, i2, n3), p2 = J(c2, l2, n3), f2 = J(l2, u2, n3), d2 = J(p2, f2, n3);
+    K2([a3, c2, p2, d2], 0, s2, o2), K2([d2, f2, u2, i2], 0, s2, o2);
   }
   var a2, h2;
   return o2;
 }
-function U(t2, e3) {
-  return X(t2, 0, t2.length, e3);
+function U(t4, e3) {
+  return X(t4, 0, t4.length, e3);
 }
-function X(t2, e3, s2, n2, o2) {
-  const a2 = o2 || [], h2 = t2[e3], r2 = t2[s2 - 1];
+function X(t4, e3, s2, n2, o2) {
+  const a2 = o2 || [], h2 = t4[e3], r2 = t4[s2 - 1];
   let i2 = 0, c2 = 1;
   for (let n3 = e3 + 1; n3 < s2 - 1; ++n3) {
-    const e4 = B(t2[n3], h2, r2);
+    const e4 = B2(t4[n3], h2, r2);
     e4 > i2 && (i2 = e4, c2 = n3);
   }
-  return Math.sqrt(i2) > n2 ? (X(t2, e3, c2 + 1, n2, a2), X(t2, c2, s2, n2, a2)) : (a2.length || a2.push(h2), a2.push(r2)), a2;
+  return Math.sqrt(i2) > n2 ? (X(t4, e3, c2 + 1, n2, a2), X(t4, c2, s2, n2, a2)) : (a2.length || a2.push(h2), a2.push(r2)), a2;
 }
-function Y(t2, e3 = 0.15, s2) {
-  const n2 = [], o2 = (t2.length - 1) / 3;
+function Y(t4, e3 = 0.15, s2) {
+  const n2 = [], o2 = (t4.length - 1) / 3;
   for (let s3 = 0; s3 < o2; s3++) {
-    K(t2, 3 * s3, e3, n2);
+    K2(t4, 3 * s3, e3, n2);
   }
   return s2 && s2 > 0 ? X(n2, 0, n2.length, s2) : n2;
 }
 var tt = "none";
 var et = class {
-  constructor(t2) {
-    this.defaultOptions = { maxRandomnessOffset: 2, roughness: 1, bowing: 1, stroke: "#000", strokeWidth: 1, curveTightness: 0, curveFitting: 0.95, curveStepCount: 9, fillStyle: "hachure", fillWeight: -1, hachureAngle: -41, hachureGap: -1, dashOffset: -1, dashGap: -1, zigzagOffset: -1, seed: 0, disableMultiStroke: false, disableMultiStrokeFill: false, preserveVertices: false, fillShapeRoughnessGain: 0.8 }, this.config = t2 || {}, this.config.options && (this.defaultOptions = this._o(this.config.options));
+  constructor(t4) {
+    this.defaultOptions = { maxRandomnessOffset: 2, roughness: 1, bowing: 1, stroke: "#000", strokeWidth: 1, curveTightness: 0, curveFitting: 0.95, curveStepCount: 9, fillStyle: "hachure", fillWeight: -1, hachureAngle: -41, hachureGap: -1, dashOffset: -1, dashGap: -1, zigzagOffset: -1, seed: 0, disableMultiStroke: false, disableMultiStrokeFill: false, preserveVertices: false, fillShapeRoughnessGain: 0.8 }, this.config = t4 || {}, this.config.options && (this.defaultOptions = this._o(this.config.options));
   }
   static newSeed() {
     return Math.floor(Math.random() * 2 ** 31);
   }
-  _o(t2) {
-    return t2 ? Object.assign({}, this.defaultOptions, t2) : this.defaultOptions;
+  _o(t4) {
+    return t4 ? Object.assign({}, this.defaultOptions, t4) : this.defaultOptions;
   }
-  _d(t2, e3, s2) {
-    return { shape: t2, sets: e3 || [], options: s2 || this.defaultOptions };
+  _d(t4, e3, s2) {
+    return { shape: t4, sets: e3 || [], options: s2 || this.defaultOptions };
   }
-  line(t2, e3, s2, n2, o2) {
+  line(t4, e3, s2, n2, o2) {
     const a2 = this._o(o2);
-    return this._d("line", [v(t2, e3, s2, n2, a2)], a2);
+    return this._d("line", [v(t4, e3, s2, n2, a2)], a2);
   }
-  rectangle(t2, e3, s2, n2, o2) {
-    const a2 = this._o(o2), h2 = [], r2 = O(t2, e3, s2, n2, a2);
+  rectangle(t4, e3, s2, n2, o2) {
+    const a2 = this._o(o2), h2 = [], r2 = O(t4, e3, s2, n2, a2);
     if (a2.fill) {
-      const o3 = [[t2, e3], [t2 + s2, e3], [t2 + s2, e3 + n2], [t2, e3 + n2]];
-      "solid" === a2.fillStyle ? h2.push(I([o3], a2)) : h2.push(C([o3], a2));
+      const o3 = [[t4, e3], [t4 + s2, e3], [t4 + s2, e3 + n2], [t4, e3 + n2]];
+      "solid" === a2.fillStyle ? h2.push(I([o3], a2)) : h2.push(C2([o3], a2));
     }
     return a2.stroke !== tt && h2.push(r2), this._d("rectangle", h2, a2);
   }
-  ellipse(t2, e3, s2, n2, o2) {
-    const a2 = this._o(o2), h2 = [], r2 = T(s2, n2, a2), i2 = D(t2, e3, a2, r2);
+  ellipse(t4, e3, s2, n2, o2) {
+    const a2 = this._o(o2), h2 = [], r2 = T(s2, n2, a2), i2 = D2(t4, e3, a2, r2);
     if (a2.fill) if ("solid" === a2.fillStyle) {
-      const s3 = D(t2, e3, a2, r2).opset;
+      const s3 = D2(t4, e3, a2, r2).opset;
       s3.type = "fillPath", h2.push(s3);
-    } else h2.push(C([i2.estimatedPoints], a2));
+    } else h2.push(C2([i2.estimatedPoints], a2));
     return a2.stroke !== tt && h2.push(i2.opset), this._d("ellipse", h2, a2);
   }
-  circle(t2, e3, s2, n2) {
-    const o2 = this.ellipse(t2, e3, s2, s2, n2);
+  circle(t4, e3, s2, n2) {
+    const o2 = this.ellipse(t4, e3, s2, s2, n2);
     return o2.shape = "circle", o2;
   }
-  linearPath(t2, e3) {
+  linearPath(t4, e3) {
     const s2 = this._o(e3);
-    return this._d("linearPath", [S(t2, false, s2)], s2);
+    return this._d("linearPath", [S(t4, false, s2)], s2);
   }
-  arc(t2, e3, s2, n2, o2, a2, h2 = false, r2) {
-    const i2 = this._o(r2), c2 = [], l2 = A(t2, e3, s2, n2, o2, a2, h2, true, i2);
+  arc(t4, e3, s2, n2, o2, a2, h2 = false, r2) {
+    const i2 = this._o(r2), c2 = [], l2 = A2(t4, e3, s2, n2, o2, a2, h2, true, i2);
     if (h2 && i2.fill) if ("solid" === i2.fillStyle) {
       const h3 = Object.assign({}, i2);
       h3.disableMultiStroke = true;
-      const r3 = A(t2, e3, s2, n2, o2, a2, true, false, h3);
+      const r3 = A2(t4, e3, s2, n2, o2, a2, true, false, h3);
       r3.type = "fillPath", c2.push(r3);
-    } else c2.push((function(t3, e4, s3, n3, o3, a3, h3) {
-      const r3 = t3, i3 = e4;
+    } else c2.push((function(t5, e4, s3, n3, o3, a3, h3) {
+      const r3 = t5, i3 = e4;
       let c3 = Math.abs(s3 / 2), l3 = Math.abs(n3 / 2);
       c3 += G(0.01 * c3, h3), l3 += G(0.01 * l3, h3);
       let u2 = o3, p2 = a3;
       for (; u2 < 0; ) u2 += 2 * Math.PI, p2 += 2 * Math.PI;
       p2 - u2 > 2 * Math.PI && (u2 = 0, p2 = 2 * Math.PI);
       const f2 = (p2 - u2) / h3.curveStepCount, d2 = [];
-      for (let t4 = u2; t4 <= p2; t4 += f2) d2.push([r3 + c3 * Math.cos(t4), i3 + l3 * Math.sin(t4)]);
-      return d2.push([r3 + c3 * Math.cos(p2), i3 + l3 * Math.sin(p2)]), d2.push([r3, i3]), C([d2], h3);
-    })(t2, e3, s2, n2, o2, a2, i2));
+      for (let t6 = u2; t6 <= p2; t6 += f2) d2.push([r3 + c3 * Math.cos(t6), i3 + l3 * Math.sin(t6)]);
+      return d2.push([r3 + c3 * Math.cos(p2), i3 + l3 * Math.sin(p2)]), d2.push([r3, i3]), C2([d2], h3);
+    })(t4, e3, s2, n2, o2, a2, i2));
     return i2.stroke !== tt && c2.push(l2), this._d("arc", c2, i2);
   }
-  curve(t2, e3) {
-    const s2 = this._o(e3), n2 = [], o2 = L(t2, s2);
+  curve(t4, e3) {
+    const s2 = this._o(e3), n2 = [], o2 = L(t4, s2);
     if (s2.fill && s2.fill !== tt) if ("solid" === s2.fillStyle) {
-      const e4 = L(t2, Object.assign(Object.assign({}, s2), { disableMultiStroke: true, roughness: s2.roughness ? s2.roughness + s2.fillShapeRoughnessGain : 0 }));
+      const e4 = L(t4, Object.assign(Object.assign({}, s2), { disableMultiStroke: true, roughness: s2.roughness ? s2.roughness + s2.fillShapeRoughnessGain : 0 }));
       n2.push({ type: "fillPath", ops: this._mergedShape(e4.ops) });
     } else {
-      const e4 = [], o3 = t2;
+      const e4 = [], o3 = t4;
       if (o3.length) {
-        const t3 = "number" == typeof o3[0][0] ? [o3] : o3;
-        for (const n3 of t3) n3.length < 3 ? e4.push(...n3) : 3 === n3.length ? e4.push(...Y(H([n3[0], n3[0], n3[1], n3[2]]), 10, (1 + s2.roughness) / 2)) : e4.push(...Y(H(n3), 10, (1 + s2.roughness) / 2));
+        const t5 = "number" == typeof o3[0][0] ? [o3] : o3;
+        for (const n3 of t5) n3.length < 3 ? e4.push(...n3) : 3 === n3.length ? e4.push(...Y(H([n3[0], n3[0], n3[1], n3[2]]), 10, (1 + s2.roughness) / 2)) : e4.push(...Y(H(n3), 10, (1 + s2.roughness) / 2));
       }
-      e4.length && n2.push(C([e4], s2));
+      e4.length && n2.push(C2([e4], s2));
     }
     return s2.stroke !== tt && n2.push(o2), this._d("curve", n2, s2);
   }
-  polygon(t2, e3) {
-    const s2 = this._o(e3), n2 = [], o2 = S(t2, true, s2);
-    return s2.fill && ("solid" === s2.fillStyle ? n2.push(I([t2], s2)) : n2.push(C([t2], s2))), s2.stroke !== tt && n2.push(o2), this._d("polygon", n2, s2);
+  polygon(t4, e3) {
+    const s2 = this._o(e3), n2 = [], o2 = S(t4, true, s2);
+    return s2.fill && ("solid" === s2.fillStyle ? n2.push(I([t4], s2)) : n2.push(C2([t4], s2))), s2.stroke !== tt && n2.push(o2), this._d("polygon", n2, s2);
   }
-  path(t2, e3) {
+  path(t4, e3) {
     const s2 = this._o(e3), n2 = [];
-    if (!t2) return this._d("path", n2, s2);
-    t2 = (t2 || "").replace(/\n/g, " ").replace(/(-\s)/g, "-").replace("/(ss)/g", " ");
-    const o2 = s2.fill && "transparent" !== s2.fill && s2.fill !== tt, a2 = s2.stroke !== tt, h2 = !!(s2.simplification && s2.simplification < 1), r2 = (function(t3, e4, s3) {
-      const n3 = m(y(b(t3))), o3 = [];
+    if (!t4) return this._d("path", n2, s2);
+    t4 = (t4 || "").replace(/\n/g, " ").replace(/(-\s)/g, "-").replace("/(ss)/g", " ");
+    const o2 = s2.fill && "transparent" !== s2.fill && s2.fill !== tt, a2 = s2.stroke !== tt, h2 = !!(s2.simplification && s2.simplification < 1), r2 = (function(t5, e4, s3) {
+      const n3 = m(y(b(t5))), o3 = [];
       let a3 = [], h3 = [0, 0], r3 = [];
       const i3 = () => {
         r3.length >= 4 && a3.push(...Y(r3, e4)), r3 = [];
       }, c2 = () => {
         i3(), a3.length && (o3.push(a3), a3 = []);
       };
-      for (const { key: t4, data: e6 } of n3) switch (t4) {
+      for (const { key: t6, data: e6 } of n3) switch (t6) {
         case "M":
           c2(), h3 = [e6[0], e6[1]], a3.push(h3);
           break;
@@ -2587,8 +2923,8 @@ var et = class {
           break;
         case "C":
           if (!r3.length) {
-            const t5 = a3.length ? a3[a3.length - 1] : h3;
-            r3.push([t5[0], t5[1]]);
+            const t7 = a3.length ? a3[a3.length - 1] : h3;
+            r3.push([t7[0], t7[1]]);
           }
           r3.push([e6[0], e6[1]]), r3.push([e6[2], e6[3]]), r3.push([e6[4], e6[5]]);
           break;
@@ -2597,77 +2933,77 @@ var et = class {
       }
       if (c2(), !s3) return o3;
       const l2 = [];
-      for (const t4 of o3) {
-        const e6 = U(t4, s3);
+      for (const t6 of o3) {
+        const e6 = U(t6, s3);
         e6.length && l2.push(e6);
       }
       return l2;
-    })(t2, 1, h2 ? 4 - 4 * (s2.simplification || 1) : (1 + s2.roughness) / 2), i2 = _(t2, s2);
+    })(t4, 1, h2 ? 4 - 4 * (s2.simplification || 1) : (1 + s2.roughness) / 2), i2 = _(t4, s2);
     if (o2) if ("solid" === s2.fillStyle) if (1 === r2.length) {
-      const e4 = _(t2, Object.assign(Object.assign({}, s2), { disableMultiStroke: true, roughness: s2.roughness ? s2.roughness + s2.fillShapeRoughnessGain : 0 }));
+      const e4 = _(t4, Object.assign(Object.assign({}, s2), { disableMultiStroke: true, roughness: s2.roughness ? s2.roughness + s2.fillShapeRoughnessGain : 0 }));
       n2.push({ type: "fillPath", ops: this._mergedShape(e4.ops) });
     } else n2.push(I(r2, s2));
-    else n2.push(C(r2, s2));
-    return a2 && (h2 ? r2.forEach(((t3) => {
-      n2.push(S(t3, false, s2));
+    else n2.push(C2(r2, s2));
+    return a2 && (h2 ? r2.forEach(((t5) => {
+      n2.push(S(t5, false, s2));
     })) : n2.push(i2)), this._d("path", n2, s2);
   }
-  opsToPath(t2, e3) {
+  opsToPath(t4, e3) {
     let s2 = "";
-    for (const n2 of t2.ops) {
-      const t3 = "number" == typeof e3 && e3 >= 0 ? n2.data.map(((t4) => +t4.toFixed(e3))) : n2.data;
+    for (const n2 of t4.ops) {
+      const t5 = "number" == typeof e3 && e3 >= 0 ? n2.data.map(((t6) => +t6.toFixed(e3))) : n2.data;
       switch (n2.op) {
         case "move":
-          s2 += `M${t3[0]} ${t3[1]} `;
+          s2 += `M${t5[0]} ${t5[1]} `;
           break;
         case "bcurveTo":
-          s2 += `C${t3[0]} ${t3[1]}, ${t3[2]} ${t3[3]}, ${t3[4]} ${t3[5]} `;
+          s2 += `C${t5[0]} ${t5[1]}, ${t5[2]} ${t5[3]}, ${t5[4]} ${t5[5]} `;
           break;
         case "lineTo":
-          s2 += `L${t3[0]} ${t3[1]} `;
+          s2 += `L${t5[0]} ${t5[1]} `;
       }
     }
     return s2.trim();
   }
-  toPaths(t2) {
-    const e3 = t2.sets || [], s2 = t2.options || this.defaultOptions, n2 = [];
-    for (const t3 of e3) {
+  toPaths(t4) {
+    const e3 = t4.sets || [], s2 = t4.options || this.defaultOptions, n2 = [];
+    for (const t5 of e3) {
       let e4 = null;
-      switch (t3.type) {
+      switch (t5.type) {
         case "path":
-          e4 = { d: this.opsToPath(t3), stroke: s2.stroke, strokeWidth: s2.strokeWidth, fill: tt };
+          e4 = { d: this.opsToPath(t5), stroke: s2.stroke, strokeWidth: s2.strokeWidth, fill: tt };
           break;
         case "fillPath":
-          e4 = { d: this.opsToPath(t3), stroke: tt, strokeWidth: 0, fill: s2.fill || tt };
+          e4 = { d: this.opsToPath(t5), stroke: tt, strokeWidth: 0, fill: s2.fill || tt };
           break;
         case "fillSketch":
-          e4 = this.fillSketch(t3, s2);
+          e4 = this.fillSketch(t5, s2);
       }
       e4 && n2.push(e4);
     }
     return n2;
   }
-  fillSketch(t2, e3) {
+  fillSketch(t4, e3) {
     let s2 = e3.fillWeight;
-    return s2 < 0 && (s2 = e3.strokeWidth / 2), { d: this.opsToPath(t2), stroke: e3.fill || tt, strokeWidth: s2, fill: tt };
+    return s2 < 0 && (s2 = e3.strokeWidth / 2), { d: this.opsToPath(t4), stroke: e3.fill || tt, strokeWidth: s2, fill: tt };
   }
-  _mergedShape(t2) {
-    return t2.filter(((t3, e3) => 0 === e3 || "move" !== t3.op));
+  _mergedShape(t4) {
+    return t4.filter(((t5, e3) => 0 === e3 || "move" !== t5.op));
   }
 };
 var st = class {
-  constructor(t2, e3) {
-    this.canvas = t2, this.ctx = this.canvas.getContext("2d"), this.gen = new et(e3);
+  constructor(t4, e3) {
+    this.canvas = t4, this.ctx = this.canvas.getContext("2d"), this.gen = new et(e3);
   }
-  draw(t2) {
-    const e3 = t2.sets || [], s2 = t2.options || this.getDefaultOptions(), n2 = this.ctx, o2 = t2.options.fixedDecimalPlaceDigits;
+  draw(t4) {
+    const e3 = t4.sets || [], s2 = t4.options || this.getDefaultOptions(), n2 = this.ctx, o2 = t4.options.fixedDecimalPlaceDigits;
     for (const a2 of e3) switch (a2.type) {
       case "path":
         n2.save(), n2.strokeStyle = "none" === s2.stroke ? "transparent" : s2.stroke, n2.lineWidth = s2.strokeWidth, s2.strokeLineDash && n2.setLineDash(s2.strokeLineDash), s2.strokeLineDashOffset && (n2.lineDashOffset = s2.strokeLineDashOffset), this._drawToContext(n2, a2, o2), n2.restore();
         break;
       case "fillPath": {
         n2.save(), n2.fillStyle = s2.fill || "";
-        const e4 = "curve" === t2.shape || "polygon" === t2.shape || "path" === t2.shape ? "evenodd" : "nonzero";
+        const e4 = "curve" === t4.shape || "polygon" === t4.shape || "path" === t4.shape ? "evenodd" : "nonzero";
         this._drawToContext(n2, a2, o2, e4), n2.restore();
         break;
       }
@@ -2675,26 +3011,26 @@ var st = class {
         this.fillSketch(n2, a2, s2);
     }
   }
-  fillSketch(t2, e3, s2) {
+  fillSketch(t4, e3, s2) {
     let n2 = s2.fillWeight;
-    n2 < 0 && (n2 = s2.strokeWidth / 2), t2.save(), s2.fillLineDash && t2.setLineDash(s2.fillLineDash), s2.fillLineDashOffset && (t2.lineDashOffset = s2.fillLineDashOffset), t2.strokeStyle = s2.fill || "", t2.lineWidth = n2, this._drawToContext(t2, e3, s2.fixedDecimalPlaceDigits), t2.restore();
+    n2 < 0 && (n2 = s2.strokeWidth / 2), t4.save(), s2.fillLineDash && t4.setLineDash(s2.fillLineDash), s2.fillLineDashOffset && (t4.lineDashOffset = s2.fillLineDashOffset), t4.strokeStyle = s2.fill || "", t4.lineWidth = n2, this._drawToContext(t4, e3, s2.fixedDecimalPlaceDigits), t4.restore();
   }
-  _drawToContext(t2, e3, s2, n2 = "nonzero") {
-    t2.beginPath();
+  _drawToContext(t4, e3, s2, n2 = "nonzero") {
+    t4.beginPath();
     for (const n3 of e3.ops) {
-      const e4 = "number" == typeof s2 && s2 >= 0 ? n3.data.map(((t3) => +t3.toFixed(s2))) : n3.data;
+      const e4 = "number" == typeof s2 && s2 >= 0 ? n3.data.map(((t5) => +t5.toFixed(s2))) : n3.data;
       switch (n3.op) {
         case "move":
-          t2.moveTo(e4[0], e4[1]);
+          t4.moveTo(e4[0], e4[1]);
           break;
         case "bcurveTo":
-          t2.bezierCurveTo(e4[0], e4[1], e4[2], e4[3], e4[4], e4[5]);
+          t4.bezierCurveTo(e4[0], e4[1], e4[2], e4[3], e4[4], e4[5]);
           break;
         case "lineTo":
-          t2.lineTo(e4[0], e4[1]);
+          t4.lineTo(e4[0], e4[1]);
       }
     }
-    "fillPath" === e3.type ? t2.fill(n2) : t2.stroke();
+    "fillPath" === e3.type ? t4.fill(n2) : t4.stroke();
   }
   get generator() {
     return this.gen;
@@ -2702,50 +3038,50 @@ var st = class {
   getDefaultOptions() {
     return this.gen.defaultOptions;
   }
-  line(t2, e3, s2, n2, o2) {
-    const a2 = this.gen.line(t2, e3, s2, n2, o2);
+  line(t4, e3, s2, n2, o2) {
+    const a2 = this.gen.line(t4, e3, s2, n2, o2);
     return this.draw(a2), a2;
   }
-  rectangle(t2, e3, s2, n2, o2) {
-    const a2 = this.gen.rectangle(t2, e3, s2, n2, o2);
+  rectangle(t4, e3, s2, n2, o2) {
+    const a2 = this.gen.rectangle(t4, e3, s2, n2, o2);
     return this.draw(a2), a2;
   }
-  ellipse(t2, e3, s2, n2, o2) {
-    const a2 = this.gen.ellipse(t2, e3, s2, n2, o2);
+  ellipse(t4, e3, s2, n2, o2) {
+    const a2 = this.gen.ellipse(t4, e3, s2, n2, o2);
     return this.draw(a2), a2;
   }
-  circle(t2, e3, s2, n2) {
-    const o2 = this.gen.circle(t2, e3, s2, n2);
+  circle(t4, e3, s2, n2) {
+    const o2 = this.gen.circle(t4, e3, s2, n2);
     return this.draw(o2), o2;
   }
-  linearPath(t2, e3) {
-    const s2 = this.gen.linearPath(t2, e3);
+  linearPath(t4, e3) {
+    const s2 = this.gen.linearPath(t4, e3);
     return this.draw(s2), s2;
   }
-  polygon(t2, e3) {
-    const s2 = this.gen.polygon(t2, e3);
+  polygon(t4, e3) {
+    const s2 = this.gen.polygon(t4, e3);
     return this.draw(s2), s2;
   }
-  arc(t2, e3, s2, n2, o2, a2, h2 = false, r2) {
-    const i2 = this.gen.arc(t2, e3, s2, n2, o2, a2, h2, r2);
+  arc(t4, e3, s2, n2, o2, a2, h2 = false, r2) {
+    const i2 = this.gen.arc(t4, e3, s2, n2, o2, a2, h2, r2);
     return this.draw(i2), i2;
   }
-  curve(t2, e3) {
-    const s2 = this.gen.curve(t2, e3);
+  curve(t4, e3) {
+    const s2 = this.gen.curve(t4, e3);
     return this.draw(s2), s2;
   }
-  path(t2, e3) {
-    const s2 = this.gen.path(t2, e3);
+  path(t4, e3) {
+    const s2 = this.gen.path(t4, e3);
     return this.draw(s2), s2;
   }
 };
 var nt = "http://www.w3.org/2000/svg";
 var ot = class {
-  constructor(t2, e3) {
-    this.svg = t2, this.gen = new et(e3);
+  constructor(t4, e3) {
+    this.svg = t4, this.gen = new et(e3);
   }
-  draw(t2) {
-    const e3 = t2.sets || [], s2 = t2.options || this.getDefaultOptions(), n2 = this.svg.ownerDocument || window.document, o2 = n2.createElementNS(nt, "g"), a2 = t2.options.fixedDecimalPlaceDigits;
+  draw(t4) {
+    const e3 = t4.sets || [], s2 = t4.options || this.getDefaultOptions(), n2 = this.svg.ownerDocument || window.document, o2 = n2.createElementNS(nt, "g"), a2 = t4.options.fixedDecimalPlaceDigits;
     for (const h2 of e3) {
       let e4 = null;
       switch (h2.type) {
@@ -2753,7 +3089,7 @@ var ot = class {
           e4 = n2.createElementNS(nt, "path"), e4.setAttribute("d", this.opsToPath(h2, a2)), e4.setAttribute("stroke", s2.stroke), e4.setAttribute("stroke-width", s2.strokeWidth + ""), e4.setAttribute("fill", "none"), s2.strokeLineDash && e4.setAttribute("stroke-dasharray", s2.strokeLineDash.join(" ").trim()), s2.strokeLineDashOffset && e4.setAttribute("stroke-dashoffset", `${s2.strokeLineDashOffset}`);
           break;
         case "fillPath":
-          e4 = n2.createElementNS(nt, "path"), e4.setAttribute("d", this.opsToPath(h2, a2)), e4.setAttribute("stroke", "none"), e4.setAttribute("stroke-width", "0"), e4.setAttribute("fill", s2.fill || ""), "curve" !== t2.shape && "polygon" !== t2.shape || e4.setAttribute("fill-rule", "evenodd");
+          e4 = n2.createElementNS(nt, "path"), e4.setAttribute("d", this.opsToPath(h2, a2)), e4.setAttribute("stroke", "none"), e4.setAttribute("stroke-width", "0"), e4.setAttribute("fill", s2.fill || ""), "curve" !== t4.shape && "polygon" !== t4.shape || e4.setAttribute("fill-rule", "evenodd");
           break;
         case "fillSketch":
           e4 = this.fillSketch(n2, h2, s2);
@@ -2762,10 +3098,10 @@ var ot = class {
     }
     return o2;
   }
-  fillSketch(t2, e3, s2) {
+  fillSketch(t4, e3, s2) {
     let n2 = s2.fillWeight;
     n2 < 0 && (n2 = s2.strokeWidth / 2);
-    const o2 = t2.createElementNS(nt, "path");
+    const o2 = t4.createElementNS(nt, "path");
     return o2.setAttribute("d", this.opsToPath(e3, s2.fixedDecimalPlaceDigits)), o2.setAttribute("stroke", s2.fill || ""), o2.setAttribute("stroke-width", n2 + ""), o2.setAttribute("fill", "none"), s2.fillLineDash && o2.setAttribute("stroke-dasharray", s2.fillLineDash.join(" ").trim()), s2.fillLineDashOffset && o2.setAttribute("stroke-dashoffset", `${s2.fillLineDashOffset}`), o2;
   }
   get generator() {
@@ -2774,47 +3110,47 @@ var ot = class {
   getDefaultOptions() {
     return this.gen.defaultOptions;
   }
-  opsToPath(t2, e3) {
-    return this.gen.opsToPath(t2, e3);
+  opsToPath(t4, e3) {
+    return this.gen.opsToPath(t4, e3);
   }
-  line(t2, e3, s2, n2, o2) {
-    const a2 = this.gen.line(t2, e3, s2, n2, o2);
+  line(t4, e3, s2, n2, o2) {
+    const a2 = this.gen.line(t4, e3, s2, n2, o2);
     return this.draw(a2);
   }
-  rectangle(t2, e3, s2, n2, o2) {
-    const a2 = this.gen.rectangle(t2, e3, s2, n2, o2);
+  rectangle(t4, e3, s2, n2, o2) {
+    const a2 = this.gen.rectangle(t4, e3, s2, n2, o2);
     return this.draw(a2);
   }
-  ellipse(t2, e3, s2, n2, o2) {
-    const a2 = this.gen.ellipse(t2, e3, s2, n2, o2);
+  ellipse(t4, e3, s2, n2, o2) {
+    const a2 = this.gen.ellipse(t4, e3, s2, n2, o2);
     return this.draw(a2);
   }
-  circle(t2, e3, s2, n2) {
-    const o2 = this.gen.circle(t2, e3, s2, n2);
+  circle(t4, e3, s2, n2) {
+    const o2 = this.gen.circle(t4, e3, s2, n2);
     return this.draw(o2);
   }
-  linearPath(t2, e3) {
-    const s2 = this.gen.linearPath(t2, e3);
+  linearPath(t4, e3) {
+    const s2 = this.gen.linearPath(t4, e3);
     return this.draw(s2);
   }
-  polygon(t2, e3) {
-    const s2 = this.gen.polygon(t2, e3);
+  polygon(t4, e3) {
+    const s2 = this.gen.polygon(t4, e3);
     return this.draw(s2);
   }
-  arc(t2, e3, s2, n2, o2, a2, h2 = false, r2) {
-    const i2 = this.gen.arc(t2, e3, s2, n2, o2, a2, h2, r2);
+  arc(t4, e3, s2, n2, o2, a2, h2 = false, r2) {
+    const i2 = this.gen.arc(t4, e3, s2, n2, o2, a2, h2, r2);
     return this.draw(i2);
   }
-  curve(t2, e3) {
-    const s2 = this.gen.curve(t2, e3);
+  curve(t4, e3) {
+    const s2 = this.gen.curve(t4, e3);
     return this.draw(s2);
   }
-  path(t2, e3) {
-    const s2 = this.gen.path(t2, e3);
+  path(t4, e3) {
+    const s2 = this.gen.path(t4, e3);
     return this.draw(s2);
   }
 };
-var at = { canvas: (t2, e3) => new st(t2, e3), svg: (t2, e3) => new ot(t2, e3), generator: (t2) => new et(t2), newSeed: () => et.newSeed() };
+var at = { canvas: (t4, e3) => new st(t4, e3), svg: (t4, e3) => new ot(t4, e3), generator: (t4) => new et(t4), newSeed: () => et.newSeed() };
 
 // lib/chart/sketch.ts
 function shapeSeed(base, key) {
@@ -2831,9 +3167,9 @@ function seededRandom(seed) {
   let state = seed >>> 0;
   return () => {
     state = state + 1831565813 | 0;
-    let t2 = Math.imul(state ^ state >>> 15, 1 | state);
-    t2 = t2 + Math.imul(t2 ^ t2 >>> 7, 61 | t2) ^ t2;
-    return ((t2 ^ t2 >>> 14) >>> 0) / 4294967296;
+    let t4 = Math.imul(state ^ state >>> 15, 1 | state);
+    t4 = t4 + Math.imul(t4 ^ t4 >>> 7, 61 | t4) ^ t4;
+    return ((t4 ^ t4 >>> 14) >>> 0) / 4294967296;
   };
 }
 function withSeededRandom(seed, draw) {
@@ -2976,13 +3312,13 @@ function layoutFor(sizes, bands) {
   };
 }
 function readOptions(opts) {
-  const positive = (value, name) => {
-    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+  const positive = (value2, name) => {
+    if (typeof value2 !== "number" || !Number.isFinite(value2) || value2 <= 0) {
       throw new RangeError(
-        `Chart: ${name} must be a positive number, not ${String(value)}`
+        `Chart: ${name} must be a positive number, not ${String(value2)}`
       );
     }
-    return value;
+    return value2;
   };
   const palette = opts.palette ?? "app";
   if (palette !== "app" && palette !== "classes") {
@@ -3018,7 +3354,7 @@ function renderTree(def, opts = {}) {
   const { width, height, palette, charWidth, sizes, precision } = readOptions(opts);
   const showTitle = (opts.title ?? true) && chart.title !== "";
   const showLegend = opts.legend ?? true;
-  const estimate = (texts, size) => texts.map((t2) => Array.from(t2).length * size * charWidth);
+  const estimate = (texts, size) => texts.map((t4) => Array.from(t4).length * size * charWidth);
   const measure = (texts, size) => {
     const widths = opts.measureText?.(texts, size) ?? estimate(texts, size);
     return widths.map(
@@ -3030,7 +3366,7 @@ function renderTree(def, opts = {}) {
     xTitle: chart.xLabel !== "",
     yTitle: chart.yLabel !== ""
   });
-  const num = (value) => formatNumber(value, precision);
+  const num = (value2) => formatNumber(value2, precision);
   const renderer = renderers[chart.chart];
   const values = renderer.yValues(chart);
   const yScale = linear2().domain(
@@ -3051,16 +3387,25 @@ function renderTree(def, opts = {}) {
     0,
     ...measure(yTicks.map(formatTick), sizes.tick)
   );
-  const left = Math.max(
+  const labels = chart.rows.map((r2) => r2.label);
+  const categoryCharWidth = charWidth * sizes.category;
+  let left = Math.max(
     L2.minLeft,
     Math.ceil(L2.yTitleSpace + tickLabelWidth + L2.spacing.tickGap)
   );
-  const plotWidth = width - left - L2.right;
-  const labelLayout = xLabelLayout(
-    chart.rows.map((r2) => r2.label),
-    plotWidth,
-    charWidth * sizes.category
-  );
+  let plotWidth = width - left - L2.right;
+  let labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+  if (labelLayout.rotate) {
+    const firstWidth = Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
+    const reach = firstWidth * Math.cos(Math.PI / 6) + 0.5 * 0.8 * sizes.category;
+    const firstOffset = 0.5 * plotWidth / (labels.length + 0.3);
+    const needed = Math.ceil(reach - firstOffset + 2);
+    if (needed > left) {
+      left = needed;
+      plotWidth = width - left - L2.right;
+      labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+    }
+  }
   const plot = {
     left,
     top: L2.top,
@@ -3160,17 +3505,17 @@ function renderTree(def, opts = {}) {
 function renderChart(def, opts = {}) {
   const precision = opts.precision ?? 2;
   const tree = renderTree(def, { ...opts, precision });
-  const round = (value) => Number(formatNumber(value, precision));
+  const round2 = (value2) => Number(formatNumber(value2, precision));
   return {
-    width: round(tree.width),
-    height: round(tree.height),
+    width: round2(tree.width),
+    height: round2(tree.height),
     body: toMarkup(tree.nodes, precision),
     slots: tree.slots.map((slot) => ({
       label: slot.label,
-      x: round(slot.x),
-      width: round(slot.width),
-      top: round(slot.top),
-      bottom: round(slot.bottom)
+      x: round2(slot.x),
+      width: round2(slot.width),
+      top: round2(slot.top),
+      bottom: round2(slot.bottom)
     }))
   };
 }

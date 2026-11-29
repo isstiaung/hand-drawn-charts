@@ -37,6 +37,6 @@ THIRD-PARTY DEPENDENCIES
 ================================================================================
 
 This project depends on open source packages distributed under permissive
-licenses (MIT and ISC), including roughjs, d3-scale, d3-array, papaparse,
-zustand, next, react, react-dom, tailwindcss, and daisyui. Their license texts
-ship with the packages in node_modules.
+licenses (MIT and ISC), including roughjs, d3-scale, d3-array, d3-format,
+papaparse, zustand, zundo, next, react, react-dom, and tailwindcss. Their
+license texts ship with the packages in node_modules.

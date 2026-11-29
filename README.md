@@ -174,7 +174,8 @@ Or connect the repo to Cloudflare Workers Builds with build command
 ## How it's built
 
 Next.js 15 (static export), roughjs and d3 for the drawing, Zustand (with
-zundo for undo) for state, papaparse for CSV, Tailwind CSS 4 with daisyUI 5,
+zundo for undo) for state, papaparse for CSV, Tailwind CSS 4 (with a small set of component classes in
+`app/globals.css`),
 and Vitest.
 
 - **One renderer.** `lib/chart` turns a chart definition into a tree of SVG

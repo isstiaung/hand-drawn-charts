@@ -140,7 +140,7 @@ export default function CsvImport() {
         rows={2}
         value={pasteText}
         placeholder={"Label\tSeries 1\nA\t10"}
-        className="textarea textarea-bordered textarea-sm w-full font-mono"
+        className="textarea textarea-sm w-full font-mono"
         onChange={(e) => setPasteText(e.target.value)}
         onPaste={(e) => {
           const text = e.clipboardData.getData("text/plain");

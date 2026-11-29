@@ -330,3 +330,47 @@ describe("after the adversarial pass", () => {
     expect(tiny).toContain("1e-21");
   });
 });
+
+describe("slanted labels", () => {
+  it("keep the first one inside the drawing when there's no y title", () => {
+    const months = [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ];
+    const charWidth = 0.6;
+    const category = 14;
+    const { body } = renderChart(
+      {
+        chart: "stacked-bar",
+        series: ["a"],
+        rows: months.map((label, i) => ({ label, values: [i + 1] })),
+      },
+      {
+        ...BLOG,
+        charWidth,
+        fontSize: { tick: 13, category, axisTitle: 16 },
+      }
+    );
+    const first = body.match(
+      /<text x="([\d.]+)"[^>]*class="sk-cat"[^>]*transform="rotate\(-30[^>]*>January</
+    );
+    expect(first).not.toBeNull();
+    // The rotated box's top-left corner: the text's width times cos 30°,
+    // plus half its ascent (about 0.8 of the font size) times sin 30°
+    const leftEdge =
+      Number(first![1]) -
+      "January".length * charWidth * category * Math.cos(Math.PI / 6) -
+      0.5 * 0.8 * category;
+    expect(leftEdge).toBeGreaterThanOrEqual(0);
+  });
+});

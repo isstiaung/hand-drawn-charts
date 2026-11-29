@@ -85,7 +85,8 @@ Left implicit on purpose, because each is two states, local, and nothing
 waits on it: a number cell's raw text while focused (`DataTable.tsx`), the
 cached font for exports (`lib/export.ts`), chart measuring
 (`useChartDimensions.ts`), the drag-over highlight, and the export menu
-(daisyUI opens it on focus).
+(it opens while focus is inside it, in CSS: `.dropdown` in
+`app/globals.css`).
 
 ## Driving the app in a browser
 

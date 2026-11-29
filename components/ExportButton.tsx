@@ -53,7 +53,7 @@ export default function ExportButton() {
       </div>
       <ul
         tabIndex={0}
-        className="dropdown-content menu bg-base-100 rounded-box z-10 w-36 p-2 shadow-sm"
+        className="dropdown-content menu bg-base-100 rounded-lg z-10 w-36 p-2 shadow-sm"
       >
         {formats.map((f) => (
           <li key={f.value}>
@@ -61,7 +61,7 @@ export default function ExportButton() {
               type="button"
               disabled={exporting}
               onClick={() => {
-                // Close the daisyUI focus-based dropdown
+                // The menu opens on focus (.dropdown in globals.css); blurring closes it
                 (document.activeElement as HTMLElement | null)?.blur();
                 dispatch({ type: "START", format: f.value });
               }}
@@ -73,7 +73,7 @@ export default function ExportButton() {
       </ul>
 
       {state.status === "failed" && (
-        <div className="toast toast-end z-50">
+        <div className="fixed right-4 bottom-4 z-50">
           <div role="alert" className="alert alert-error text-sm">
             {state.message}
           </div>

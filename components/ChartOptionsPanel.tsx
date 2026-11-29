@@ -68,7 +68,7 @@ export default function ChartOptionsPanel() {
           step="0.1"
           value={roughness}
           onChange={(e) => setRoughness(parseFloat(e.target.value))}
-          className="range range-primary w-full"
+          className="range w-full"
         />
       </div>
 
@@ -80,7 +80,7 @@ export default function ChartOptionsPanel() {
           id={fillStyleId}
           value={fillStyle}
           onChange={(e) => setFillStyle(e.target.value as FillStyle)}
-          className="select select-sm select-bordered w-full"
+          className="select select-sm w-full"
         >
           {fillStyles.map((fs) => (
             <option key={fs.value} value={fs.value}>
