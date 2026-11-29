@@ -4,7 +4,7 @@
 //
 //   npm run readme-images
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { renderChart } from "../lib-dist/render-chart.mjs";
+import { CHART_DEF_VERSION, renderChart } from "../lib-dist/render-chart.mjs";
 
 const OUT = "docs/images";
 const FONT = readFileSync("public/fonts/shantell-sans.woff2").toString("base64");
@@ -24,8 +24,12 @@ function svgFile(name, label, width, height, charts) {
   console.log(`${OUT}/${name}.svg`);
 }
 
+// Drawn as the editor draws them today: the newest definition version
+const draw = (def, opts) =>
+  renderChart({ v: CHART_DEF_VERSION, ...def }, { ...APP, ...opts });
+
 function single(name, label, def, opts) {
-  const { width, height, body } = renderChart(def, { ...APP, ...opts });
+  const { width, height, body } = draw(def, opts);
   svgFile(name, label, width, height, [{ x: 0, y: 0, body }]);
 }
 
@@ -92,6 +96,62 @@ single(
   { width: 480, height: 320 }
 );
 
+single(
+  "donut",
+  "Donut chart: where a weekday's 24 hours go",
+  {
+    chart: "donut",
+    title: "A weekday",
+    series: ["Hours"],
+    rows: [
+      { label: "Sleep", values: [7.5] },
+      { label: "Work", values: [9] },
+      { label: "Commute", values: [1.5] },
+      { label: "Everything else", values: [6] },
+    ],
+    seed: 4,
+  },
+  { width: 480, height: 320 }
+);
+
+single(
+  "waffle",
+  "Waffle chart: a year of books by format, a hundred squares shared out",
+  {
+    chart: "waffle",
+    title: "A year of books",
+    series: ["Books"],
+    rows: [
+      { label: "Paper", values: [22] },
+      { label: "Kindle", values: [14] },
+      { label: "Audio", values: [10] },
+    ],
+    seed: 8,
+  },
+  { width: 480, height: 320 }
+);
+
+single(
+  "timeline",
+  "Timeline: a side project's stages over 22 weeks, overlapping stages on rows of their own",
+  {
+    chart: "timeline",
+    title: "A side project's life",
+    xLabel: "",
+    yLabel: "Weeks",
+    series: ["From", "To"],
+    rows: [
+      { label: "Idea", values: [0, 2] },
+      { label: "Tooling", values: [1, 6] },
+      { label: "Features", values: [5, 15] },
+      { label: "Bugs", values: [9, 21] },
+      { label: "Launch", values: [21, 22] },
+    ],
+    seed: 6,
+  },
+  { width: 480, height: 320 }
+);
+
 // One small chart per fill style, four to a row
 const fills = [
   "hachure",
@@ -112,7 +172,7 @@ svgFile(
   fills.map((fill, i) => ({
     x: (i % 4) * W,
     y: Math.floor(i / 4) * H,
-    body: renderChart(
+    body: draw(
       {
         chart: "grouped-bar",
         title: fill,
@@ -125,7 +185,6 @@ svgFile(
         seed: 7,
       },
       {
-        ...APP,
         width: W,
         height: H,
         legend: false,

@@ -37,7 +37,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#fdf8ee",
+  // The desk the editor sits on (base-200 in app/globals.css)
+  themeColor: "#eef0f3",
 };
 
 export default function RootLayout({
