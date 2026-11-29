@@ -66,6 +66,11 @@ export class Sketch {
     private readonly precision?: number
   ) {}
 
+  /** A seeded random stream for a shape's own wobble, stable per key */
+  random(key: string): () => number {
+    return seededRandom(shapeSeed(this.seed, key));
+  }
+
   private draw(
     key: string,
     { stroke = "ink", fill, ...options }: ShapeOptions,

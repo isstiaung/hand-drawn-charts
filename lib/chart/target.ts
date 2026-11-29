@@ -1,5 +1,12 @@
 import type { ScaleContinuousNumeric } from "d3-scale";
 import type { Chart } from "./def";
+import {
+  crosses,
+  markObstacles,
+  overlap,
+  type Box,
+  type Segment,
+} from "./obstacles";
 import { present, stackTotals } from "./scales";
 import type { Plot } from "./renderers/types";
 import type { Sketch } from "./sketch";
@@ -51,6 +58,11 @@ interface TargetOptions {
   fontSize: number;
   /** The drawing's width, to keep a label inside it */
   width: number;
+  /**
+   * Write the label here (default). Version 3 writes an upright chart's
+   * label later, over the marks, with drawTargetLabel
+   */
+  label?: boolean;
 }
 
 /**
@@ -108,7 +120,7 @@ export function drawTarget(o: TargetOptions) {
   if (t.as === "level") {
     const y = valueScale(t.value);
     out.push(sketch.line("target", plot.left, y, right, y, LINE));
-    if (t.label) {
+    if (t.label && o.label !== false) {
       out.push(
         text(
           "annotation",
@@ -121,18 +133,9 @@ export function drawTarget(o: TargetOptions) {
   }
 
   // Pace: through every row's share, from the plot's left edge
-  const n = centers.length;
-  const step = n > 1 ? centers[1] - centers[0] : plot.width;
-  const edge = (plot.left - centers[0]) / step;
-  const points: [number, number][] = [
-    [plot.left, valueScale(paceAt(t.value, n, edge))],
-    ...centers.map((x, i): [number, number] => [
-      x,
-      valueScale(paceAt(t.value, n, i)),
-    ]),
-  ];
+  const points = pacePoints(o);
   out.push(sketch.linearPath("target", points, LINE));
-  if (t.label) {
+  if (t.label && o.label !== false) {
     const [x, y] = points[points.length - 1];
     // Below a rising line, the line is lower under the label's left end
     // than at its right, so the label drops by that much more to clear it
@@ -151,4 +154,130 @@ export function drawTarget(o: TargetOptions) {
       )
     );
   }
+}
+
+/** A pace line's points: the plot's left edge, then every row's share */
+function pacePoints(o: TargetOptions): [number, number][] {
+  const { chart, plot, valueScale, centers } = o;
+  const value = chart.target?.value ?? 0;
+  const n = centers.length;
+  const step = n > 1 ? centers[1] - centers[0] : plot.width;
+  const edge = (plot.left - centers[0]) / step;
+  return [
+    [plot.left, valueScale(paceAt(value, n, edge))],
+    ...centers.map((x, i): [number, number] => [
+      x,
+      valueScale(paceAt(value, n, i)),
+    ]),
+  ];
+}
+
+/**
+ * Version 3: an upright chart's target label, written over the marks where
+ * it crosses the fewest of them (at either end of a level line, or at the
+ * end or middle of a pace line, above or below it), with a halo under
+ * "app". Returns its box and the line's segments, for notes to avoid.
+ */
+export function drawTargetLabel(
+  o: TargetOptions & {
+    halo: Record<string, string | number>;
+    /** A letter's width as a share of the font size */
+    letter: number;
+  }
+): { boxes: Box[]; segments: Segment[] } {
+  const { chart, text, out, plot, valueScale } = o;
+  const t = chart.target;
+  if (!t || o.horizontal) return { boxes: [], segments: [] };
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const line: [number, number][] =
+    t.as === "level"
+      ? [
+          [plot.left, valueScale(t.value)],
+          [right, valueScale(t.value)],
+        ]
+      : pacePoints(o);
+  const segments = line.slice(1).map((p, i): Segment => [line[i], p]);
+  if (!t.label) return { boxes: [], segments };
+
+  const letter = o.fontSize * o.letter;
+  const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
+  const chars = Array.from(t.label);
+  const label =
+    chars.length > fit ? `${chars.slice(0, fit - 1).join("")}…` : t.label;
+  const width = Math.min(chars.length, fit) * letter;
+  const size = o.fontSize;
+  const low = (y: number) => y + size + 6 <= bottom - 2;
+
+  // Spots in order of preference: where earlier versions put it first
+  const last = chart.rows[chart.rows.length - 1].values;
+  const reach =
+    chart.chart === "stacked-bar"
+      ? stackTotals(last)[0]
+      : Math.max(-Infinity, ...present(last));
+  const belowFirst = reach >= t.value;
+  type Spot = { x: number; y: number; anchor: "start" | "middle" | "end" };
+  const spots: Spot[] = [];
+  const pair = (above: Spot, below: Spot | null) => {
+    const two = belowFirst ? [below, above] : [above, below];
+    for (const spot of two) if (spot) spots.push(spot);
+  };
+  if (t.as === "level") {
+    const y = valueScale(t.value);
+    const under = low(y) ? y + size + 6 : null;
+    const at = (x: number, anchor: Spot["anchor"]) =>
+      pair(
+        { x, y: y - 6, anchor },
+        under === null ? null : { x, y: under, anchor }
+      );
+    at(right - 4, "end");
+    at(plot.left + 4, "start");
+    at(plot.left + plot.width / 2, "middle");
+  } else {
+    const [x, y] = line[line.length - 1];
+    // Below a rising line, the line is lower under the label's left end
+    // than at its right, so the label drops by that much more to clear it
+    const [x0, y0] = line[line.length - 2] ?? line[0];
+    const slope = x > x0 ? Math.max(0, (y0 - y) / (x - x0)) : 0;
+    pair(
+      { x: x - 6, y: y - 8, anchor: "end" },
+      low(y)
+        ? { x: x - 6, y: y + size + 6 + slope * (width + 6), anchor: "end" }
+        : null
+    );
+    const [mx, my] = line[Math.ceil(line.length / 2)] ?? line[0];
+    pair(
+      { x: mx - 6, y: my - 8, anchor: "end" },
+      low(my) ? { x: mx + 6, y: my + size + 6, anchor: "start" } : null
+    );
+  }
+
+  const marks = markObstacles(o);
+  const boxOf = ({ x, y, anchor }: Spot): Box => {
+    const left =
+      anchor === "end" ? x - width : anchor === "middle" ? x - width / 2 : x;
+    return [left, y - size * 0.8, left + width, y + size * 0.25];
+  };
+  let best: { spot: Spot; score: number } | null = null;
+  spots.forEach((spot, i) => {
+    const box = boxOf(spot);
+    const outside =
+      width * size - overlap(box, [plot.left, plot.top - size, right, bottom]);
+    const score =
+      marks.boxes.reduce((sum, b) => sum + overlap(box, b), 0) +
+      marks.segments.filter((seg) => crosses(seg, box)).length * 400 +
+      outside * 2 +
+      i;
+    if (!best || score < best.score) best = { spot, score };
+  });
+  const { spot } = best!;
+  out.push(
+    text(
+      "annotation",
+      { x: spot.x, y: spot.y, "text-anchor": spot.anchor },
+      label,
+      o.halo
+    )
+  );
+  return { boxes: [boxOf(spot)], segments };
 }

@@ -18,8 +18,18 @@ export function xLabelLayout(
   labels: string[],
   plotWidth: number,
   /** Estimated width of one character of a category label */
-  charWidth: number
+  charWidth: number,
+  /**
+   * Version 3: each label's width as written (shownLabel). Labels then lie
+   * flat whenever they fit, a few pixels apart
+   */
+  measured?: number[]
 ): XLabelLayout {
+  if (measured) {
+    const widest = Math.max(0, ...measured);
+    const rotate = widest > plotWidth / Math.max(labels.length, 1) - 3;
+    return { rotate, extraHeight: rotate ? Math.round(widest * 0.5) + 12 : 0 };
+  }
   const maxChars = Math.min(
     labels.reduce((longest, l) => Math.max(longest, Array.from(l).length), 0),
     MAX_LABEL_CHARS
@@ -29,6 +39,15 @@ export function xLabelLayout(
   const rotate = estWidth > slotWidth - 8;
   // Labels rotate -30deg, so they drop below the anchor by ~sin(30) * width
   return { rotate, extraHeight: rotate ? Math.round(estWidth * 0.5) + 12 : 0 };
+}
+
+/** A row's label as written along the bottom: long ones cut, ending in "…" */
+export function shownLabel(label: string): string {
+  // By code point, so an emoji is never cut in half
+  const chars = Array.from(label);
+  return chars.length > MAX_LABEL_CHARS
+    ? `${chars.slice(0, MAX_LABEL_CHARS - 1).join("")}…`
+    : chars.join("");
 }
 
 /** Draws both axes, tick labels, grid lines, and the zero line if needed. */
@@ -88,12 +107,7 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
       out.push(tick);
       return;
     }
-    // By code point, so an emoji is never cut in half
-    const chars = Array.from(chart.rows[i].label);
-    const display =
-      chars.length > MAX_LABEL_CHARS
-        ? `${chars.slice(0, MAX_LABEL_CHARS - 1).join("")}…`
-        : chars.join("");
+    const display = shownLabel(chart.rows[i].label);
 
     const labelY =
       bottom +
@@ -152,5 +166,7 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
     horizontal: false,
     fontSize: ctx.sizes.annotation,
     width: plot.left + plot.width + 30,
+    // Version 3 writes it over the marks, clear of them (render.ts)
+    label: chart.version < 3,
   });
 }

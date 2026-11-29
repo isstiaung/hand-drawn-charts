@@ -1,5 +1,13 @@
-import { scaleBand, type ScaleContinuousNumeric } from "d3-scale";
+import type { ScaleContinuousNumeric } from "d3-scale";
 import type { Chart } from "./def";
+import {
+  bandsFor,
+  crosses,
+  markObstacles,
+  overlap,
+  type Box,
+  type Segment,
+} from "./obstacles";
 import type { Plot } from "./renderers/types";
 import { stackSegments } from "./scales";
 import type { Sketch } from "./sketch";
@@ -21,6 +29,8 @@ interface NotesOptions {
   halo: boolean;
   /** A letter's width as a share of the font size, a little generous */
   letter: number;
+  /** Text already written (a target's label) and lines to keep off */
+  avoid?: { boxes: Box[]; segments: Segment[] };
 }
 
 /** Text drawn over marks keeps a halo of the paper colour around it */
@@ -30,107 +40,6 @@ export const HALO = {
   "stroke-linejoin": "round",
   "paint-order": "stroke",
 };
-
-type Box = [number, number, number, number];
-type Segment = [[number, number], [number, number]];
-
-const overlap = (a: Box, b: Box) =>
-  Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) *
-  Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-
-const inside = ([x, y]: [number, number], b: Box) =>
-  x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
-
-/** Whether a segment crosses a box: an end inside, or crossing an edge */
-function crosses([p, q]: Segment, b: Box): boolean {
-  if (inside(p, b) || inside(q, b)) return true;
-  const edges: Segment[] = [
-    [
-      [b[0], b[1]],
-      [b[2], b[1]],
-    ],
-    [
-      [b[2], b[1]],
-      [b[2], b[3]],
-    ],
-    [
-      [b[2], b[3]],
-      [b[0], b[3]],
-    ],
-    [
-      [b[0], b[3]],
-      [b[0], b[1]],
-    ],
-  ];
-  const side = (
-    a: [number, number],
-    c: [number, number],
-    d: [number, number]
-  ) => Math.sign((c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0]));
-  return edges.some(
-    ([c, d]) =>
-      side(p, q, c) !== side(p, q, d) && side(c, d, p) !== side(c, d, q)
-  );
-}
-
-/**
- * What a note's text should keep clear of: every bar (or stacked segment)
- * as a box, every line as its segments and points, in svg coordinates.
- */
-function obstacles(
-  o: NotesOptions,
-  band: (row: number) => number,
-  bandwidth: number,
-  sub: (series: number) => number,
-  subwidth: number
-): { boxes: Box[]; segments: Segment[] } {
-  const { chart, valueScale, centers } = o;
-  const boxes: Box[] = [];
-  const segments: Segment[] = [];
-  // A box from a span along the rows and two values, in either orientation
-  const box = (at: number, width: number, v0: number, v1: number) => {
-    const a = valueScale(v0);
-    const b = valueScale(v1);
-    const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
-    boxes.push(
-      o.horizontal ? [lo, at, hi, at + width] : [at, lo, at + width, hi]
-    );
-  };
-  const point = (row: number, v: number): [number, number] =>
-    o.horizontal
-      ? [valueScale(v), centers[row]]
-      : [centers[row], valueScale(v)];
-
-  if (chart.chart === "line") {
-    chart.series.forEach((_, s) => {
-      let last: [number, number] | null = null;
-      chart.rows.forEach((row, r) => {
-        const v = row.values[s];
-        if (v === null) {
-          last = null;
-          return;
-        }
-        const p = point(r, v);
-        boxes.push([p[0] - 5, p[1] - 5, p[0] + 5, p[1] + 5]);
-        if (last) segments.push([last, p]);
-        last = p;
-      });
-    });
-  } else if (chart.chart === "stacked-bar") {
-    chart.rows.forEach((row, r) =>
-      stackSegments(row.values).forEach((seg) => {
-        if (seg.end > seg.start) box(band(r), bandwidth, seg.start, seg.end);
-      })
-    );
-  } else {
-    chart.rows.forEach((row, r) =>
-      row.values.forEach((v, s) => {
-        if (v !== null) box(band(r) + sub(s), subwidth, 0, v);
-      })
-    );
-  }
-  return { boxes, segments };
-}
 
 const LEADER = {
   stroke: "annot" as const,
@@ -166,17 +75,7 @@ export function drawNotes(o: NotesOptions) {
   const n = centers.length;
   const step = n > 1 ? centers[1] - centers[0] : 0;
   // Grouped bars put each series in its own sub-band, as groupedBar draws it
-  const along = o.horizontal
-    ? [plot.top, plot.top + plot.height]
-    : [plot.left, plot.left + plot.width];
-  const band = scaleBand<number>()
-    .domain(chart.rows.map((_, i) => i))
-    .range(along as [number, number])
-    .padding(0.3);
-  const sub = scaleBand<number>()
-    .domain(chart.series.map((_, i) => i))
-    .range([0, band.bandwidth()])
-    .padding(0.05);
+  const { band, sub } = bandsFor(o);
 
   // A fractional row falls between two rows' centres
   const rowPosition = (row: number) => {
@@ -184,16 +83,13 @@ export function drawNotes(o: NotesOptions) {
     return centers[i] + (row - i) * step;
   };
 
-  const { boxes, segments } = obstacles(
-    o,
-    (r) => band(r) ?? 0,
-    band.bandwidth(),
-    (s) => sub(s) ?? 0,
-    sub.bandwidth()
-  );
+  const { boxes, segments } = markObstacles(o);
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
-  const placed: Box[] = [];
+  const placed: Box[] = [...(o.avoid?.boxes ?? [])];
+  const soft = o.avoid?.segments ?? [];
+  // Version 3 keeps notes well apart, and tries spots further out
+  const v3 = chart.version >= 3;
 
   chart.notes.forEach((note, i) => {
     const whole = Number.isInteger(note.row);
@@ -243,7 +139,7 @@ export function drawNotes(o: NotesOptions) {
     const middleY = ay < plot.top + plot.height * 0.35 ? 1 : -1;
     let best: { tx: number; ty: number; dirX: number; score: number } | null =
       null;
-    for (const far of [1, 1.8]) {
+    for (const far of v3 ? [1, 1.8, 2.6] : [1, 1.8]) {
       for (const dirX of [middleX, -middleX]) {
         for (const dirY of [middleY, -middleY]) {
           const tx = Math.min(
@@ -270,11 +166,15 @@ export function drawNotes(o: NotesOptions) {
           const score =
             boxes.reduce((sum, b) => sum + overlap(textBox, b), 0) +
             segments.filter((seg) => crosses(seg, textBox)).length * 400 +
-            placed.reduce((sum, b) => sum + overlap(textBox, b) * 4, 0) +
+            placed.reduce(
+              (sum, b) => sum + overlap(textBox, b) * (v3 ? 40 : 4),
+              0
+            ) +
+            soft.filter((seg) => crosses(seg, textBox)).length * 100 +
             outside * 2 +
             (dirX === middleX ? 0 : 1) +
             (dirY === middleY ? 0 : 1) +
-            (far > 1 ? 30 : 0);
+            (far > 1.8 ? 60 : far > 1 ? 30 : 0);
           if (!best || score < best.score) best = { tx, ty, dirX, score };
         }
       }

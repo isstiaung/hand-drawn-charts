@@ -18,9 +18,28 @@ import {
  *   when the data stays on one side, and slanted labels too crowded to read
  *   are thinned.
  *
+ * - Version 3 adds `unitBefore`, and draws more like a hand: lines are
+ *   gone over twice and waver along their length, and their dots are
+ *   scribbled; notes and an upright chart's target label keep clear of each
+ *   other and of the marks; a word unit is spaced from its number ("60K
+ *   INR") and a currency sign goes before it ("$10K"); counts get whole
+ *   ticks; upright labels lie flat whenever they fit; sideways bars and
+ *   timeline lanes name every row, smaller if need be, and lanes get as much
+ *   room for names as bars; a timeline's overlapping spans get rows of their
+ *   own in their lane, and a span's name that won't fit inside goes beside
+ *   it, or is left out rather than cut below three letters; long axis
+ *   titles shrink, then wrap, then are cut; tiny log ticks are written as
+ *   decimals; and years are never grouped ("2014.5", not "2,014.5").
+ *
  * Bump it whenever a change would alter how an existing definition draws.
  */
-export const CHART_DEF_VERSION = 2;
+export const CHART_DEF_VERSION = 3;
+
+/** What a version 3 definition uses that version 2 lacks, if anything */
+export function version3Features(def: { unitBefore?: unknown }): string[] {
+  // null counts as not given, as older readers always took it
+  return def.unitBefore != null ? ['"unitBefore"'] : [];
+}
 
 /** What a version 2 definition uses that version 1 lacks, if anything */
 export function version2Features(def: {
@@ -109,8 +128,17 @@ export interface ChartDef {
   fill?: FillStyle;
   /** Positive integer; the same seed draws the same strokes */
   seed?: number;
-  /** Appended to tick labels after any abbreviation: "%", " km" */
+  /**
+   * Written with tick labels, after any abbreviation: "%", "km". From
+   * version 3 a unit starting with a letter is spaced from its number
+   * ("5 km"), and a currency sign goes before it ("$10K")
+   */
   unit?: string;
+  /**
+   * Version 3: write the unit before the number ("INR 60K") or after it
+   * ("10K $"); by default only a currency sign goes before
+   */
+  unitBefore?: boolean;
 }
 
 /** Beyond this, padded axes overflow; the editor clamps to it too. */
@@ -121,8 +149,8 @@ export const MIN_LOG_VALUE = 1e-300;
 
 /** A validated definition, with every default filled in. */
 export interface Chart {
-  /** 1 draws exactly as version 1 always has; 2 adds its layout fixes */
-  version: 1 | 2;
+  /** Each version draws exactly as it did when it shipped (CHART_DEF_VERSION) */
+  version: 1 | 2 | 3;
   chart: ChartType;
   horizontal: boolean;
   title: string;
@@ -139,6 +167,8 @@ export interface Chart {
   fill: FillStyle;
   seed: number;
   unit: string;
+  /** Whether the unit goes before the number (version 3; else after) */
+  unitBefore: boolean;
 }
 
 function fail(message: string): never {
@@ -216,16 +246,20 @@ export function readChartDef(input: unknown): Chart {
   const def = input as Record<string, unknown>;
 
   const v: unknown = def.v ?? 1;
-  if (v !== 1 && v !== 2) {
+  if (v !== 1 && v !== 2 && v !== 3) {
     fail(
-      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 and 2)`
+      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 3)`
     );
   }
-  // Version 1 stays what it always meant: a reader that only knows it must
-  // never be handed a chart it would draw wrongly
+  // Each version stays what it always meant: a reader that only knows it
+  // must never be handed a chart it would draw wrongly
   if (v === 1) {
     const used = version2Features(def);
     if (used.length) fail(`${used.join(", ")} needs "v": 2`);
+  }
+  if (v < 3) {
+    const used = version3Features(def);
+    if (used.length) fail(`${used.join(", ")} needs "v": 3`);
   }
   if (def.type !== undefined && def.type !== "sketch") {
     fail(`type ${JSON.stringify(def.type)} isn't "sketch"`);
@@ -377,6 +411,11 @@ export function readChartDef(input: unknown): Chart {
   if (typeof roughness !== "number" || !Number.isFinite(roughness)) {
     fail("roughness must be a number");
   }
+  const unit = text(def.unit, "unit");
+  const unitBefore = def.unitBefore ?? isCurrency(unit);
+  if (typeof unitBefore !== "boolean") {
+    fail('"unitBefore" must be true or false');
+  }
   const seed = def.seed ?? 42;
   if (typeof seed !== "number" || !Number.isInteger(seed) || seed < 1) {
     fail("seed must be a positive integer");
@@ -398,6 +437,11 @@ export function readChartDef(input: unknown): Chart {
     roughness: Math.min(Math.max(roughness, 0), 4),
     fill: fill as FillStyle,
     seed,
-    unit: text(def.unit, "unit"),
+    unit,
+    // Older versions always wrote it after, unspaced
+    unitBefore: v >= 3 && unitBefore,
   };
 }
+
+/** A currency sign, perhaps with a country's letters: "$", "€", "US$", "R$" */
+const isCurrency = (unit: string) => /^\p{Lu}{0,3}\p{Sc}$/u.test(unit.trim());
