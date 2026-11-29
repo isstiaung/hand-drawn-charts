@@ -120,7 +120,7 @@ describe("renderChart", () => {
   it("keeps the app's look under the app palette", () => {
     const { body, height } = renderChart(def);
     expect(body).toContain('font-family="Shantell Sans, cursive"');
-    expect(body).toContain('stroke="#dd4528"');
+    expect(body).toContain('stroke="#ec4647"');
     expect(body).toContain(">Plan vs reality<");
     // The legend hangs below the given height
     expect(height).toBeGreaterThan(280);

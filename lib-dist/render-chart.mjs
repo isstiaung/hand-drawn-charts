@@ -1840,15 +1840,22 @@ var valueFormat = new Intl.NumberFormat(void 0, {
 
 // lib/chart/paint.ts
 var APP_SERIES_COLORS = [
-  "#dd4528",
-  "#28a3dd",
-  "#f3db52",
-  "#ed84b5",
-  "#4ab74e",
-  "#9179c0",
-  "#8e6d5a",
-  "#f19839",
-  "#949494"
+  "#ec4647",
+  // red
+  "#257de0",
+  // blue
+  "#09a887",
+  // aqua
+  "#ef6d2a",
+  // orange
+  "#6a4ce2",
+  // violet
+  "#c88800",
+  // mustard
+  "#de719e",
+  // pink
+  "#008a17"
+  // green
 ];
 var CLASS_SERIES = 4;
 var APP_INKS = { ink: "black", grid: "#ddd", zero: "#555", paper: "white" };

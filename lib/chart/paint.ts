@@ -14,16 +14,23 @@ export type Palette = "app" | "classes";
 /** "s<i>" is series i */
 export type Ink = "ink" | "grid" | "zero" | "paper" | `s${number}`;
 
+/**
+ * Series colours, in order, chosen to be told apart with colour blindness:
+ * neighbours stay apart under protanopia and deuteranopia (worst ΔE 12.1,
+ * OKLab ×100, target 8), and so do any two of the first three, so the usual
+ * two- or three-series chart is safe for everyone. Each is at least 3:1
+ * against white, so thin hatching stays visible. Series past the eighth
+ * reuse them with their hatching turned (render.ts).
+ */
 export const APP_SERIES_COLORS = [
-  "#dd4528",
-  "#28a3dd",
-  "#f3db52",
-  "#ed84b5",
-  "#4ab74e",
-  "#9179c0",
-  "#8e6d5a",
-  "#f19839",
-  "#949494",
+  "#ec4647", // red
+  "#257de0", // blue
+  "#09a887", // aqua
+  "#ef6d2a", // orange
+  "#6a4ce2", // violet
+  "#c88800", // mustard
+  "#de719e", // pink
+  "#008a17", // green
 ];
 
 const CLASS_SERIES = 4;
