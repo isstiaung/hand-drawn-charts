@@ -12,7 +12,14 @@
 export type Palette = "app" | "classes";
 
 /** "s<i>" is series i */
-export type Ink = "ink" | "grid" | "zero" | "paper" | `s${number}`;
+export type Ink =
+  | "ink"
+  | "grid"
+  | "zero"
+  | "paper"
+  /** A target line: sk-target under "classes" */
+  | "target"
+  | `s${number}`;
 
 /**
  * Series colours, in order, chosen to be told apart with colour blindness:
@@ -34,7 +41,13 @@ export const APP_SERIES_COLORS = [
 ];
 
 const CLASS_SERIES = 4;
-const APP_INKS = { ink: "black", grid: "#ddd", zero: "#555", paper: "white" };
+const APP_INKS = {
+  ink: "black",
+  grid: "#ddd",
+  zero: "#555",
+  paper: "white",
+  target: "#444",
+};
 
 /** The "app" palette's font unless the fontFamily option names another */
 export const APP_FONT_FAMILY = "Shantell Sans, cursive";

@@ -4,7 +4,8 @@ import { LIMITS, clampValue } from "./snapshot";
 export interface CsvParseResult {
   labels: string[];
   seriesNames: string[];
-  data: number[][];
+  /** null where a cell was blank or not a number */
+  data: (number | null)[][];
 }
 
 const NUMBER_PATTERN = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
@@ -65,13 +66,14 @@ export function parseCsvText(text: string): CsvParseResult {
     .slice(1)
     .map((name) => name.slice(0, LIMITS.textLength));
   const labels: string[] = [];
-  const data: number[][] = [];
+  const data: (number | null)[][] = [];
 
   records.forEach((record) => {
     labels.push(String(record[labelKey] ?? "").slice(0, LIMITS.textLength));
     const rowValues = headers.slice(1).map((key) => {
       const value = parseNumber(String(record[key] ?? ""));
-      return Number.isFinite(value) ? clampValue(value) : 0;
+      // A blank or non-number cell ("N/A") is a gap, not a zero
+      return Number.isFinite(value) ? clampValue(value) : null;
     });
     data.push(rowValues);
   });

@@ -17,16 +17,17 @@ describe("parseCsvText", () => {
     expect(result.data).toEqual([[-5.5], [3.25]]);
   });
 
-  it("turns non-numeric cells into 0", () => {
-    const result = parseCsvText("Name,Value\nA,abc\nB,12");
-    expect(result.data).toEqual([[0], [12]]);
+  it("leaves a non-numeric cell empty (no value), not 0", () => {
+    const result = parseCsvText("Name,Value\nA,abc\nB,12\nC,N/A");
+    expect(result.data).toEqual([[null], [12], [null]]);
   });
 
-  it("turns missing cells into 0", () => {
-    const result = parseCsvText("Name,X,Y\nA,1\nB,2,3");
+  it("leaves missing and blank cells empty, not 0", () => {
+    const result = parseCsvText("Name,X,Y\nA,1\nB,2,3\nC,,4");
     expect(result.data).toEqual([
-      [1, 0],
+      [1, null],
       [2, 3],
+      [null, 4],
     ]);
   });
 

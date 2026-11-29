@@ -1,7 +1,14 @@
 import type { Palette } from "./paint";
 import { el, type SvgElement } from "./tree";
 
-export type TextRole = "tick" | "category" | "axisTitle" | "title" | "legend";
+export type TextRole =
+  | "tick"
+  | "category"
+  | "axisTitle"
+  | "title"
+  | "legend"
+  /** Notes on the plot, like a target's label */
+  | "annotation";
 
 export type FontSizes = Record<TextRole, number>;
 
@@ -12,6 +19,7 @@ export const APP_FONT_SIZES: FontSizes = {
   axisTitle: 16,
   title: 20,
   legend: 13,
+  annotation: 13,
 };
 
 const ROLE_CLASSES: Record<TextRole, string> = {
@@ -20,9 +28,10 @@ const ROLE_CLASSES: Record<TextRole, string> = {
   axisTitle: "sk-axis-title",
   title: "sk-title",
   legend: "sk-key",
+  annotation: "sk-annot",
 };
 
-const FILLED: TextRole[] = ["tick", "category", "legend"];
+const FILLED: TextRole[] = ["tick", "category", "legend", "annotation"];
 
 export type MakeText = (
   role: TextRole,

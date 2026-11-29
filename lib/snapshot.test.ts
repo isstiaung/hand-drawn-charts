@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LIMITS, sanitizeSnapshot } from "./snapshot";
+import { LIMITS, chartExtras, logBlocker, sanitizeSnapshot } from "./snapshot";
 import { defaultSnapshot } from "./store";
 
 describe("sanitizeSnapshot", () => {
@@ -30,10 +30,11 @@ describe("sanitizeSnapshot", () => {
       defaultSnapshot
     );
     expect(result?.seriesNames).toEqual(["A", "Series 2"]);
+    // Anything that isn't a number is an empty cell
     expect(result?.rows).toEqual([
-      { label: "r1", values: [1, 0] },
-      { label: "Row 2", values: [0, 0] },
-      { label: "Row 3", values: [0, 0] },
+      { label: "r1", values: [1, null] },
+      { label: "Row 2", values: [null, null] },
+      { label: "Row 3", values: [null, null] },
     ]);
   });
 
@@ -106,5 +107,74 @@ describe("sanitizeSnapshot", () => {
     expect(result?.title).toHaveLength(LIMITS.textLength);
     expect(result?.seriesNames).toHaveLength(LIMITS.series);
     expect(result?.rows).toHaveLength(LIMITS.rows);
+  });
+});
+
+describe("running totals, targets and log scales", () => {
+  const line = { ...defaultSnapshot, chartType: "line" as const };
+
+  it("are off in charts saved or shared before them", () => {
+    const older: Record<string, unknown> = { ...defaultSnapshot };
+    delete older.cumulative;
+    delete older.target;
+    delete older.logScale;
+    const read = sanitizeSnapshot(older, defaultSnapshot);
+    expect([read?.cumulative, read?.target, read?.logScale]).toEqual([
+      false,
+      null,
+      false,
+    ]);
+  });
+
+  it("read a target, mending what they can and dropping what they can't", () => {
+    const read = (target: unknown) =>
+      sanitizeSnapshot({ ...defaultSnapshot, target }, defaultSnapshot)?.target;
+    expect(read({ value: 52, label: "Goal", as: "pace" })).toEqual({
+      value: 52,
+      label: "Goal",
+      as: "pace",
+    });
+    expect(read({ value: 5, as: "slope" })).toEqual({
+      value: 5,
+      label: "",
+      as: "level",
+    });
+    expect(read({ value: "5" })).toBeNull();
+    expect(read("junk")).toBeNull();
+  });
+
+  it("use a log scale only on a line chart with every value above 0", () => {
+    expect(logBlocker(line)).toBeNull();
+    expect(logBlocker(defaultSnapshot)).toMatch(/line charts/);
+    const zero = {
+      ...line,
+      rows: [{ label: "a", values: [0, 1] }],
+    };
+    expect(logBlocker(zero)).toMatch(/above 0/);
+    // A gap is fine: it isn't drawn
+    expect(
+      logBlocker({ ...line, rows: [{ label: "a", values: [null, 1] }] })
+    ).toBeNull();
+    expect(chartExtras({ ...zero, logScale: true })).toEqual({});
+    expect(chartExtras({ ...line, logScale: true })).toEqual({ scale: "log" });
+  });
+
+  it("write only what a chart uses into its definition", () => {
+    expect(chartExtras(defaultSnapshot)).toEqual({});
+    expect(
+      chartExtras({
+        ...line,
+        cumulative: true,
+        target: { value: 52, label: "", as: "pace" },
+      })
+    ).toEqual({ cumulative: true, target: { value: 52, as: "pace" } });
+    // Sideways bars can't pace: the target stays, as a level
+    expect(
+      chartExtras({
+        ...defaultSnapshot,
+        horizontal: true,
+        target: { value: 9, label: "Nine", as: "pace" },
+      })
+    ).toEqual({ target: { value: 9, label: "Nine" } });
   });
 });

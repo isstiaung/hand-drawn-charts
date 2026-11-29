@@ -1,8 +1,8 @@
-import { scaleLinear } from "d3-scale";
+import { scaleLinear, scaleLog, type ScaleContinuousNumeric } from "d3-scale";
 import type { ChartType } from "../types";
 import { xLabelLayout } from "./axes";
 import { readChartDef } from "./def";
-import { tickFormatter } from "./format";
+import { logTickFormatter, tickFormatter } from "./format";
 import { drawHorizontal } from "./horizontal";
 import { drawLegend } from "./legend";
 import { APP_FONT_FAMILY, seriesColors, type Palette } from "./paint";
@@ -10,8 +10,9 @@ import { groupedBar } from "./renderers/groupedBar";
 import { line } from "./renderers/line";
 import { stackedBar } from "./renderers/stackedBar";
 import type { ChartRenderer, Plot, Spacing } from "./renderers/types";
-import { fittedDomain, paddedDomain } from "./scales";
+import { fittedDomain, paddedDomain, runningTotals } from "./scales";
 import { Sketch } from "./sketch";
+import { targetValues } from "./target";
 import { APP_FONT_SIZES, textMaker, type FontSizes } from "./text";
 import { formatNumber, toMarkup, type SvgElement } from "./tree";
 
@@ -154,6 +155,52 @@ function readOptions(opts: RenderOptions) {
   };
 }
 
+/** A linear value axis: bars from zero, lines fitted to the data */
+function linearAxis(values: number[], zeroBaseline: boolean, unit: string) {
+  const yScale = scaleLinear().domain(
+    zeroBaseline ? paddedDomain(values) : fittedDomain(values)
+  );
+  if (!zeroBaseline) {
+    yScale.nice(Y_TICK_COUNT);
+  } else if (yScale.domain()[0] < 0) {
+    // A bar axis ends at the data's padded reach, which can leave the part
+    // below zero without a tick label; round that end out to the next tick.
+    // The top stays put, so all-positive charts are unchanged.
+    const [lo, hi] = yScale.domain();
+    yScale.domain([
+      Math.min(lo, yScale.copy().nice(Y_TICK_COUNT).domain()[0]),
+      hi,
+    ]);
+  }
+  return {
+    yScale: yScale as ScaleContinuousNumeric<number, number>,
+    yTicks: yScale.ticks(Y_TICK_COUNT),
+    formatTick: tickFormatter(yScale, Y_TICK_COUNT, unit),
+  };
+}
+
+/**
+ * A log value axis, rounded out to whole powers of ten. Ticks fall on the
+ * powers of ten, thinned to every second or third when they'd crowd.
+ */
+function logAxis(values: number[], unit: string) {
+  // No values at all (every one a gap) still gets an axis
+  const lo = values.length ? Math.min(...values) : 1;
+  const hi = values.length ? Math.max(...values) : 100;
+  const yScale = scaleLog()
+    .domain(lo === hi ? [lo / 10, hi * 10] : [lo, hi])
+    .nice();
+  const [a, b] = yScale.domain().map((v) => Math.round(Math.log10(v)));
+  const every = Math.max(1, Math.ceil((b - a) / (Y_TICK_COUNT + 1)));
+  const yTicks: number[] = [];
+  for (let k = a; k <= b; k += every) yTicks.push(10 ** k);
+  return {
+    yScale: yScale as ScaleContinuousNumeric<number, number>,
+    yTicks,
+    formatTick: logTickFormatter(unit),
+  };
+}
+
 /**
  * Draws a chart definition as a tree of SVG elements, plus a slot per row.
  * Throws an Error for a definition it can't draw (def.ts), a RangeError or
@@ -164,7 +211,11 @@ export function renderTree(
   def: unknown,
   opts: RenderOptions = {}
 ): RenderedTree {
-  const chart = readChartDef(def);
+  const read = readChartDef(def);
+  // A running total is drawn as the values themselves
+  const chart = read.cumulative
+    ? { ...read, rows: runningTotals(read.rows) }
+    : read;
   const { width, height, palette, fontFamily, charWidth, sizes, precision } =
     readOptions(opts);
   const showTitle = (opts.title ?? true) && chart.title !== "";
@@ -188,24 +239,12 @@ export function renderTree(
   const num = (value: number) => formatNumber(value, precision);
 
   const renderer = renderers[chart.chart];
-  const values = renderer.yValues(chart);
-  const yScale = scaleLinear().domain(
-    renderer.zeroBaseline ? paddedDomain(values) : fittedDomain(values)
-  );
-  if (!renderer.zeroBaseline) {
-    yScale.nice(Y_TICK_COUNT);
-  } else if (yScale.domain()[0] < 0) {
-    // A bar axis ends at the data's padded reach, which can leave the part
-    // below zero without a tick label; round that end out to the next tick.
-    // The top stays put, so all-positive charts are unchanged.
-    const [lo, hi] = yScale.domain();
-    yScale.domain([
-      Math.min(lo, yScale.copy().nice(Y_TICK_COUNT).domain()[0]),
-      hi,
-    ]);
-  }
-  const yTicks = yScale.ticks(Y_TICK_COUNT);
-  const formatTick = tickFormatter(yScale, Y_TICK_COUNT, chart.unit);
+  // The axis reaches the target too
+  const values = [...renderer.yValues(chart), ...targetValues(chart)];
+  const { yScale, yTicks, formatTick } =
+    chart.scale === "log"
+      ? logAxis(values, chart.unit)
+      : linearAxis(values, renderer.zeroBaseline, chart.unit);
 
   // Series past the palette's colours reuse them, so their hatching turns
   const colors = seriesColors(palette);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, memo } from "react";
-import { renderTree, type RenderedTree } from "@/lib/chart";
+import { renderTree, type ChartDef, type RenderedTree } from "@/lib/chart";
 import { LEGEND_HEIGHT } from "@/lib/chart/legend";
 import { el } from "@/lib/chart/tree";
 import { CHART_FONT_INFO, fontStack } from "@/lib/fonts";
@@ -20,6 +20,8 @@ interface Props {
   chartType: ChartType;
   /** Bars on their side (never set for lines) */
   horizontal: boolean;
+  /** Running total, target and log scale, as the definition takes them */
+  extras: Pick<ChartDef, "cumulative" | "target" | "scale">;
   width: number;
   height: number;
   rows: DataRow[];
@@ -39,6 +41,7 @@ interface Props {
 function RoughChart({
   chartType,
   horizontal,
+  extras,
   width,
   height,
   rows,
@@ -75,6 +78,7 @@ function RoughChart({
         {
           chart: chartType,
           horizontal,
+          ...extras,
           title,
           xLabel,
           yLabel,
@@ -107,6 +111,7 @@ function RoughChart({
       slots: rendered.slots,
       rows,
       seriesNames,
+      cumulative: extras.cumulative === true,
       onTooltip,
     });
 
@@ -116,6 +121,7 @@ function RoughChart({
   }, [
     chartType,
     horizontal,
+    extras,
     width,
     height,
     rows,

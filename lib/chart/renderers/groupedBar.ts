@@ -1,10 +1,11 @@
 import { scaleBand } from "d3-scale";
 import { drawAxes } from "../axes";
 import { seriesInk } from "../paint";
+import { present } from "../scales";
 import type { ChartRenderer } from "./types";
 
 export const groupedBar: ChartRenderer = {
-  yValues: (chart) => chart.rows.flatMap((r) => r.values),
+  yValues: (chart) => chart.rows.flatMap((r) => present(r.values)),
   zeroBaseline: true,
 
   draw(ctx) {
@@ -32,6 +33,7 @@ export const groupedBar: ChartRenderer = {
       if (x0 === undefined) return;
 
       row.values.forEach((value, seriesIdx) => {
+        if (value === null) return;
         const barHeight = Math.abs(yScale(value) - y0);
         if (barHeight <= 0) return;
 

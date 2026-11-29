@@ -83,6 +83,13 @@ describe("fittedDomain", () => {
     expect(fittedDomain([0, 0])).toEqual([-1, 1]);
   });
 
+  it("never pads across zero when the data stays on one side", () => {
+    expect(fittedDomain([2, 50])).toEqual([0, 54.8]);
+    expect(fittedDomain([-50, -2])).toEqual([-54.8, 0]);
+    // Data that crosses zero is padded both ways, as before
+    expect(fittedDomain([-10, 10])).toEqual([-12, 12]);
+  });
+
   it("falls back to [0, 10] without data", () => {
     expect(fittedDomain([])).toEqual([0, 10]);
   });

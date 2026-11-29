@@ -20,7 +20,11 @@ export function fittedDomain(values: number[]): [number, number] {
   const hi = max(values);
   if (lo === undefined || hi === undefined) return [0, 10];
   const pad = lo === hi ? Math.abs(lo) * 0.1 || 1 : (hi - lo) * 0.1;
-  return [lo - pad, hi + pad];
+  // Headroom never takes the axis across zero when the data doesn't cross it
+  return [
+    lo >= 0 && hi > 0 ? Math.max(0, lo - pad) : lo - pad,
+    hi <= 0 && lo < 0 ? Math.min(0, hi + pad) : hi + pad,
+  ];
 }
 
 export interface StackSegment {
@@ -28,14 +32,38 @@ export interface StackSegment {
   end: number;
 }
 
+/** The values that are there: a null is a gap, not a zero */
+export const present = (values: (number | null)[]): number[] =>
+  values.filter((v): v is number => v !== null);
+
+/**
+ * Each series as its running total down the rows. A gap stays a gap and
+ * adds nothing, so the total picks up where it left off.
+ */
+export function runningTotals<R extends { values: (number | null)[] }>(
+  rows: R[]
+): R[] {
+  const totals: number[] = [];
+  return rows.map((row) => ({
+    ...row,
+    values: row.values.map((value, s) => {
+      if (value === null) return null;
+      totals[s] = (totals[s] ?? 0) + value;
+      return totals[s];
+    }),
+  }));
+}
+
 /**
  * Diverging stack: positive values accumulate upward from zero,
- * negative values accumulate downward. `start` <= `end` for every segment.
+ * negative values accumulate downward. `start` <= `end` for every segment;
+ * a gap is an empty segment.
  */
-export function stackSegments(values: number[]): StackSegment[] {
+export function stackSegments(values: (number | null)[]): StackSegment[] {
   let positive = 0;
   let negative = 0;
   return values.map((value) => {
+    if (value === null) return { start: positive, end: positive };
     if (value >= 0) {
       const segment = { start: positive, end: positive + value };
       positive += value;
@@ -48,10 +76,10 @@ export function stackSegments(values: number[]): StackSegment[] {
 }
 
 /** Per-row stacked extremes: [positive total, negative total]. */
-export function stackTotals(values: number[]): [number, number] {
+export function stackTotals(values: (number | null)[]): [number, number] {
   let positive = 0;
   let negative = 0;
-  for (const value of values) {
+  for (const value of present(values)) {
     if (value >= 0) positive += value;
     else negative += value;
   }

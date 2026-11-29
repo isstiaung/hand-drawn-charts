@@ -1,4 +1,4 @@
-import type { ScaleLinear } from "d3-scale";
+import type { ScaleContinuousNumeric } from "d3-scale";
 import type { Chart } from "../def";
 import type { Sketch } from "../sketch";
 import type { FontSizes, MakeText } from "../text";
@@ -29,8 +29,8 @@ export interface RenderContext {
   out: SvgElement[];
   plot: Plot;
   chart: Chart;
-  /** Maps a data value to an absolute svg y */
-  yScale: ScaleLinear<number, number>;
+  /** Maps a data value to an absolute svg y (linear, or log for lines) */
+  yScale: ScaleContinuousNumeric<number, number>;
   yTicks: number[];
   formatTick: (value: number) => string;
   /** Precomputed so the plot area reserves space for it */

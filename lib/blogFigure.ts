@@ -1,6 +1,6 @@
 import { CHART_DEF_VERSION, type ChartDef } from "./chart/def";
 import { slugify } from "./slug";
-import { isHorizontal } from "./snapshot";
+import { chartExtras, isHorizontal } from "./snapshot";
 import type { ChartSnapshot } from "./types";
 
 /**
@@ -32,6 +32,8 @@ export function toBlogFigure(chart: ChartSnapshot): BlogFigure {
     yLabel: chart.yLabel,
     series: chart.seriesNames,
     rows: chart.rows.map(({ label, values }) => ({ label, values })),
+    // Only what the chart uses, so a plain chart reads as before
+    ...chartExtras(chart),
     roughness: chart.roughness,
     fill: chart.fillStyle,
     seed: chart.seed,

@@ -4,6 +4,7 @@ import { useId } from "react";
 import { useStore } from "zustand";
 import { redo, undo, useChartStore } from "@/lib/store";
 import { CHART_FONT_INFO } from "@/lib/fonts";
+import ChartExtrasControls from "./ChartExtrasControls";
 import { CHART_FONTS, type ChartFont, type FillStyle } from "@/lib/types";
 
 const fillStyles: { value: FillStyle; label: string }[] = [
@@ -111,6 +112,8 @@ export default function ChartOptionsPanel() {
           ))}
         </select>
       </div>
+
+      <ChartExtrasControls />
 
       <button
         type="button"

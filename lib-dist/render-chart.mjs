@@ -1628,6 +1628,214 @@ function linear2() {
   initRange.apply(scale, arguments);
   return linearish(scale);
 }
+function nice(domain, interval) {
+  domain = domain.slice();
+  var i0 = 0, i1 = domain.length - 1, x0 = domain[i0], x1 = domain[i1], t4;
+  if (x1 < x0) {
+    t4 = i0, i0 = i1, i1 = t4;
+    t4 = x0, x0 = x1, x1 = t4;
+  }
+  domain[i0] = interval.floor(x0);
+  domain[i1] = interval.ceil(x1);
+  return domain;
+}
+function transformLog(x2) {
+  return Math.log(x2);
+}
+function transformExp(x2) {
+  return Math.exp(x2);
+}
+function transformLogn(x2) {
+  return -Math.log(-x2);
+}
+function transformExpn(x2) {
+  return -Math.exp(-x2);
+}
+function pow10(x2) {
+  return isFinite(x2) ? +("1e" + x2) : x2 < 0 ? 0 : x2;
+}
+function powp(base) {
+  return base === 10 ? pow10 : base === Math.E ? Math.exp : (x2) => Math.pow(base, x2);
+}
+function logp(base) {
+  return base === Math.E ? Math.log : base === 10 && Math.log10 || base === 2 && Math.log2 || (base = Math.log(base), (x2) => Math.log(x2) / base);
+}
+function reflect(f2) {
+  return (x2, k2) => -f2(-x2, k2);
+}
+function loggish(transform) {
+  const scale = transform(transformLog, transformExp);
+  const domain = scale.domain;
+  let base = 10;
+  let logs;
+  let pows;
+  function rescale() {
+    logs = logp(base), pows = powp(base);
+    if (domain()[0] < 0) {
+      logs = reflect(logs), pows = reflect(pows);
+      transform(transformLogn, transformExpn);
+    } else {
+      transform(transformLog, transformExp);
+    }
+    return scale;
+  }
+  scale.base = function(_2) {
+    return arguments.length ? (base = +_2, rescale()) : base;
+  };
+  scale.domain = function(_2) {
+    return arguments.length ? (domain(_2), rescale()) : domain();
+  };
+  scale.ticks = (count) => {
+    const d2 = domain();
+    let u2 = d2[0];
+    let v2 = d2[d2.length - 1];
+    const r2 = v2 < u2;
+    if (r2) [u2, v2] = [v2, u2];
+    let i2 = logs(u2);
+    let j2 = logs(v2);
+    let k2;
+    let t4;
+    const n2 = count == null ? 10 : +count;
+    let z2 = [];
+    if (!(base % 1) && j2 - i2 < n2) {
+      i2 = Math.floor(i2), j2 = Math.ceil(j2);
+      if (u2 > 0) for (; i2 <= j2; ++i2) {
+        for (k2 = 1; k2 < base; ++k2) {
+          t4 = i2 < 0 ? k2 / pows(-i2) : k2 * pows(i2);
+          if (t4 < u2) continue;
+          if (t4 > v2) break;
+          z2.push(t4);
+        }
+      }
+      else for (; i2 <= j2; ++i2) {
+        for (k2 = base - 1; k2 >= 1; --k2) {
+          t4 = i2 > 0 ? k2 / pows(-i2) : k2 * pows(i2);
+          if (t4 < u2) continue;
+          if (t4 > v2) break;
+          z2.push(t4);
+        }
+      }
+      if (z2.length * 2 < n2) z2 = ticks(u2, v2, n2);
+    } else {
+      z2 = ticks(i2, j2, Math.min(j2 - i2, n2)).map(pows);
+    }
+    return r2 ? z2.reverse() : z2;
+  };
+  scale.tickFormat = (count, specifier) => {
+    if (count == null) count = 10;
+    if (specifier == null) specifier = base === 10 ? "s" : ",";
+    if (typeof specifier !== "function") {
+      if (!(base % 1) && (specifier = formatSpecifier(specifier)).precision == null) specifier.trim = true;
+      specifier = format(specifier);
+    }
+    if (count === Infinity) return specifier;
+    const k2 = Math.max(1, base * count / scale.ticks().length);
+    return (d2) => {
+      let i2 = d2 / pows(Math.round(logs(d2)));
+      if (i2 * base < base - 0.5) i2 *= base;
+      return i2 <= k2 ? specifier(d2) : "";
+    };
+  };
+  scale.nice = () => {
+    return domain(nice(domain(), {
+      floor: (x2) => pows(Math.floor(logs(x2))),
+      ceil: (x2) => pows(Math.ceil(logs(x2)))
+    }));
+  };
+  return scale;
+}
+function log() {
+  const scale = loggish(transformer$2()).domain([1, 10]);
+  scale.copy = () => copy$1(scale, log()).base(scale.base());
+  initRange.apply(scale, arguments);
+  return scale;
+}
+
+// lib/chart/target.ts
+var LINE = {
+  stroke: "target",
+  strokeWidth: 1.5,
+  roughness: 0.6,
+  // One stroke, so the dashes stay dashes
+  disableMultiStroke: true,
+  strokeLineDash: [7, 5]
+};
+var paceAt = (value2, rows, index) => value2 * (index + 1) / rows;
+function targetValues(chart) {
+  const t4 = chart.target;
+  if (!t4) return [];
+  if (t4.as === "level") return [t4.value];
+  return [
+    t4.value,
+    chart.chart === "line" ? paceAt(t4.value, chart.rows.length, -0.5) : 0
+  ];
+}
+function drawTarget(o2) {
+  const { chart, sketch, text: text2, out, plot, valueScale, centers } = o2;
+  const t4 = chart.target;
+  if (!t4) return;
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const last = chart.rows[chart.rows.length - 1].values;
+  const below = last.some((v2) => v2 !== null && v2 >= t4.value);
+  const labelY = (y2) => below ? y2 + o2.fontSize + 6 : y2 - (t4.as === "pace" ? 8 : 6);
+  if (t4.as === "level" && o2.horizontal) {
+    const x2 = valueScale(t4.value);
+    out.push(sketch.line("target", x2, plot.top, x2, bottom, LINE));
+    if (t4.label) {
+      out.push(
+        text2(
+          "annotation",
+          { x: x2, y: plot.top - 6, "text-anchor": "middle" },
+          t4.label
+        )
+      );
+    }
+    return;
+  }
+  if (t4.as === "level") {
+    const y2 = valueScale(t4.value);
+    out.push(sketch.line("target", plot.left, y2, right, y2, LINE));
+    if (t4.label) {
+      out.push(
+        text2(
+          "annotation",
+          { x: right - 4, y: labelY(y2), "text-anchor": "end" },
+          t4.label
+        )
+      );
+    }
+    return;
+  }
+  const n2 = centers.length;
+  const step = n2 > 1 ? centers[1] - centers[0] : plot.width;
+  const edge = (plot.left - centers[0]) / step;
+  const points = [
+    [plot.left, valueScale(paceAt(t4.value, n2, edge))],
+    ...centers.map((x2, i2) => [
+      x2,
+      valueScale(paceAt(t4.value, n2, i2))
+    ])
+  ];
+  out.push(sketch.linearPath("target", points, LINE));
+  if (t4.label) {
+    const [x2, y2] = points[points.length - 1];
+    const [x0, y0] = points[points.length - 2] ?? points[0];
+    const slope = x2 > x0 ? Math.max(0, (y0 - y2) / (x2 - x0)) : 0;
+    const width = Array.from(t4.label).length * o2.fontSize * 0.6;
+    out.push(
+      text2(
+        "annotation",
+        {
+          x: x2 - 6,
+          y: below ? labelY(y2) + slope * (width + 6) : labelY(y2),
+          "text-anchor": "end"
+        },
+        t4.label
+      )
+    );
+  }
+}
 
 // lib/chart/axes.ts
 var MAX_LABEL_CHARS = 16;
@@ -1670,7 +1878,18 @@ function drawAxes(ctx, xCenters) {
       })
     );
   }
+  const step = plot.width / Math.max(xCenters.length, 1);
+  const labelEvery = ctx.rotateXLabels ? Math.max(1, Math.ceil(2 * ctx.sizes.category / step)) : 1;
   xCenters.forEach((x2, i2) => {
+    const tick = sketch.line(`x-tick-${i2}`, x2, bottom, x2, bottom + 5, {
+      roughness: 0.5,
+      stroke: "ink",
+      strokeWidth: 1
+    });
+    if (i2 % labelEvery !== 0) {
+      out.push(tick);
+      return;
+    }
     const chars = Array.from(chart.rows[i2].label);
     const display = chars.length > MAX_LABEL_CHARS ? `${chars.slice(0, MAX_LABEL_CHARS - 1).join("")}\u2026` : chars.join("");
     const labelY = bottom + (ctx.rotateXLabels ? spacing.categoryGapRotated : spacing.categoryGap);
@@ -1684,14 +1903,8 @@ function drawAxes(ctx, xCenters) {
         },
         display,
         ctx.rotateXLabels ? { transform: `rotate(-30 ${ctx.num(x2)} ${ctx.num(labelY)})` } : {}
-      )
-    );
-    out.push(
-      sketch.line(`x-tick-${i2}`, x2, bottom, x2, bottom + 5, {
-        roughness: 0.5,
-        stroke: "ink",
-        strokeWidth: 1
-      })
+      ),
+      tick
     );
   });
   yTicks.forEach((tickVal) => {
@@ -1714,6 +1927,17 @@ function drawAxes(ctx, xCenters) {
         strokeWidth: 0.5
       })
     );
+  });
+  drawTarget({
+    chart,
+    sketch,
+    text: ctx.text,
+    out,
+    plot,
+    valueScale: yScale,
+    centers: xCenters,
+    horizontal: false,
+    fontSize: ctx.sizes.annotation
   });
 }
 
@@ -1761,7 +1985,8 @@ function readChartDef(input) {
     );
   }
   const horizontal = def.horizontal ?? false;
-  if (typeof horizontal !== "boolean") fail('"horizontal" must be true or false');
+  if (typeof horizontal !== "boolean")
+    fail('"horizontal" must be true or false');
   if (horizontal && chart === "line") {
     fail('"horizontal" applies to bar charts, not line charts');
   }
@@ -1785,6 +2010,7 @@ function readChartDef(input) {
       fail(`${name} needs ${series.length} values, one per series`);
     }
     const values = r2.values.map((value2, j2) => {
+      if (value2 === null) return null;
       if (typeof value2 !== "number" || !Number.isFinite(value2)) {
         fail(`${name}: value ${j2 + 1} isn't a number`);
       }
@@ -1795,6 +2021,50 @@ function readChartDef(input) {
     });
     return { label, values };
   });
+  const cumulative = def.cumulative ?? false;
+  if (typeof cumulative !== "boolean") {
+    fail('"cumulative" must be true or false');
+  }
+  let target = null;
+  if (def.target !== void 0) {
+    const t4 = def.target;
+    if (!t4 || typeof t4 !== "object" || Array.isArray(t4)) {
+      fail('"target" must be an object with a value');
+    }
+    if (typeof t4.value !== "number" || !Number.isFinite(t4.value)) {
+      fail("target.value must be a number");
+    }
+    if (Math.abs(t4.value) > MAX_VALUE) {
+      fail(`target.value is beyond \xB1${MAX_VALUE}`);
+    }
+    const as = t4.as ?? "level";
+    if (as !== "level" && as !== "pace") {
+      fail(`target.as ${JSON.stringify(as)} isn't "level" or "pace"`);
+    }
+    if (as === "pace" && horizontal) {
+      fail('a "pace" target needs an upright chart, not a horizontal one');
+    }
+    target = { value: t4.value, label: text(t4.label, "target.label"), as };
+  }
+  const scale = def.scale ?? "linear";
+  if (scale !== "linear" && scale !== "log") {
+    fail(`scale ${JSON.stringify(scale)} isn't "linear" or "log"`);
+  }
+  if (scale === "log") {
+    if (chart !== "line") fail('a "log" scale is for line charts');
+    rows.forEach(
+      (row, i2) => row.values.forEach((value2, j2) => {
+        if (value2 !== null && value2 <= 0) {
+          fail(
+            `a "log" scale needs values above 0, and row ${i2 + 1} value ${j2 + 1} is ${value2}`
+          );
+        }
+      })
+    );
+    if (target && target.value <= 0) {
+      fail('a "log" scale needs a target above 0');
+    }
+  }
   const roughness = def.roughness ?? 1.5;
   if (typeof roughness !== "number" || !Number.isFinite(roughness)) {
     fail("roughness must be a number");
@@ -1811,6 +2081,9 @@ function readChartDef(input) {
     yLabel: text(def.yLabel, "yLabel"),
     series,
     rows,
+    cumulative,
+    target,
+    scale,
     roughness: Math.min(Math.max(roughness, 0), 4),
     fill,
     seed,
@@ -1840,6 +2113,15 @@ function tickFormatter(scale, count, unit2 = "") {
   const abbreviated = format(`.${precisionRound(step, max2)}~s`);
   return (value2) => tidy(abbreviated(value2)) + unit2;
 }
+function logTickFormatter(unit2 = "") {
+  const big = format("~s");
+  const plain = format(",~r");
+  const tiny = format("~e");
+  return (value2) => {
+    const label = value2 >= 1e4 ? big(value2) : value2 >= 1e-3 ? plain(value2) : tiny(value2);
+    return tidy(label) + unit2;
+  };
+}
 var valueFormat = new Intl.NumberFormat(void 0, {
   maximumFractionDigits: 6
 });
@@ -1864,7 +2146,13 @@ var APP_SERIES_COLORS = [
   // green
 ];
 var CLASS_SERIES = 4;
-var APP_INKS = { ink: "black", grid: "#ddd", zero: "#555", paper: "white" };
+var APP_INKS = {
+  ink: "black",
+  grid: "#ddd",
+  zero: "#555",
+  paper: "white",
+  target: "#444"
+};
 var APP_FONT_FAMILY = "Shantell Sans, cursive";
 var seriesInk = (index) => `s${index}`;
 var seriesColors = (palette) => palette === "app" ? APP_SERIES_COLORS.length : CLASS_SERIES;
@@ -1891,12 +2179,28 @@ function fittedDomain(values) {
   const hi = max(values);
   if (lo === void 0 || hi === void 0) return [0, 10];
   const pad = lo === hi ? Math.abs(lo) * 0.1 || 1 : (hi - lo) * 0.1;
-  return [lo - pad, hi + pad];
+  return [
+    lo >= 0 && hi > 0 ? Math.max(0, lo - pad) : lo - pad,
+    hi <= 0 && lo < 0 ? Math.min(0, hi + pad) : hi + pad
+  ];
+}
+var present = (values) => values.filter((v2) => v2 !== null);
+function runningTotals(rows) {
+  const totals = [];
+  return rows.map((row) => ({
+    ...row,
+    values: row.values.map((value2, s2) => {
+      if (value2 === null) return null;
+      totals[s2] = (totals[s2] ?? 0) + value2;
+      return totals[s2];
+    })
+  }));
 }
 function stackSegments(values) {
   let positive = 0;
   let negative = 0;
   return values.map((value2) => {
+    if (value2 === null) return { start: positive, end: positive };
     if (value2 >= 0) {
       const segment2 = { start: positive, end: positive + value2 };
       positive += value2;
@@ -1910,7 +2214,7 @@ function stackSegments(values) {
 function stackTotals(values) {
   let positive = 0;
   let negative = 0;
-  for (const value2 of values) {
+  for (const value2 of present(values)) {
     if (value2 >= 0) positive += value2;
     else negative += value2;
   }
@@ -2020,6 +2324,17 @@ function drawHorizontal(o2) {
       })
     );
   });
+  drawTarget({
+    chart,
+    sketch,
+    text: text2,
+    out,
+    plot,
+    valueScale,
+    centers,
+    horizontal: true,
+    fontSize: sizes.annotation
+  });
   const barOptions = (series, thickness, length) => {
     const roughness = chart.roughness * Math.min(1, thickness / 14);
     return {
@@ -2056,6 +2371,7 @@ function drawHorizontal(o2) {
     chart.rows.forEach((row, r2) => {
       const y2 = band2(String(r2)) ?? 0;
       row.values.forEach((value2, s2) => {
+        if (value2 === null) return;
         const w2 = Math.abs(valueScale(value2) - zeroX);
         if (w2 <= 0) return;
         out.push(
@@ -2226,7 +2542,7 @@ function drawLegend({
 
 // lib/chart/renderers/groupedBar.ts
 var groupedBar = {
-  yValues: (chart) => chart.rows.flatMap((r2) => r2.values),
+  yValues: (chart) => chart.rows.flatMap((r2) => present(r2.values)),
   zeroBaseline: true,
   draw(ctx) {
     const { sketch, out, plot, chart, yScale } = ctx;
@@ -2242,6 +2558,7 @@ var groupedBar = {
       const x0 = xScale(String(rowIdx));
       if (x0 === void 0) return;
       row.values.forEach((value2, seriesIdx) => {
+        if (value2 === null) return;
         const barHeight = Math.abs(yScale(value2) - y0);
         if (barHeight <= 0) return;
         out.push(
@@ -2269,7 +2586,7 @@ var groupedBar = {
 
 // lib/chart/renderers/line.ts
 var line = {
-  yValues: (chart) => chart.rows.flatMap((r2) => r2.values),
+  yValues: (chart) => chart.rows.flatMap((r2) => present(r2.values)),
   zeroBaseline: false,
   draw(ctx) {
     const { sketch, out, plot, chart, yScale } = ctx;
@@ -2279,20 +2596,35 @@ var line = {
     drawAxes(ctx, xCenters);
     chart.series.forEach((_2, seriesIdx) => {
       const ink = seriesInk(seriesIdx);
-      const points = chart.rows.map((row, i2) => [
-        xCenters[i2],
-        yScale(row.values[seriesIdx] ?? 0)
-      ]);
-      if (points.length > 1) {
+      const runs = [[]];
+      const points = chart.rows.map((row, i2) => {
+        const value2 = row.values[seriesIdx];
+        if (value2 === null) {
+          if (runs[runs.length - 1].length > 0) runs.push([]);
+          return null;
+        }
+        const point2 = [xCenters[i2], yScale(value2)];
+        runs[runs.length - 1].push(point2);
+        return point2;
+      });
+      runs.forEach((run, k2) => {
+        if (run.length < 2) return;
         out.push(
-          sketch.linearPath(`line-${seriesIdx}`, points, {
-            stroke: ink,
-            strokeWidth: 2.5,
-            roughness: chart.roughness * 0.8
-          })
+          // The first run keeps the key a whole line always had
+          sketch.linearPath(
+            k2 === 0 ? `line-${seriesIdx}` : `line-${seriesIdx}-${k2}`,
+            run,
+            {
+              stroke: ink,
+              strokeWidth: 2.5,
+              roughness: chart.roughness * 0.8
+            }
+          )
         );
-      }
-      points.forEach(([x2, y2], rowIdx) => {
+      });
+      points.forEach((point2, rowIdx) => {
+        if (!point2) return;
+        const [x2, y2] = point2;
         out.push(
           sketch.circle(`point-${seriesIdx}-${rowIdx}`, x2, y2, 10, {
             fill: ink,
@@ -3430,7 +3762,9 @@ var Sketch = class {
           d: d2,
           ...paint(o2.stroke, "stroke"),
           "stroke-width": `${o2.strokeWidth}`,
-          fill: "none"
+          fill: "none",
+          // Only dashed lines carry it, so solid ones read as they always did
+          ...o2.strokeLineDash?.length ? { "stroke-dasharray": o2.strokeLineDash.join(" ") } : {}
         });
     }
   }
@@ -3466,16 +3800,18 @@ var APP_FONT_SIZES = {
   category: 14,
   axisTitle: 16,
   title: 20,
-  legend: 13
+  legend: 13,
+  annotation: 13
 };
 var ROLE_CLASSES = {
   tick: "fig-axis",
   category: "sk-cat",
   axisTitle: "sk-axis-title",
   title: "sk-title",
-  legend: "sk-key"
+  legend: "sk-key",
+  annotation: "sk-annot"
 };
-var FILLED = ["tick", "category", "legend"];
+var FILLED = ["tick", "category", "legend", "annotation"];
 function textMaker(palette, sizes, fontFamily) {
   return (role, lead, content, trail = {}) => {
     const style = palette === "app" ? {
@@ -3561,8 +3897,42 @@ function readOptions(opts) {
     precision
   };
 }
+function linearAxis(values, zeroBaseline, unit2) {
+  const yScale = linear2().domain(
+    zeroBaseline ? paddedDomain(values) : fittedDomain(values)
+  );
+  if (!zeroBaseline) {
+    yScale.nice(Y_TICK_COUNT);
+  } else if (yScale.domain()[0] < 0) {
+    const [lo, hi] = yScale.domain();
+    yScale.domain([
+      Math.min(lo, yScale.copy().nice(Y_TICK_COUNT).domain()[0]),
+      hi
+    ]);
+  }
+  return {
+    yScale,
+    yTicks: yScale.ticks(Y_TICK_COUNT),
+    formatTick: tickFormatter(yScale, Y_TICK_COUNT, unit2)
+  };
+}
+function logAxis(values, unit2) {
+  const lo = values.length ? Math.min(...values) : 1;
+  const hi = values.length ? Math.max(...values) : 100;
+  const yScale = log().domain(lo === hi ? [lo / 10, hi * 10] : [lo, hi]).nice();
+  const [a2, b2] = yScale.domain().map((v2) => Math.round(Math.log10(v2)));
+  const every = Math.max(1, Math.ceil((b2 - a2) / (Y_TICK_COUNT + 1)));
+  const yTicks = [];
+  for (let k2 = a2; k2 <= b2; k2 += every) yTicks.push(10 ** k2);
+  return {
+    yScale,
+    yTicks,
+    formatTick: logTickFormatter(unit2)
+  };
+}
 function renderTree(def, opts = {}) {
-  const chart = readChartDef(def);
+  const read = readChartDef(def);
+  const chart = read.cumulative ? { ...read, rows: runningTotals(read.rows) } : read;
   const { width, height, palette, fontFamily, charWidth, sizes, precision } = readOptions(opts);
   const showTitle = (opts.title ?? true) && chart.title !== "";
   const showLegend = opts.legend ?? true;
@@ -3580,21 +3950,8 @@ function renderTree(def, opts = {}) {
   });
   const num = (value2) => formatNumber(value2, precision);
   const renderer = renderers[chart.chart];
-  const values = renderer.yValues(chart);
-  const yScale = linear2().domain(
-    renderer.zeroBaseline ? paddedDomain(values) : fittedDomain(values)
-  );
-  if (!renderer.zeroBaseline) {
-    yScale.nice(Y_TICK_COUNT);
-  } else if (yScale.domain()[0] < 0) {
-    const [lo, hi] = yScale.domain();
-    yScale.domain([
-      Math.min(lo, yScale.copy().nice(Y_TICK_COUNT).domain()[0]),
-      hi
-    ]);
-  }
-  const yTicks = yScale.ticks(Y_TICK_COUNT);
-  const formatTick = tickFormatter(yScale, Y_TICK_COUNT, chart.unit);
+  const values = [...renderer.yValues(chart), ...targetValues(chart)];
+  const { yScale, yTicks, formatTick } = chart.scale === "log" ? logAxis(values, chart.unit) : linearAxis(values, renderer.zeroBaseline, chart.unit);
   const colors = seriesColors(palette);
   const hachureAngle = (series) => -41 + 60 * Math.floor(series / colors);
   const sketch = new Sketch(chart.seed, palette, precision);

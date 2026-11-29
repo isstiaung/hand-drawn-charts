@@ -3,25 +3,28 @@
 import { useEffect, useRef, useState } from "react";
 import { useChartStore } from "@/lib/store";
 
+const show = (value: number | null) => (value === null ? "" : String(value));
+
 /**
- * Number input that keeps its raw text while focused, so clearing a cell
- * or typing "-" doesn't snap to 0 mid-edit. Commits every valid parse and
- * normalizes back to the stored value on blur.
+ * Number input that keeps its raw text while focused, so typing "-" doesn't
+ * snap to 0 mid-edit. Commits every valid parse; clearing the cell commits
+ * an empty one (no value: nothing drawn for it). Normalizes back to the
+ * stored value on blur.
  */
 function NumberCell({
   value,
   onCommit,
   ariaLabel,
 }: {
-  value: number;
-  onCommit: (value: number) => void;
+  value: number | null;
+  onCommit: (value: number | null) => void;
   ariaLabel: string;
 }) {
-  const [text, setText] = useState(String(value));
+  const [text, setText] = useState(show(value));
   const focused = useRef(false);
 
   useEffect(() => {
-    if (!focused.current) setText(String(value));
+    if (!focused.current) setText(show(value));
   }, [value]);
 
   return (
@@ -36,10 +39,14 @@ function NumberCell({
       }}
       onBlur={() => {
         focused.current = false;
-        setText(String(value));
+        setText(show(value));
       }}
       onChange={(e) => {
         setText(e.target.value);
+        if (e.target.value.trim() === "") {
+          onCommit(null);
+          return;
+        }
         const parsed = parseFloat(e.target.value);
         if (Number.isFinite(parsed)) onCommit(parsed);
       }}

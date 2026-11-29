@@ -25,7 +25,18 @@ export interface ChartDef {
   /** Names the values' axis: the left, or along the bottom when horizontal */
   yLabel?: string;
   series: string[];
-  rows: { label: string; values: number[] }[];
+  /** A null value draws nothing, but its row keeps its place on the axis */
+  rows: { label: string; values: (number | null)[] }[];
+  /** Draw each series as its running total down the rows (nulls add nothing) */
+  cumulative?: boolean;
+  /**
+   * A dashed reference line: "level" (default) across the plot at `value`;
+   * "pace" rising from 0 to `value` over the rows, as a target's pace would
+   * (upright charts only). `label` is written beside it.
+   */
+  target?: { value: number; label?: string; as?: "level" | "pace" };
+  /** "log" spaces values by order of magnitude (line charts, values above 0) */
+  scale?: "linear" | "log";
   /** roughjs roughness, 0 to 4 */
   roughness?: number;
   fill?: FillStyle;
@@ -46,7 +57,10 @@ export interface Chart {
   xLabel: string;
   yLabel: string;
   series: string[];
-  rows: { label: string; values: number[] }[];
+  rows: { label: string; values: (number | null)[] }[];
+  cumulative: boolean;
+  target: { value: number; label: string; as: "level" | "pace" } | null;
+  scale: "linear" | "log";
   roughness: number;
   fill: FillStyle;
   seed: number;
@@ -87,7 +101,8 @@ export function readChartDef(input: unknown): Chart {
     );
   }
   const horizontal = def.horizontal ?? false;
-  if (typeof horizontal !== "boolean") fail('"horizontal" must be true or false');
+  if (typeof horizontal !== "boolean")
+    fail('"horizontal" must be true or false');
   if (horizontal && chart === "line") {
     fail('"horizontal" applies to bar charts, not line charts');
   }
@@ -113,6 +128,7 @@ export function readChartDef(input: unknown): Chart {
       fail(`${name} needs ${series.length} values, one per series`);
     }
     const values = r.values.map((value: unknown, j) => {
+      if (value === null) return null;
       if (typeof value !== "number" || !Number.isFinite(value)) {
         fail(`${name}: value ${j + 1} isn't a number`);
       }
@@ -123,6 +139,54 @@ export function readChartDef(input: unknown): Chart {
     });
     return { label, values };
   });
+
+  const cumulative = def.cumulative ?? false;
+  if (typeof cumulative !== "boolean") {
+    fail('"cumulative" must be true or false');
+  }
+
+  let target: Chart["target"] = null;
+  if (def.target !== undefined) {
+    const t = def.target as Record<string, unknown> | null;
+    if (!t || typeof t !== "object" || Array.isArray(t)) {
+      fail('"target" must be an object with a value');
+    }
+    if (typeof t.value !== "number" || !Number.isFinite(t.value)) {
+      fail("target.value must be a number");
+    }
+    if (Math.abs(t.value) > MAX_VALUE) {
+      fail(`target.value is beyond ±${MAX_VALUE}`);
+    }
+    const as = t.as ?? "level";
+    if (as !== "level" && as !== "pace") {
+      fail(`target.as ${JSON.stringify(as)} isn't "level" or "pace"`);
+    }
+    if (as === "pace" && horizontal) {
+      fail('a "pace" target needs an upright chart, not a horizontal one');
+    }
+    target = { value: t.value, label: text(t.label, "target.label"), as };
+  }
+
+  const scale = def.scale ?? "linear";
+  if (scale !== "linear" && scale !== "log") {
+    fail(`scale ${JSON.stringify(scale)} isn't "linear" or "log"`);
+  }
+  if (scale === "log") {
+    // Bars measure from zero, which a log axis doesn't have
+    if (chart !== "line") fail('a "log" scale is for line charts');
+    rows.forEach((row, i) =>
+      row.values.forEach((value, j) => {
+        if (value !== null && value <= 0) {
+          fail(
+            `a "log" scale needs values above 0, and row ${i + 1} value ${j + 1} is ${value}`
+          );
+        }
+      })
+    );
+    if (target && target.value <= 0) {
+      fail('a "log" scale needs a target above 0');
+    }
+  }
 
   const roughness = def.roughness ?? 1.5;
   if (typeof roughness !== "number" || !Number.isFinite(roughness)) {
@@ -141,6 +205,9 @@ export function readChartDef(input: unknown): Chart {
     yLabel: text(def.yLabel, "yLabel"),
     series,
     rows,
+    cumulative,
+    target,
+    scale,
     roughness: Math.min(Math.max(roughness, 0), 4),
     fill: fill as FillStyle,
     seed,
