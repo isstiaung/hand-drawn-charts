@@ -109,9 +109,15 @@ When you add a flow, keep to the pattern:
 Left implicit on purpose, because each is two states, local, and nothing
 waits on it: a number cell's raw text while focused (`DataTable.tsx`), the
 cached font for exports (`lib/export.ts`), chart measuring
-(`useChartDimensions.ts`), the drag-over highlight, and the export menu
+(`useChartDimensions.ts`), the drag-over highlight, the export menu
 (it opens while focus is inside it, in CSS: `.dropdown` in
-`app/globals.css`).
+`app/globals.css`), and My Charts' ask-before-delete
+(`components/ChartLibrary.tsx`).
+
+My Charts (`lib/library.ts`) keeps every chart in this browser. The open
+chart still lives in the chart store; its entry is kept in step with it,
+and switching charts clears undo, so undo never crosses charts. A shared
+link opens as a new chart rather than replacing the open one.
 
 ## Driving the app in a browser
 

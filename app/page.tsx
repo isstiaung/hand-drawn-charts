@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { hydrateLibrary } from "@/lib/library";
 import { hydrateChartStore } from "@/lib/store";
 import ChartEditor from "@/components/ChartEditor";
 
@@ -9,6 +10,8 @@ export default function Home() {
 
   useEffect(() => {
     hydrateChartStore()
+      // The list of charts files the open one, so it loads second
+      .then(hydrateLibrary)
       // A save that can't be read leaves the sample chart; never stay on the
       // spinner
       .catch((err) => console.error("Couldn't load the saved chart:", err))

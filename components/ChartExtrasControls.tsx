@@ -87,7 +87,7 @@ export default function ChartExtrasControls() {
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex items-center gap-2 text-sm cursor-pointer">
+      <label className="flex items-center gap-2 text-sm min-h-6 cursor-pointer">
         <input
           type="checkbox"
           checked={cumulative}
@@ -99,7 +99,7 @@ export default function ChartExtrasControls() {
 
       <div>
         <label
-          className={`flex items-center gap-2 text-sm ${isLine ? "cursor-pointer" : "opacity-50"}`}
+          className={`flex items-center gap-2 text-sm min-h-6 ${isLine ? "cursor-pointer" : "opacity-50"}`}
           title={
             isLine
               ? "Space values by order of magnitude"

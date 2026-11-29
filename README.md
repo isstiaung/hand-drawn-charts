@@ -55,6 +55,12 @@ Every chart image on this page was drawn by the project's own renderer
 - Drawn in [Shantell Sans](https://shantellsans.com), free to use anywhere,
   or xkcd Script for non-commercial charts.
 
+**Keeping them**
+
+- My Charts keeps every chart in your browser, each saved as you go and
+  named by its title. Open, duplicate or delete them; a shared link opens
+  as a new one, so the chart you had is never replaced.
+
 **Getting it out**
 
 - PNG (at 2×), JPEG, or a true vector SVG with the font embedded, named after
