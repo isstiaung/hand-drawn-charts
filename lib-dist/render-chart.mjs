@@ -1751,6 +1751,26 @@ function log() {
   return scale;
 }
 
+// lib/types.ts
+var CHART_TYPES = [
+  "grouped-bar",
+  "stacked-bar",
+  "line",
+  "donut",
+  "waffle"
+];
+var PART_CHARTS = ["donut", "waffle"];
+var isPartChart = (chart) => PART_CHARTS.includes(chart);
+var FILL_STYLES = [
+  "hachure",
+  "solid",
+  "zigzag",
+  "cross-hatch",
+  "dots",
+  "dashed",
+  "zigzag-line"
+];
+
 // lib/chart/target.ts
 var LINE = {
   stroke: "target",
@@ -1941,18 +1961,6 @@ function drawAxes(ctx, xCenters) {
   });
 }
 
-// lib/types.ts
-var CHART_TYPES = ["grouped-bar", "stacked-bar", "line"];
-var FILL_STYLES = [
-  "hachure",
-  "solid",
-  "zigzag",
-  "cross-hatch",
-  "dots",
-  "dashed",
-  "zigzag-line"
-];
-
 // lib/chart/def.ts
 var CHART_DEF_VERSION = 1;
 var MAX_VALUE = 1e15;
@@ -2115,6 +2123,26 @@ function readChartDef(input) {
         fail(`a "log" scale needs note ${i2 + 1}'s value above 0`);
       }
     });
+  }
+  if (isPartChart(chart)) {
+    rows.forEach(
+      (row, i2) => row.values.forEach((value2, j2) => {
+        if (value2 !== null && value2 < 0) {
+          fail(
+            `a ${chart} needs parts of 0 or more, and row ${i2 + 1} value ${j2 + 1} is ${value2}`
+          );
+        }
+      })
+    );
+    for (const [field, set] of [
+      ["horizontal", horizontal],
+      ["cumulative", cumulative],
+      ["target", target !== null],
+      ["notes", notes.length > 0],
+      ["scale", scale !== "linear"]
+    ]) {
+      if (set) fail(`"${field}" doesn't apply to a ${chart}`);
+    }
   }
   const roughness = def.roughness ?? 1.5;
   if (typeof roughness !== "number" || !Number.isFinite(roughness)) {
@@ -2951,6 +2979,178 @@ function drawNotes(o2) {
       );
     }
   });
+}
+
+// lib/chart/parts.ts
+var CELLS = 100;
+function cellCounts(values, cells = CELLS) {
+  const parts = values.map((v2) => v2 !== null && v2 > 0 ? v2 : 0);
+  const total = parts.reduce((a2, b2) => a2 + b2, 0);
+  if (total <= 0) return parts.map(() => 0);
+  const exact = parts.map((v2) => v2 / total * cells);
+  const counts = exact.map(Math.floor);
+  let left = cells - counts.reduce((a2, b2) => a2 + b2, 0);
+  const order = exact.map((v2, i2) => [v2 - Math.floor(v2), i2]).sort((a2, b2) => b2[0] - a2[0] || a2[1] - b2[1]);
+  for (const [, i2] of order) {
+    if (left <= 0) break;
+    if (parts[i2] > 0) {
+      counts[i2]++;
+      left--;
+    }
+  }
+  return counts;
+}
+function drawParts(o2) {
+  const { chart, sketch, text: text2, out, sizes, num } = o2;
+  const wholes = chart.series.length;
+  const nameBand = wholes > 1 ? Math.round(sizes.category * 2) : 0;
+  const top = o2.top;
+  const bottom = o2.height - 8 - nameBand;
+  const columnWidth = (o2.width - 20) / wholes;
+  const size = Math.min(columnWidth, bottom - top) * 0.9;
+  if (!(size > 0)) {
+    throw new RangeError(
+      `Chart: ${o2.width} \xD7 ${o2.height} leaves no room to plot`
+    );
+  }
+  const outlines = chart.rows.map(() => []);
+  const boxes = chart.rows.map(() => ({
+    x0: Infinity,
+    y0: Infinity,
+    x1: -Infinity,
+    y1: -Infinity
+  }));
+  const grow = (part, x2, y2) => {
+    const b2 = boxes[part];
+    b2.x0 = Math.min(b2.x0, x2);
+    b2.y0 = Math.min(b2.y0, y2);
+    b2.x1 = Math.max(b2.x1, x2);
+    b2.y1 = Math.max(b2.y1, y2);
+  };
+  const path = (points) => `M${points.map(([x2, y2]) => `${num(x2)} ${num(y2)}`).join("L")}Z`;
+  chart.series.forEach((name, s2) => {
+    const cx = 10 + columnWidth * (s2 + 0.5);
+    const cy = (top + bottom) / 2;
+    const values = chart.rows.map((row) => row.values[s2]);
+    const group = [];
+    if (chart.chart === "waffle") {
+      const counts = cellCounts(values);
+      const cell = size / 10;
+      const gap = cell * 0.14;
+      const left = cx - size / 2;
+      const upper = cy - size / 2;
+      let n2 = 0;
+      counts.forEach((count, part) => {
+        for (let k2 = 0; k2 < count; k2++, n2++) {
+          const x2 = left + n2 % 10 * cell + gap / 2;
+          const y2 = upper + Math.floor(n2 / 10) * cell + gap / 2;
+          const w2 = cell - gap;
+          group.push(
+            sketch.rectangle(`cell-${s2}-${n2}`, x2, y2, w2, w2, {
+              fill: seriesInk(part),
+              fillStyle: "solid",
+              roughness: chart.roughness * 0.4,
+              stroke: "ink",
+              strokeWidth: 0.75
+            })
+          );
+          const corners = [
+            [x2, y2],
+            [x2 + w2, y2],
+            [x2 + w2, y2 + w2],
+            [x2, y2 + w2]
+          ];
+          outlines[part].push(path(corners));
+          corners.forEach(([px, py]) => grow(part, px, py));
+        }
+      });
+    } else {
+      const total = values.reduce((a2, v2) => a2 + (v2 ?? 0), 0);
+      const outer = size / 2 * 0.78;
+      const inner = outer * 0.55;
+      if (total <= 0) {
+        group.push(
+          sketch.circle(`ring-${s2}-out`, cx, cy, outer * 2, {
+            stroke: "ink",
+            strokeWidth: 1.5,
+            roughness: chart.roughness * 0.6
+          }),
+          sketch.circle(`ring-${s2}-in`, cx, cy, inner * 2, {
+            stroke: "ink",
+            strokeWidth: 1.5,
+            roughness: chart.roughness * 0.6
+          })
+        );
+      }
+      let start = -Math.PI / 2;
+      values.forEach((value2, part) => {
+        if (value2 === null || value2 <= 0 || total <= 0) return;
+        const angle = value2 / total * Math.PI * 2;
+        const steps = Math.max(2, Math.ceil(angle / (Math.PI / 36)));
+        const arc = (radius, from, to) => Array.from({ length: steps + 1 }, (_2, i2) => {
+          const t4 = from + (to - from) * i2 / steps;
+          return [cx + radius * Math.cos(t4), cy + radius * Math.sin(t4)];
+        });
+        const points = [
+          ...arc(outer, start, start + angle),
+          ...arc(inner, start + angle, start)
+        ];
+        group.push(
+          sketch.polygon(`slice-${s2}-${part}`, points, {
+            fill: seriesInk(part),
+            fillStyle: chart.fill,
+            roughness: chart.roughness * 0.7,
+            stroke: "ink",
+            strokeWidth: 1.5,
+            hachureAngle: o2.hachureAngle(part)
+          })
+        );
+        outlines[part].push(path(points));
+        points.forEach(([px, py]) => grow(part, px, py));
+        const share = value2 / total;
+        if (share >= 0.03) {
+          const mid = start + angle / 2;
+          const r2 = outer + sizes.tick * 0.9;
+          const cos = Math.cos(mid);
+          group.push(
+            text2(
+              "tick",
+              {
+                x: cx + r2 * cos,
+                y: cy + r2 * Math.sin(mid) + sizes.tick * 0.35,
+                "text-anchor": cos > 0.2 ? "start" : cos < -0.2 ? "end" : "middle"
+              },
+              `${Math.round(share * 100)}%`
+            )
+          );
+        }
+        start += angle;
+      });
+    }
+    out.push(el("g", { class: "sk-slice" }, group));
+    if (wholes > 1) {
+      out.push(
+        text2(
+          "category",
+          { x: cx, y: o2.height - 8, "text-anchor": "middle" },
+          name
+        )
+      );
+    }
+  });
+  const slots = chart.rows.map((row, part) => {
+    const b2 = boxes[part];
+    const empty = !Number.isFinite(b2.x0);
+    return {
+      label: row.label,
+      x: empty ? 0 : b2.x0,
+      width: empty ? 0 : b2.x1 - b2.x0,
+      top: empty ? 0 : b2.y0,
+      bottom: empty ? 0 : b2.y1,
+      d: outlines[part].join("")
+    };
+  });
+  return { slots };
 }
 
 // node_modules/roughjs/bundled/rough.esm.js
@@ -4060,6 +4260,9 @@ var Sketch = class {
       (o2) => this.generator.circle(x2, y2, diameter, o2)
     );
   }
+  polygon(key, points, options) {
+    return this.draw(key, options, (o2) => this.generator.polygon(points, o2));
+  }
   curve(key, points, options) {
     return this.draw(key, options, (o2) => this.generator.curve(points, o2));
   }
@@ -4219,10 +4422,67 @@ function renderTree(def, opts = {}) {
   };
   const L2 = layoutFor(sizes, {
     title: showTitle,
-    xTitle: (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
-    yTitle: (chart.horizontal ? chart.xLabel : chart.yLabel) !== ""
+    xTitle: !isPartChart(chart.chart) && (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
+    yTitle: !isPartChart(chart.chart) && (chart.horizontal ? chart.xLabel : chart.yLabel) !== ""
   });
   const num = (value2) => formatNumber(value2, precision);
+  const colors = seriesColors(palette);
+  const hachureAngle = (series) => -41 + 60 * Math.floor(series / colors);
+  const sketch = new Sketch(chart.seed, palette, precision);
+  const text2 = textMaker(palette, sizes, fontFamily);
+  const out = [];
+  const finish = (slots2, axisTitles2, legendLabels, legendFill) => {
+    if (showTitle) {
+      out.push(
+        text2(
+          "title",
+          { x: width / 2, y: L2.titleBaseline, "text-anchor": "middle" },
+          chart.title,
+          { "font-weight": "bold" }
+        )
+      );
+    }
+    out.push(...axisTitles2);
+    let fullHeight = height;
+    if (showLegend) {
+      const legend = drawLegend({
+        sketch,
+        text: text2,
+        labels: legendLabels,
+        labelWidths: measure(legendLabels, sizes.legend),
+        x: width / 2,
+        y: height + 5,
+        maxWidth: width - 20,
+        fillStyle: legendFill,
+        roughness: chart.roughness,
+        hachureAngle,
+        num
+      });
+      if (legend.node) out.push(legend.node);
+      fullHeight = height + legend.height + 10;
+    }
+    return { width, height: fullHeight, nodes: out, slots: slots2 };
+  };
+  if (isPartChart(chart.chart)) {
+    const { slots: slots2 } = drawParts({
+      chart,
+      width,
+      height,
+      top: L2.top,
+      sizes,
+      sketch,
+      text: text2,
+      out,
+      hachureAngle,
+      num
+    });
+    return finish(
+      slots2,
+      [],
+      chart.rows.map((r2) => r2.label),
+      chart.chart === "waffle" ? "solid" : chart.fill
+    );
+  }
   const renderer = renderers[chart.chart];
   const values = [
     ...renderer.yValues(chart),
@@ -4230,11 +4490,6 @@ function renderTree(def, opts = {}) {
     ...chart.notes.flatMap((n2) => n2.value === null ? [] : [n2.value])
   ];
   const { yScale, yTicks, formatTick } = chart.scale === "log" ? logAxis(values, chart.unit) : linearAxis(values, renderer.zeroBaseline, chart.unit);
-  const colors = seriesColors(palette);
-  const hachureAngle = (series) => -41 + 60 * Math.floor(series / colors);
-  const sketch = new Sketch(chart.seed, palette, precision);
-  const text2 = textMaker(palette, sizes, fontFamily);
-  const out = [];
   const drawVertical = () => {
     const tickLabelWidth = Math.max(
       0,
@@ -4352,36 +4607,7 @@ function renderTree(def, opts = {}) {
     fontSize: sizes.annotation,
     halo: palette === "app"
   });
-  if (showTitle) {
-    out.push(
-      text2(
-        "title",
-        { x: width / 2, y: L2.titleBaseline, "text-anchor": "middle" },
-        chart.title,
-        { "font-weight": "bold" }
-      )
-    );
-  }
-  out.push(...axisTitles);
-  let fullHeight = height;
-  if (showLegend) {
-    const legend = drawLegend({
-      sketch,
-      text: text2,
-      labels: chart.series,
-      labelWidths: measure(chart.series, sizes.legend),
-      x: width / 2,
-      y: height + 5,
-      maxWidth: width - 20,
-      fillStyle: chart.fill,
-      roughness: chart.roughness,
-      hachureAngle,
-      num
-    });
-    if (legend.node) out.push(legend.node);
-    fullHeight = height + legend.height + 10;
-  }
-  return { width, height: fullHeight, nodes: out, slots };
+  return finish(slots, axisTitles, chart.series, chart.fill);
 }
 function renderChart(def, opts = {}) {
   const precision = opts.precision ?? 2;
@@ -4396,7 +4622,8 @@ function renderChart(def, opts = {}) {
       x: round2(slot.x),
       width: round2(slot.width),
       top: round2(slot.top),
-      bottom: round2(slot.bottom)
+      bottom: round2(slot.bottom),
+      ...slot.d === void 0 ? {} : { d: slot.d }
     }))
   };
 }

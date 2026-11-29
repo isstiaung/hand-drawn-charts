@@ -1,6 +1,7 @@
 import {
   CHART_TYPES,
   FILL_STYLES,
+  isPartChart,
   type ChartType,
   type FillStyle,
 } from "../types";
@@ -263,6 +264,28 @@ export function readChartDef(input: unknown): Chart {
         fail(`a "log" scale needs note ${i + 1}'s value above 0`);
       }
     });
+  }
+
+  // A whole's parts can't be negative, and have no axis to put options on
+  if (isPartChart(chart as ChartType)) {
+    rows.forEach((row, i) =>
+      row.values.forEach((value, j) => {
+        if (value !== null && value < 0) {
+          fail(
+            `a ${chart} needs parts of 0 or more, and row ${i + 1} value ${j + 1} is ${value}`
+          );
+        }
+      })
+    );
+    for (const [field, set] of [
+      ["horizontal", horizontal],
+      ["cumulative", cumulative],
+      ["target", target !== null],
+      ["notes", notes.length > 0],
+      ["scale", scale !== "linear"],
+    ] as const) {
+      if (set) fail(`"${field}" doesn't apply to a ${chart}`);
+    }
   }
 
   const roughness = def.roughness ?? 1.5;

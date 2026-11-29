@@ -1,6 +1,7 @@
 "use client";
 
 import { useChartStore } from "@/lib/store";
+import { isPartChart } from "@/lib/types";
 import DebouncedInput from "./DebouncedInput";
 
 /**
@@ -14,6 +15,19 @@ export default function NotesEditor() {
   const addNote = useChartStore((s) => s.addNote);
   const updateNote = useChartStore((s) => s.updateNote);
   const deleteNote = useChartStore((s) => s.deleteNote);
+  const parts = useChartStore((s) => isPartChart(s.chartType));
+
+  if (parts) {
+    return (
+      <div className="flex flex-col gap-1">
+        <h2 className="text-sm font-bold">Notes</h2>
+        <p className="text-xs text-base-content/70">
+          Notes point at bars and lines; a donut or waffle doesn&apos;t show
+          them. Yours are kept for when you switch back.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">

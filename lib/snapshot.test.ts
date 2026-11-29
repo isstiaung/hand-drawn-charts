@@ -214,3 +214,17 @@ describe("notes in saves, links and blog figures", () => {
     ).toEqual([{ row: 1, series: 1, text: "yes" }]);
   });
 });
+
+describe("part charts", () => {
+  it("write no axis options into their definition", () => {
+    expect(
+      chartExtras({
+        ...defaultSnapshot,
+        chartType: "donut",
+        cumulative: true,
+        target: { value: 5, label: "", as: "level" },
+        notes: [{ row: 0, series: 0, text: "x" }],
+      })
+    ).toEqual({});
+  });
+});
