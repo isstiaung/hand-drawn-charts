@@ -5,6 +5,7 @@ import { tooltipHidden, tooltipTransition } from "@/lib/machines/tooltip";
 import { useChartStore } from "@/lib/store";
 import { useChartDimensions } from "./charts/shared/useChartDimensions";
 import { fontStack } from "@/lib/fonts";
+import { isHorizontal } from "@/lib/snapshot";
 import type { ChartFont } from "@/lib/types";
 import { formatValue } from "@/lib/chart/format";
 import RoughChart from "./charts/RoughChart";
@@ -43,6 +44,7 @@ export default function ChartCanvas() {
   const shown = tooltipState.status === "shown";
 
   const chartType = useChartStore((s) => s.chartType);
+  const horizontal = useChartStore(isHorizontal);
   const rows = useChartStore((s) => s.rows);
   const seriesNames = useChartStore((s) => s.seriesNames);
   const title = useChartStore((s) => s.title);
@@ -88,6 +90,7 @@ export default function ChartCanvas() {
       {width > 0 && (
         <RoughChart
           chartType={chartType}
+          horizontal={horizontal}
           width={width}
           height={height}
           rows={rows}

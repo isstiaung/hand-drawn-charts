@@ -30,6 +30,8 @@ export const CHART_FONTS = ["shantell-sans", "xkcd"] as const;
 export type ChartFont = (typeof CHART_FONTS)[number];
 
 export interface ChartOptions {
+  /** Bars on their side; line charts ignore it */
+  horizontal: boolean;
   roughness: number;
   fillStyle: FillStyle;
   font: ChartFont;
@@ -53,6 +55,7 @@ export interface ChartStore extends ChartSnapshot {
   setXLabel: (xLabel: string) => void;
   setYLabel: (yLabel: string) => void;
   setChartType: (chartType: ChartType) => void;
+  setHorizontal: (horizontal: boolean) => void;
   setRoughness: (roughness: number) => void;
   setFillStyle: (fillStyle: FillStyle) => void;
   setFont: (font: ChartFont) => void;

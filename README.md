@@ -41,6 +41,7 @@ Every chart image on this page was drawn by the project's own renderer
 
 - Grouped bar, stacked bar and line charts. Bars start at zero, with negative
   values hanging below it; lines fit the axis to the data.
+- Bars can lie on their side, with long row labels written out down the left.
 - A roughness slider, seven fills, and 🎲 Re-roll for a fresh wobble. Strokes
   are seeded per shape, so the chart doesn't jitter while you type.
 - Big numbers abbreviate (`1.5M`), long labels slant, and the legend wraps.

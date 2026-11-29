@@ -3,6 +3,7 @@ import type { ChartType } from "../types";
 import { xLabelLayout } from "./axes";
 import { readChartDef } from "./def";
 import { tickFormatter } from "./format";
+import { drawHorizontal } from "./horizontal";
 import { drawLegend } from "./legend";
 import { APP_FONT_FAMILY, seriesColors, type Palette } from "./paint";
 import { groupedBar } from "./renderers/groupedBar";
@@ -177,10 +178,12 @@ export function renderTree(
       Number.isFinite(w) ? w : estimate([texts[i]], size)[0]
     );
   };
+  // The bottom title band names what runs along the bottom: the rows, or
+  // the values when the bars lie on their side
   const L = layoutFor(sizes, {
     title: showTitle,
-    xTitle: chart.xLabel !== "",
-    yTitle: chart.yLabel !== "",
+    xTitle: (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
+    yTitle: (chart.horizontal ? chart.xLabel : chart.yLabel) !== "",
   });
   const num = (value: number) => formatNumber(value, precision);
 
@@ -204,51 +207,6 @@ export function renderTree(
   const yTicks = yScale.ticks(Y_TICK_COUNT);
   const formatTick = tickFormatter(yScale, Y_TICK_COUNT, chart.unit);
 
-  // Widen the left margin to fit the y tick labels, so large numbers never
-  // run into the y axis title
-  const tickLabelWidth = Math.max(
-    0,
-    ...measure(yTicks.map(formatTick), sizes.tick)
-  );
-  const labels = chart.rows.map((r) => r.label);
-  const categoryCharWidth = charWidth * sizes.category;
-  let left = Math.max(
-    L.minLeft,
-    Math.ceil(L.yTitleSpace + tickLabelWidth + L.spacing.tickGap)
-  );
-  let plotWidth = width - left - L.right;
-  // Rotated x labels need extra room so they clear the axis title
-  let labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
-  if (labelLayout.rotate) {
-    // A label slanted at -30° reaches left of its row by cos 30° of its
-    // width, plus half its letter height (the top corner swings left too).
-    // Without a y title band to take that, the first one would run off the
-    // edge, so the margin grows to fit it. The first row sits at least half
-    // a band in (bands pad 0.3 of a step; points half a step).
-    const firstWidth =
-      Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
-    const reach =
-      firstWidth * Math.cos(Math.PI / 6) + 0.5 * 0.8 * sizes.category;
-    const firstOffset = (0.5 * plotWidth) / (labels.length + 0.3);
-    const needed = Math.ceil(reach - firstOffset + 2);
-    if (needed > left) {
-      left = needed;
-      plotWidth = width - left - L.right;
-      labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
-    }
-  }
-  const plot: Plot = {
-    left,
-    top: L.top,
-    width: plotWidth,
-    height: height - L.top - L.bottom - labelLayout.extraHeight,
-  };
-  // Written so NaN fails too
-  if (!(plot.width > 0 && plot.height > 0)) {
-    throw new RangeError(`Chart: ${width} × ${height} leaves no room to plot`);
-  }
-  yScale.range([plot.top + plot.height, plot.top]);
-
   // Series past the palette's colours reuse them, so their hatching turns
   const colors = seriesColors(palette);
   const hachureAngle = (series: number) =>
@@ -257,21 +215,130 @@ export function renderTree(
   const text = textMaker(palette, sizes, fontFamily);
   const out: SvgElement[] = [];
 
-  const xCenters = renderer.draw({
-    sketch,
-    out,
-    plot,
-    chart,
-    yScale,
-    yTicks,
-    formatTick,
-    rotateXLabels: labelLayout.rotate,
-    num,
-    text,
-    sizes,
-    spacing: L.spacing,
-    hachureAngle,
-  });
+  const drawVertical = () => {
+    // Widen the left margin to fit the y tick labels, so large numbers never
+    // run into the y axis title
+    const tickLabelWidth = Math.max(
+      0,
+      ...measure(yTicks.map(formatTick), sizes.tick)
+    );
+    const labels = chart.rows.map((r) => r.label);
+    const categoryCharWidth = charWidth * sizes.category;
+    let left = Math.max(
+      L.minLeft,
+      Math.ceil(L.yTitleSpace + tickLabelWidth + L.spacing.tickGap)
+    );
+    let plotWidth = width - left - L.right;
+    // Rotated x labels need extra room so they clear the axis title
+    let labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+    if (labelLayout.rotate) {
+      // A label slanted at -30° reaches left of its row by cos 30° of its
+      // width, plus half its letter height (the top corner swings left too).
+      // Without a y title band to take that, the first one would run off the
+      // edge, so the margin grows to fit it. The first row sits at least half
+      // a band in (bands pad 0.3 of a step; points half a step).
+      const firstWidth =
+        Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
+      const reach =
+        firstWidth * Math.cos(Math.PI / 6) + 0.5 * 0.8 * sizes.category;
+      const firstOffset = (0.5 * plotWidth) / (labels.length + 0.3);
+      const needed = Math.ceil(reach - firstOffset + 2);
+      if (needed > left) {
+        left = needed;
+        plotWidth = width - left - L.right;
+        labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+      }
+    }
+    const plot: Plot = {
+      left,
+      top: L.top,
+      width: plotWidth,
+      height: height - L.top - L.bottom - labelLayout.extraHeight,
+    };
+    // Written so NaN fails too
+    if (!(plot.width > 0 && plot.height > 0)) {
+      throw new RangeError(
+        `Chart: ${width} × ${height} leaves no room to plot`
+      );
+    }
+    yScale.range([plot.top + plot.height, plot.top]);
+
+    const xCenters = renderer.draw({
+      sketch,
+      out,
+      plot,
+      chart,
+      yScale,
+      yTicks,
+      formatTick,
+      rotateXLabels: labelLayout.rotate,
+      num,
+      text,
+      sizes,
+      spacing: L.spacing,
+      hachureAngle,
+    });
+
+    const axisTitles: SvgElement[] = [];
+    if (chart.xLabel) {
+      axisTitles.push(
+        text(
+          "axisTitle",
+          { x: width / 2, y: height - L.xTitleLift, "text-anchor": "middle" },
+          chart.xLabel
+        )
+      );
+    }
+    if (chart.yLabel) {
+      axisTitles.push(
+        text(
+          "axisTitle",
+          {
+            transform: "rotate(-90)",
+            x: -(height / 2),
+            y: L.yTitleBaseline,
+            "text-anchor": "middle",
+          },
+          chart.yLabel
+        )
+      );
+    }
+
+    // Rows are evenly spaced in every chart type
+    const n = xCenters.length;
+    const step = n > 1 ? (xCenters[n - 1] - xCenters[0]) / (n - 1) : plot.width;
+    const slots = xCenters.map((center, i) => {
+      const x = Math.max(center - step / 2, plot.left);
+      const right = Math.min(center + step / 2, plot.left + plot.width);
+      return {
+        label: chart.rows[i].label,
+        x,
+        width: right - x,
+        top: plot.top,
+        bottom: plot.top + plot.height,
+      };
+    });
+
+    return { slots, axisTitles };
+  };
+
+  const { slots, axisTitles } = chart.horizontal
+    ? drawHorizontal({
+        chart,
+        width,
+        height,
+        layout: L,
+        sizes,
+        sketch,
+        text,
+        out,
+        valueScale: yScale,
+        ticks: yTicks,
+        formatTick,
+        measure,
+        hachureAngle,
+      })
+    : drawVertical();
 
   if (showTitle) {
     out.push(
@@ -283,29 +350,7 @@ export function renderTree(
       )
     );
   }
-  if (chart.xLabel) {
-    out.push(
-      text(
-        "axisTitle",
-        { x: width / 2, y: height - L.xTitleLift, "text-anchor": "middle" },
-        chart.xLabel
-      )
-    );
-  }
-  if (chart.yLabel) {
-    out.push(
-      text(
-        "axisTitle",
-        {
-          transform: "rotate(-90)",
-          x: -(height / 2),
-          y: L.yTitleBaseline,
-          "text-anchor": "middle",
-        },
-        chart.yLabel
-      )
-    );
-  }
+  out.push(...axisTitles);
 
   let fullHeight = height;
   if (showLegend) {
@@ -326,21 +371,6 @@ export function renderTree(
     // The legend wraps to as many rows as it needs, below the chart
     fullHeight = height + legend.height + 10;
   }
-
-  // Rows are evenly spaced in every chart type
-  const n = xCenters.length;
-  const step = n > 1 ? (xCenters[n - 1] - xCenters[0]) / (n - 1) : plot.width;
-  const slots = xCenters.map((center, i) => {
-    const x = Math.max(center - step / 2, plot.left);
-    const right = Math.min(center + step / 2, plot.left + plot.width);
-    return {
-      label: chart.rows[i].label,
-      x,
-      width: right - x,
-      top: plot.top,
-      bottom: plot.top + plot.height,
-    };
-  });
 
   return { width, height: fullHeight, nodes: out, slots };
 }
