@@ -1,6 +1,6 @@
 import { CHART_DEF_VERSION, type ChartDef } from "./chart/def";
 import { slugify } from "./slug";
-import { chartExtras, isHorizontal } from "./snapshot";
+import { chartExtras, isHorizontal, rowsFor } from "./snapshot";
 import type { ChartSnapshot } from "./types";
 
 /**
@@ -35,7 +35,7 @@ export function toBlogFigure(chart: ChartSnapshot): BlogFigure {
     xLabel: chart.xLabel,
     yLabel: chart.yLabel,
     series: chart.seriesNames,
-    rows: chart.rows.map(({ label, values }) => ({ label, values })),
+    rows: rowsFor(chart.chartType, chart.rows),
     // Only what the chart uses, so a plain chart reads as before
     ...chartExtras(chart),
     roughness: chart.roughness,

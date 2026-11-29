@@ -18,12 +18,16 @@ import type { ChartRenderer, Plot, Spacing } from "./renderers/types";
 import { fittedDomain, paddedDomain, runningTotals } from "./scales";
 import { drawNotes } from "./notes";
 import { drawParts } from "./parts";
+import { drawTimeline } from "./timeline";
 import { Sketch } from "./sketch";
 import { targetValues } from "./target";
 import { APP_FONT_SIZES, textMaker, type FontSizes } from "./text";
 import { formatNumber, toMarkup, type SvgElement } from "./tree";
 
-const renderers: Record<Exclude<ChartType, PartChartType>, ChartRenderer> = {
+const renderers: Record<
+  Exclude<ChartType, PartChartType | "timeline">,
+  ChartRenderer
+> = {
   "grouped-bar": groupedBar,
   "stacked-bar": stackedBar,
   line,
@@ -249,10 +253,14 @@ export function renderTree(
     title: showTitle,
     xTitle:
       !isPartChart(chart.chart) &&
-      (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
+      (chart.horizontal || chart.chart === "timeline"
+        ? chart.yLabel
+        : chart.xLabel) !== "",
     yTitle:
       !isPartChart(chart.chart) &&
-      (chart.horizontal ? chart.xLabel : chart.yLabel) !== "",
+      (chart.horizontal || chart.chart === "timeline"
+        ? chart.xLabel
+        : chart.yLabel) !== "",
   });
   const num = (value: number) => formatNumber(value, precision);
 
@@ -305,6 +313,24 @@ export function renderTree(
 
     return { width, height: fullHeight, nodes: out, slots };
   };
+
+  // A timeline: spans along one axis, named inside; no legend
+  if (chart.chart === "timeline") {
+    const { slots, axisTitles } = drawTimeline({
+      chart,
+      width,
+      height,
+      layout: L,
+      sizes,
+      sketch,
+      text,
+      out,
+      measure,
+      hachureAngle,
+      halo: palette === "app",
+    });
+    return finish(slots, axisTitles, [], chart.fill);
+  }
 
   // A whole's parts: no axes, and the legend names the parts (rows)
   if (isPartChart(chart.chart)) {

@@ -33,8 +33,13 @@ export function version2Features(def: {
   rows?: unknown;
 }): string[] {
   const used: string[] = [];
-  if (def.chart === "donut" || def.chart === "waffle")
+  if (
+    def.chart === "donut" ||
+    def.chart === "waffle" ||
+    def.chart === "timeline"
+  ) {
     used.push(`a ${def.chart}`);
+  }
   if (def.horizontal === true) used.push('"horizontal"');
   if (def.cumulative === true) used.push('"cumulative"');
   if (def.target !== undefined) used.push('"target"');
@@ -72,8 +77,11 @@ export interface ChartDef {
   /** Names the values' axis: the left, or along the bottom when horizontal */
   yLabel?: string;
   series: string[];
-  /** A null value draws nothing, but its row keeps its place on the axis */
-  rows: { label: string; values: (number | null)[] }[];
+  /**
+   * A null value draws nothing, but its row keeps its place on the axis.
+   * In a timeline, `track` puts a row's span in a lane of its own name.
+   */
+  rows: { label: string; values: (number | null)[]; track?: string }[];
   /** Draw each series as its running total down the rows (nulls add nothing) */
   cumulative?: boolean;
   /**
@@ -120,7 +128,7 @@ export interface Chart {
   xLabel: string;
   yLabel: string;
   series: string[];
-  rows: { label: string; values: (number | null)[] }[];
+  rows: { label: string; values: (number | null)[]; track?: string }[];
   cumulative: boolean;
   target: { value: number; label: string; as: "level" | "pace" } | null;
   scale: "linear" | "log";
@@ -265,7 +273,12 @@ export function readChartDef(input: unknown): Chart {
       }
       return value;
     });
-    return { label, values };
+    if (r.track !== undefined && chart !== "timeline") {
+      fail(`${name}: "track" is for timelines`);
+    }
+    const track =
+      r.track === undefined ? undefined : text(r.track, `rows[${i}].track`);
+    return track === undefined ? { label, values } : { label, values, track };
   });
 
   const cumulative = def.cumulative ?? false;
@@ -348,6 +361,21 @@ export function readChartDef(input: unknown): Chart {
       ["scale", scale !== "linear"],
     ] as const) {
       if (set) fail(`"${field}" doesn't apply to a ${chart}`);
+    }
+  }
+
+  // A timeline: spans along one axis; a level target can mark "now"
+  if (chart === "timeline") {
+    for (const [field, set] of [
+      ["horizontal", horizontal],
+      ["cumulative", cumulative],
+      ["notes", notes.length > 0],
+      ["scale", scale !== "linear"],
+    ] as const) {
+      if (set) fail(`"${field}" doesn't apply to a timeline`);
+    }
+    if (target?.as === "pace") {
+      fail('a timeline\'s target is a level, not a "pace"');
     }
   }
 

@@ -1757,7 +1757,8 @@ var CHART_TYPES = [
   "stacked-bar",
   "line",
   "donut",
-  "waffle"
+  "waffle",
+  "timeline"
 ];
 var PART_CHARTS = ["donut", "waffle"];
 var isPartChart = (chart) => PART_CHARTS.includes(chart);
@@ -2024,8 +2025,9 @@ function drawAxes(ctx, xCenters) {
 var CHART_DEF_VERSION = 2;
 function version2Features(def) {
   const used = [];
-  if (def.chart === "donut" || def.chart === "waffle")
+  if (def.chart === "donut" || def.chart === "waffle" || def.chart === "timeline") {
     used.push(`a ${def.chart}`);
+  }
   if (def.horizontal === true) used.push('"horizontal"');
   if (def.cumulative === true) used.push('"cumulative"');
   if (def.target !== void 0) used.push('"target"');
@@ -2153,7 +2155,11 @@ function readChartDef(input) {
       }
       return value2;
     });
-    return { label, values };
+    if (r2.track !== void 0 && chart !== "timeline") {
+      fail(`${name}: "track" is for timelines`);
+    }
+    const track = r2.track === void 0 ? void 0 : text(r2.track, `rows[${i2}].track`);
+    return track === void 0 ? { label, values } : { label, values, track };
   });
   const cumulative = def.cumulative ?? false;
   if (typeof cumulative !== "boolean") {
@@ -2228,6 +2234,19 @@ function readChartDef(input) {
       ["scale", scale !== "linear"]
     ]) {
       if (set) fail(`"${field}" doesn't apply to a ${chart}`);
+    }
+  }
+  if (chart === "timeline") {
+    for (const [field, set] of [
+      ["horizontal", horizontal],
+      ["cumulative", cumulative],
+      ["notes", notes.length > 0],
+      ["scale", scale !== "linear"]
+    ]) {
+      if (set) fail(`"${field}" doesn't apply to a timeline`);
+    }
+    if (target?.as === "pace") {
+      fail(`a timeline's target is a level, not a "pace"`);
     }
   }
   const roughness = def.roughness ?? 1.5;
@@ -3196,6 +3215,223 @@ function drawParts(o2) {
     };
   });
   return { slots };
+}
+
+// lib/chart/timeline.ts
+var TICKS = 6;
+var MAX_LANE_SHARE = 0.3;
+function spansOf(chart) {
+  const spans = [];
+  if (chart.series.length === 1) {
+    const ends = chart.rows.map((r2) => r2.values[0]);
+    const present2 = ends.filter((v2) => v2 !== null);
+    let from = Math.min(0, ...present2);
+    chart.rows.forEach((row, i2) => {
+      const to = ends[i2];
+      if (to === null) return;
+      spans.push({ row: i2, from: Math.min(from, to), to: Math.max(from, to) });
+      from = to;
+    });
+    return spans;
+  }
+  chart.rows.forEach((row, i2) => {
+    const [a2, b2] = row.values;
+    if (a2 === null || a2 === void 0 || b2 === null || b2 === void 0) return;
+    spans.push({ row: i2, from: Math.min(a2, b2), to: Math.max(a2, b2) });
+  });
+  return spans;
+}
+function drawTimeline(o2) {
+  const { chart, width, height, layout: L2, sizes, sketch, text: text2, out } = o2;
+  const spans = spansOf(chart);
+  const lanes = [];
+  for (const row of chart.rows) {
+    const track = row.track ?? "";
+    if (!lanes.includes(track)) lanes.push(track);
+  }
+  const named2 = lanes.some((t4) => t4 !== "");
+  const laneWidths = named2 ? o2.measure(lanes, sizes.category) : [0];
+  const laneLabelWidth = Math.min(
+    Math.max(0, ...laneWidths),
+    width * MAX_LANE_SHARE
+  );
+  const ends = spans.flatMap((s2) => [s2.from, s2.to]);
+  if (chart.target) ends.push(chart.target.value);
+  let lo = ends.length ? Math.min(...ends) : 0;
+  let hi = ends.length ? Math.max(...ends) : 10;
+  if (lo === hi) {
+    lo -= 1;
+    hi += 1;
+  }
+  const scale = linear2().domain([lo, hi]).nice(TICKS);
+  const ticks2 = scale.ticks(TICKS);
+  const years = ticks2.every(
+    (t4) => Number.isInteger(t4) && t4 >= 1e3 && t4 <= 3e3
+  );
+  const formatTick = years ? (t4) => `${t4}${chart.unit}` : tickFormatter(scale, TICKS, chart.unit);
+  const tickLabels = ticks2.map(formatTick);
+  const lastLabel = o2.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
+  const firstLabel = o2.measure(tickLabels.slice(0, 1), sizes.tick)[0] ?? 0;
+  const left = Math.ceil(
+    Math.max(
+      L2.yTitleSpace + (named2 ? laneLabelWidth + L2.spacing.tickGap : 0),
+      firstLabel / 2 + 4
+    )
+  );
+  const right = Math.max(L2.right, Math.ceil(lastLabel / 2 + 2));
+  const top = Math.max(L2.top, chart.target?.label ? sizes.annotation + 10 : 0);
+  const plot = {
+    left,
+    top,
+    width: width - left - right,
+    height: height - top - L2.bottom
+  };
+  if (!(plot.width > 0 && plot.height > 0)) {
+    throw new RangeError(`Chart: ${width} \xD7 ${height} leaves no room to plot`);
+  }
+  scale.range([plot.left, plot.left + plot.width]);
+  const bottom = plot.top + plot.height;
+  out.push(
+    sketch.line("x-axis", plot.left, bottom, plot.left + plot.width, bottom, {
+      roughness: 0.8,
+      stroke: "ink",
+      strokeWidth: 1.5
+    })
+  );
+  ticks2.forEach((tick, i2) => {
+    const x2 = scale(tick);
+    out.push(
+      text2(
+        "tick",
+        { x: x2, y: bottom + L2.spacing.categoryGap, "text-anchor": "middle" },
+        tickLabels[i2]
+      ),
+      sketch.line(`grid-${tick}`, x2, plot.top, x2, bottom, {
+        roughness: 0.5,
+        stroke: "grid",
+        strokeWidth: 0.5
+      })
+    );
+  });
+  const laneHeight = plot.height / lanes.length;
+  const barHeight = Math.min(laneHeight * 0.62, sizes.category * 3.2);
+  const laneOf = (row) => lanes.indexOf(chart.rows[row].track ?? "");
+  if (named2) {
+    lanes.forEach((lane, i2) => {
+      if (!lane) return;
+      out.push(
+        text2(
+          "category",
+          {
+            x: plot.left - L2.spacing.tickGap,
+            y: plot.top + laneHeight * (i2 + 0.5) + Math.round(sizes.category * 0.3),
+            "text-anchor": "end"
+          },
+          lane
+        )
+      );
+    });
+  }
+  drawTarget({
+    chart,
+    sketch,
+    text: text2,
+    out,
+    plot,
+    valueScale: scale,
+    centers: [],
+    horizontal: true,
+    fontSize: sizes.annotation,
+    width
+  });
+  const counts = lanes.map(() => 0);
+  const bars = [];
+  const names = [];
+  const slots = chart.rows.map((row) => ({
+    label: row.label,
+    x: plot.left,
+    width: 0,
+    top: plot.top,
+    bottom: plot.top
+  }));
+  for (const span of spans) {
+    const lane = laneOf(span.row);
+    const index = counts[lane]++;
+    const x0 = scale(span.from);
+    const w2 = Math.max(scale(span.to) - x0, 6);
+    const x2 = scale(span.to) - x0 < 6 ? x0 - 3 : x0;
+    const y2 = plot.top + laneHeight * (lane + 0.5) - barHeight / 2;
+    bars.push(
+      sketch.rectangle(`span-${span.row}`, x2, y2, w2, barHeight, {
+        fill: seriesInk(index),
+        fillStyle: chart.fill,
+        roughness: chart.roughness * Math.min(1, barHeight / 18),
+        bowing: Math.min(1, 250 / w2),
+        stroke: "ink",
+        strokeWidth: 1.5,
+        hachureAngle: o2.hachureAngle(index)
+      })
+    );
+    slots[span.row] = {
+      label: chart.rows[span.row].label,
+      x: x2,
+      width: w2,
+      top: y2,
+      bottom: y2 + barHeight
+    };
+    const label = chart.rows[span.row].label;
+    if (label) {
+      const room = w2 - 10;
+      const full = o2.measure([label], sizes.category)[0];
+      const chars = Array.from(label);
+      const keep = full <= room ? chars.length : Math.floor(chars.length * room / full) - 1;
+      if (keep >= 1) {
+        names.push(
+          text2(
+            "category",
+            {
+              x: x2 + w2 / 2,
+              y: y2 + barHeight / 2 + Math.round(sizes.category * 0.35),
+              "text-anchor": "middle"
+            },
+            keep >= chars.length ? label : `${chars.slice(0, keep).join("")}\u2026`,
+            o2.halo ? {
+              stroke: "white",
+              "stroke-width": 4,
+              "stroke-linejoin": "round",
+              "paint-order": "stroke"
+            } : {}
+          )
+        );
+      }
+    }
+  }
+  out.push(el("g", { class: "sk-band" }, bars), ...names);
+  const axisTitles = [];
+  if (chart.yLabel) {
+    axisTitles.push(
+      text2(
+        "axisTitle",
+        { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
+        chart.yLabel
+      )
+    );
+  }
+  if (chart.xLabel) {
+    axisTitles.push(
+      text2(
+        "axisTitle",
+        {
+          transform: "rotate(-90)",
+          x: -(height / 2),
+          y: L2.yTitleBaseline,
+          "text-anchor": "middle"
+        },
+        chart.xLabel
+      )
+    );
+  }
+  return { slots, axisTitles };
 }
 
 // node_modules/roughjs/bundled/rough.esm.js
@@ -4467,8 +4703,8 @@ function renderTree(def, opts = {}) {
   };
   const L2 = layoutFor(sizes, {
     title: showTitle,
-    xTitle: !isPartChart(chart.chart) && (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
-    yTitle: !isPartChart(chart.chart) && (chart.horizontal ? chart.xLabel : chart.yLabel) !== ""
+    xTitle: !isPartChart(chart.chart) && (chart.horizontal || chart.chart === "timeline" ? chart.yLabel : chart.xLabel) !== "",
+    yTitle: !isPartChart(chart.chart) && (chart.horizontal || chart.chart === "timeline" ? chart.xLabel : chart.yLabel) !== ""
   });
   const num = (value2) => formatNumber(value2, precision);
   const colors = seriesColors(palette);
@@ -4508,6 +4744,22 @@ function renderTree(def, opts = {}) {
     }
     return { width, height: fullHeight, nodes: out, slots: slots2 };
   };
+  if (chart.chart === "timeline") {
+    const { slots: slots2, axisTitles: axisTitles2 } = drawTimeline({
+      chart,
+      width,
+      height,
+      layout: L2,
+      sizes,
+      sketch,
+      text: text2,
+      out,
+      measure,
+      hachureAngle,
+      halo: palette === "app"
+    });
+    return finish(slots2, axisTitles2, [], chart.fill);
+  }
   if (isPartChart(chart.chart)) {
     const { slots: slots2 } = drawParts({
       chart,

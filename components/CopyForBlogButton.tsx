@@ -60,7 +60,11 @@ export default function CopyForBlogButton() {
           <pre className="bg-base-200 rounded p-2 mt-1 select-all">
             {blogFigureFence(figure.name)}
           </pre>
-          <button type="button" className="mt-1 cursor-pointer underline" onClick={reset}>
+          <button
+            type="button"
+            className="mt-1 cursor-pointer underline"
+            onClick={reset}
+          >
             Done
           </button>
         </div>

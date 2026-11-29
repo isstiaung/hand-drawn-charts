@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { renderChart, type RenderOptions } from "./render";
 import type { ChartDef } from "./def";
 import { cellCounts } from "./parts";
+import { spansOf } from "./timeline";
+import { readChartDef } from "./def";
 
 // How the blog calls it: its own CSS, its own title and key in HTML
 const BLOG: RenderOptions = {
@@ -1001,5 +1003,110 @@ describe("fixes from the adversarial review", () => {
         BLOG
       )
     ).toThrow(/at least 1e-300/);
+  });
+});
+
+describe("timelines", () => {
+  const life: ChartDef = {
+    v: 2,
+    chart: "timeline",
+    yLabel: "Age",
+    series: ["Until"],
+    rows: [
+      { label: "Learning", values: [25] },
+      { label: "Productive", values: [50] },
+      { label: "Retired", values: [75] },
+      { label: "Renunciation", values: [100] },
+    ],
+    seed: 4,
+  };
+
+  it("reads one column as consecutive ends, two as starts and ends", () => {
+    expect(spansOf(readChartDef(life)).map((s) => [s.from, s.to])).toEqual([
+      [0, 25],
+      [25, 50],
+      [50, 75],
+      [75, 100],
+    ]);
+    const given = readChartDef({
+      ...life,
+      series: ["From", "To"],
+      rows: [
+        { label: "a", values: [3, 1] },
+        { label: "gap", values: [null, 4] },
+        { label: "b", values: [5, 9] },
+      ],
+    });
+    // Ends either way round; a row with a gap draws nothing
+    expect(spansOf(given).map((s) => [s.row, s.from, s.to])).toEqual([
+      [0, 1, 3],
+      [2, 5, 9],
+    ]);
+  });
+
+  it("draws each span in a band, named inside, with a slot per row", () => {
+    const { body, slots } = renderChart(life, BLOG);
+    expect(body.match(/<g class="sk-band">/g)).toHaveLength(1);
+    for (const r of life.rows) expect(body).toContain(`>${r.label}</text>`);
+    expect(slots.map((s) => s.label)).toEqual(life.rows.map((r) => r.label));
+    // Consecutive spans meet
+    for (let i = 1; i < slots.length; i++) {
+      expect(slots[i].x).toBeCloseTo(slots[i - 1].x + slots[i - 1].width, 0);
+    }
+  });
+
+  it("puts tracks in lanes, named down the left", () => {
+    const { body, slots } = renderChart(
+      {
+        ...life,
+        series: ["From", "To"],
+        rows: [
+          { label: "undergrad", values: [2010, 2014], track: "Work" },
+          { label: "atheistic", values: [2010, 2016], track: "Belief" },
+          { label: "a startup", values: [2014, 2020], track: "Work" },
+        ],
+      },
+      BLOG
+    );
+    expect(body).toContain(">Work</text>");
+    expect(body).toContain(">Belief</text>");
+    // Same lane, same height; another lane, another
+    expect(slots[0].top).toBe(slots[2].top);
+    expect(slots[1].top).not.toBe(slots[0].top);
+    // Years read as years
+    expect(ticks(body)).toContain("2014");
+    expect(ticks(body)).not.toContain("2,014");
+  });
+
+  it("marks a level target as now, and refuses what doesn't apply", () => {
+    const { body } = renderChart(
+      { ...life, target: { value: 25, label: "You are here" } },
+      BLOG
+    );
+    expect(body).toContain('class="sk-target"');
+    expect(body).toContain(">You are here</text>");
+    for (const extra of [
+      { target: { value: 5, as: "pace" } },
+      { notes: [{ row: 0, text: "x" }] },
+      { cumulative: true },
+      { horizontal: true },
+    ]) {
+      expect(
+        () => renderChart({ ...life, ...extra } as ChartDef, BLOG),
+        JSON.stringify(extra)
+      ).toThrow(/Chart definition/);
+    }
+    // A track is for timelines only, and a timeline needs v: 2
+    expect(() =>
+      renderChart(
+        { ...def, rows: [{ label: "a", values: [1, 2], track: "x" }] },
+        BLOG
+      )
+    ).toThrow(/timelines/);
+    expect(() => renderChart({ ...life, v: 1 }, BLOG)).toThrow(/needs "v": 2/);
+  });
+
+  it("draws the same as last time", () => {
+    expect(renderChart(life, BLOG).body).toMatchSnapshot("timeline");
   });
 });

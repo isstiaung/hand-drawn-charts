@@ -10,6 +10,7 @@ import {
 import { LEGEND_HEIGHT } from "@/lib/chart/legend";
 import { el } from "@/lib/chart/tree";
 import { CHART_FONT_INFO, fontStack } from "@/lib/fonts";
+import { rowsFor } from "@/lib/snapshot";
 import { addRowTargets } from "./shared/rowTargets";
 import { measureTextWidths, toDom } from "./shared/svg";
 import type { TooltipEvent } from "@/lib/machines/tooltip";
@@ -21,6 +22,7 @@ const chartTypeNames: Record<ChartType, string> = {
   line: "Line chart",
   donut: "Donut chart",
   waffle: "Waffle chart",
+  timeline: "Timeline",
 };
 
 interface Props {
@@ -91,7 +93,7 @@ function RoughChart({
           xLabel,
           yLabel,
           series: seriesNames,
-          rows,
+          rows: rowsFor(chartType, rows),
           roughness,
           fill: fillStyle,
           seed,

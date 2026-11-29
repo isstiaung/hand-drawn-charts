@@ -11,6 +11,7 @@ const chartTypes: { value: ChartType; label: string }[] = [
   { value: "line", label: "Line" },
   { value: "donut", label: "Donut" },
   { value: "waffle", label: "Waffle" },
+  { value: "timeline", label: "Timeline" },
 ];
 
 export default function ChartTypeSelector() {
