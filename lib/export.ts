@@ -1,5 +1,6 @@
 import { EXPORT_EXCLUDE_ATTR } from "@/components/charts/shared/config";
 import { bytesToBase64 } from "./base64";
+import { slugify } from "./slug";
 
 export type ExportFormat = "png" | "svg" | "jpeg";
 
@@ -73,15 +74,6 @@ function downloadFile(href: string, filename: string) {
   link.download = filename;
   link.href = href;
   link.click();
-}
-
-function slugify(text: string): string {
-  return text
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 60);
 }
 
 async function rasterize(

@@ -12,6 +12,7 @@ client-side — there is no backend, and your data never leaves the browser.
 - **Live editing**: Edit data, labels, and titles directly on the page
 - **Undo/redo**: Buttons or Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z; typing in one field counts as one step
 - **Share links**: Copy a link that carries the whole chart in the URL fragment, so the data never touches a server
+- **Copy for blog**: Copies the chart as a JSON `sketch` figure definition, which an Astro blog's figure pipeline (as on [isstiaung.me](https://isstiaung.me)) draws at build time in the blog's own colours and fonts
 - **Hand-drawn style**: Configurable roughness, fill styles, and re-rollable stroke randomness (seeded per shape, so charts don't wiggle while you edit)
 - **Negative values**: Diverging bars/stacks with a zero line
 - **Readable axes**: Large values abbreviate (`1.5M`) and the margin grows to fit tick labels

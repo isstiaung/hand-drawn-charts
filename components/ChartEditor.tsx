@@ -8,6 +8,7 @@ import DataTable from "./DataTable";
 import CsvImport from "./CsvImport";
 import ExportButton from "./ExportButton";
 import ShareButton from "./ShareButton";
+import CopyForBlogButton from "./CopyForBlogButton";
 import DebouncedInput from "./DebouncedInput";
 import { useSharedChartLink, useUndoShortcuts } from "./hooks";
 
@@ -82,6 +83,7 @@ export default function ChartEditor() {
           <div className="card bg-base-100 shadow-sm p-4 flex flex-col gap-2">
             <ExportButton />
             <ShareButton />
+            <CopyForBlogButton />
           </div>
         </div>
 
