@@ -10,6 +10,7 @@ npm run dev        # dev server (http://localhost:3000)
 npm run build      # static site in out/
 npm run preview    # build, then serve out/ through Wrangler as Cloudflare would
 npm test           # Vitest
+npm run check      # lint, types, tests, build, npm 10 lockfile: run before a PR
 npm run lint
 npm run typecheck
 ```
@@ -19,10 +20,10 @@ Deploying is the maintainer's job. Never deploy yourself: no
 with a pull request, and the maintainer merges it.
 
 Workers Builds installs with `npm ci` using **npm 10**, which is stricter
-about the lockfile than newer npm. After any dependency change, check on a
-clean clone: `npx -y npm@10 ci`. Keep one version of a package where you
-can (esbuild matches the version wrangler pins), because a second copy that
-a newer npm leaves out of the lockfile breaks the deploy.
+about the lockfile than newer npm; `npm run check` tests the lockfile with
+it. Keep one version of a package where you can (esbuild matches the
+version wrangler pins), because a second copy that a newer npm leaves out
+of the lockfile breaks the deploy.
 
 ## Versions held back on purpose
 

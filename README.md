@@ -138,6 +138,7 @@ Then open [http://localhost:3000](http://localhost:3000).
 | `npm run build` | Production build: a fully static site in `out/` |
 | `npm run preview` | Build, then serve `out/` through Wrangler as Cloudflare would |
 | `npm test` | Unit tests (Vitest) |
+| `npm run check` | Everything before a release: lint, types, tests, the build, and whether Cloudflare's npm 10 accepts the lockfile |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
 | `npm run build:renderer` | Rebuild `lib-dist/render-chart.mjs` after changing `lib/chart` (a test fails while it's stale) |
 | `npm run readme-images` | Redraw the chart images in this README |

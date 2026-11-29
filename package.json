@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "check": "node scripts/check.mjs",
     "generate-icons": "node scripts/generate-icons.mjs",
     "preview": "next build && wrangler dev",
     "build:renderer": "node scripts/build-renderer.mjs",
