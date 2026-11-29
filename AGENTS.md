@@ -14,9 +14,9 @@ npm run lint
 npm run typecheck
 ```
 
-Deploys happen only through Cloudflare Workers Builds when Sainath merges
-into `deploy-worker`. Never run `wrangler deploy` or deploy any other way.
-Work goes on a branch; Sainath merges.
+Deploying is the maintainer's job. Never deploy yourself: no
+`wrangler deploy`, no pushes to any release branch. Work goes on a branch
+with a pull request, and the maintainer merges it.
 
 Workers Builds installs with `npm ci` using **npm 10**, which is stricter
 about the lockfile than newer npm. After any dependency change, check on a
@@ -36,7 +36,7 @@ So:
 - The public surface is `renderChart(def, opts) → { width, height, body,
   slots }` and the definition format in `lib/chart/def.ts`. A change that
   would break an existing definition bumps `CHART_DEF_VERSION` and needs the
-  blog's side updated too; tell Sainath.
+  blog's side updated too; tell the maintainer.
 - The editor must look the same unless a change means it to: the layout
   constants are formulas of the font sizes that reproduce the editor's old
   numbers exactly. The snapshots in `lib/chart/__snapshots__` cover the

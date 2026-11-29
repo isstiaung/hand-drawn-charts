@@ -11,7 +11,8 @@
     "test": "vitest run",
     "generate-icons": "node scripts/generate-icons.mjs",
     "preview": "next build && wrangler dev",
-    "build:renderer": "node scripts/build-renderer.mjs"
+    "build:renderer": "node scripts/build-renderer.mjs",
+    "readme-images": "node scripts/readme-images.mjs"
   },
   "dependencies": {
     "d3-array": "^3.2.4",

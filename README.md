@@ -1,63 +1,165 @@
-# Hand Drawn Charts
+<h1 align="center">Hand Drawn Charts</h1>
 
-Create sketchy, hand-drawn style charts in the browser. Import CSV data, edit live, and export as PNG/SVG/JPEG.
+<p align="center">
+  Sketchy, hand-drawn charts in your browser. Paste your data, tweak the
+  wobble, then export it, share it, or draw it on your own site.
+</p>
 
-Built with Next.js 15, roughjs, D3, Tailwind 4, and daisyUI 5. Everything runs
-client-side — there is no backend, and your data never leaves the browser.
+<p align="center"><a href="https://hdc.isstiaung.me"><strong>Open the editor →</strong></a></p>
+
+<p align="center">
+  <img src="docs/images/editor.png" width="900" alt="The editor: a grouped bar chart titled 'A side project, honestly', planned against actual hours for Idea, Tooling, Features, Bugs and README, with a tooltip on Bugs. Chart type and style controls on the left, the data table on the right.">
+</p>
+
+## What it draws
+
+<p align="center">
+  <img src="docs/images/grouped-bar.svg" width="32%" alt="Grouped bar chart: a side project, hours planned against hours spent. Bugs took 14 hours against 2 planned; the README took half an hour.">
+  <img src="docs/images/stacked-bar.svg" width="32%" alt="Stacked bar chart: where a work week's hours went, meetings, deep work and Slack, Monday to Friday.">
+  <img src="docs/images/line.svg" width="32%" alt="Line chart: mood during a deploy, falling to 1 at 'fail' and climbing to 9 at 'live'.">
+</p>
+
+Grouped bars, stacked bars and lines, with seven fills:
+
+<p align="center">
+  <img src="docs/images/fills.svg" width="720" alt="The same small bar chart in each fill style: hachure, solid, zigzag, cross-hatch, dots, dashed and zigzag-line.">
+</p>
+
+Every chart image on this page was drawn by the project's own renderer
+(`npm run readme-images`), the same code the editor uses.
 
 ## Features
 
-- **3 chart types**: Grouped Bar, Stacked Bar, Line (line charts fit the y axis to the data instead of starting at zero)
-- **Import**: Drag-and-drop or upload a CSV/TSV, or paste cells straight from Excel or Google Sheets (anywhere on the page). Thousands separators, currency symbols, and accounting negatives like `(1,200)` are understood
-- **Live editing**: Edit data, labels, and titles directly on the page
-- **Undo/redo**: Buttons or Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z; typing in one field counts as one step
-- **Share links**: Copy a link that carries the whole chart in the URL fragment, so the data never touches a server
-- **Copy for blog**: Copies the chart as a JSON `sketch` figure definition, which an Astro blog's figure pipeline (as on [isstiaung.me](https://isstiaung.me)) draws at build time in the blog's own colours and fonts
-- **Hand-drawn style**: Configurable roughness, fill styles, and re-rollable stroke randomness (seeded per shape, so charts don't wiggle while you edit)
-- **Negative values**: Diverging bars/stacks with a zero line
-- **Readable axes**: Large values abbreviate (`1.5M`) and the margin grows to fit tick labels
-- **Export**: True vector SVG (font embedded), plus 2x PNG and JPEG, named after the chart title
-- **Auto-save**: Data persists in LocalStorage across sessions (versioned and validated on load)
-- **Accessible**: Every row of the chart is keyboard-focusable with its values as a label; tooltips work with mouse, touch, and keyboard (Esc closes)
-- **Responsive**: Works on desktop and mobile; long axis labels rotate, legends wrap
+**Getting data in**
 
-## Getting Started
+- Paste cells straight from Excel or Google Sheets, anywhere on the page.
+- Drop or pick a CSV or TSV file. Numbers like `1,234`, `$1,200`, `45%` and
+  `(1,200)` are read as you'd expect.
+- Edit any cell, row label or series name in place.
+
+**Making it look right**
+
+- Grouped bar, stacked bar and line charts. Bars start at zero, with negative
+  values hanging below it; lines fit the axis to the data.
+- A roughness slider, seven fills, and 🎲 Re-roll for a fresh wobble. Strokes
+  are seeded per shape, so the chart doesn't jitter while you type.
+- Big numbers abbreviate (`1.5M`), long labels slant, and the legend wraps.
+
+**Getting it out**
+
+- PNG (at 2×), JPEG, or a true vector SVG with the font embedded, named after
+  the chart's title.
+- A share link that carries the whole chart, compressed into the link itself
+  (see [below](#how-share-links-work)).
+- Copy for Blog: the chart as a JSON definition that a site can draw at build
+  time with the [renderer](#draw-charts-in-your-own-site).
+
+**Everyday**
+
+- Undo and redo (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z); a burst of typing in one field
+  is one step.
+- Saves to your browser as you go. If the browser blocks storage, it still
+  works for the session and says so.
+- Works on phones, and with a keyboard and screen reader: every row of the
+  chart can be focused and read, and Esc closes the tooltip.
+- No backend and no account. Your data stays in your browser.
+
+## How share links work
+
+"Copy Share Link" turns the chart into JSON, compresses it with DEFLATE (the
+browser's built-in `CompressionStream`), and writes the result in URL-safe
+base64 after `#chart=`:
+
+```
+https://hdc.isstiaung.me/#chart=VY9BCsIwFETvMusgqViwOYALUTeKG-kirV8TiKkkabWU3l0SlNrtvDf8-QM6iIwh6GAIAmftdfBgeO9kRQYC-8YGBYb-FySlcVHy5DT5g3yQh7hMpGRwzStmA8y3tpUWDJ00bZKLNS9HNuENVTNc5DO8l-4fZ5zzciwZaiVdOPXPuN1oS4iX27uy5D1EtsgZbtqYY-jTe0rWqnWUptMVYrUcPw
+```
+
+Browsers never send the part after `#` to the server, so nothing is stored
+anywhere: the link *is* the chart. Opening one decodes it in the browser
+(refusing anything that would inflate past 5 MB), loads it as an undoable
+edit, and offers to restore the chart it replaced. A link is a snapshot, and
+anyone who has it can see the data.
+
+## Draw charts in your own site
+
+The editor draws with `lib/chart`, a renderer that needs no DOM.
+`npm run build:renderer` bundles it with roughjs and d3 into one file,
+[`lib-dist/render-chart.mjs`](lib-dist/render-chart.mjs), which runs in plain
+Node with nothing installed. Copy that file into any project:
+
+```js
+import { renderChart } from "./render-chart.mjs";
+
+const { width, height, body } = renderChart(
+  {
+    chart: "line",
+    title: "Mood during a deploy",
+    series: ["Mood"],
+    rows: [
+      { label: "push", values: [6] },
+      { label: "fail", values: [1] },
+      { label: "live", values: [9] },
+    ],
+  },
+  { palette: "classes", title: false, legend: false }
+);
+
+const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
+```
+
+- **`palette`**: `"app"` draws in the editor's colours and font.
+  `"classes"` uses only `currentColor` plus classes (`sk-ink`, `sk-grid`,
+  `sk-zero`, `sk-c0`…`sk-c3`, and `fig-axis`, `sk-cat`, `sk-axis-title` on
+  text), so your CSS decides the look.
+- **Other options**: `width`, `height`, `title`, `legend`, `fontSize`,
+  `charWidth` (for estimating text width) and `precision`. See
+  [`lib/chart/render.ts`](lib/chart/render.ts).
+- **Definitions**: the format "Copy for Blog" writes, documented in
+  [`lib/chart/def.ts`](lib/chart/def.ts).
+- **Guarantees**: the same input always gives byte-identical output, every
+  piece of text is escaped, and bad input throws an `Error` with a clear
+  message.
+
+[isstiaung.me](https://isstiaung.me) uses it to draw its `sketch` figures at
+build time in the blog's own colours and fonts.
+
+## Run it locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Then open [http://localhost:3000](http://localhost:3000).
 
-## Scripts
+| Script | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build: a fully static site in `out/` |
+| `npm run preview` | Build, then serve `out/` through Wrangler as Cloudflare would |
+| `npm test` | Unit tests (Vitest) |
+| `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
+| `npm run build:renderer` | Rebuild `lib-dist/render-chart.mjs` after changing `lib/chart` (a test fails while it's stale) |
+| `npm run readme-images` | Redraw the chart images in this README |
+| `npm run generate-icons` | Regenerate the logo, favicons and social card |
 
-- `npm run dev` - Start development server
-- `npm run build` - Production build: a fully static site in `out/`
-- `npm run lint` - Run ESLint
-- `npm run typecheck` - TypeScript type check
-- `npm test` - Run unit tests (Vitest)
-- `npm run generate-icons` - Regenerate logo/favicon/OG assets from `scripts/generate-icons.mjs`
-- `npm run build:renderer` - Rebuild `lib-dist/render-chart.mjs` after changing `lib/chart` (a test fails while it's stale)
-- `npm run preview` - Build and serve `out/` locally through Wrangler, as Cloudflare would
+### Configuration
 
-## Configuration
-
-Copy `.env.example` to `.env` and adjust as needed. There is one variable:
+Copy `.env.example` to `.env` if you need it. There is one variable:
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | No | Absolute base URL of the deployed site, used to resolve Open Graph / Twitter card image URLs. Defaults to `http://localhost:3000`. |
+| `NEXT_PUBLIC_SITE_URL` | No | Absolute base URL of the deployed site, used for Open Graph and Twitter card image URLs. Defaults to `http://localhost:3000`. |
 
-`NEXT_PUBLIC_*` values are inlined at build time, so this must be set in the
-build environment — not as a runtime worker variable.
+`NEXT_PUBLIC_*` values are inlined at build time, so set it in the build
+environment, not as a runtime variable.
 
-## Deployment
+### Deploying
 
 `npm run build` produces a plain static site in `out/` (Next.js
-`output: "export"`); there is no server code. It deploys to Cloudflare Workers
-as static assets — config lives in `wrangler.jsonc`, change `name` to your own
-worker name.
+`output: "export"`), with no server code. It deploys to Cloudflare Workers as
+static assets; the config is in `wrangler.jsonc` (change `name` to your own
+worker's):
 
 ```bash
 npm run build
@@ -66,58 +168,41 @@ npx wrangler deploy
 
 Or connect the repo to Cloudflare Workers Builds with build command
 `npm run build` and deploy command `npx wrangler deploy`, and set
-`NEXT_PUBLIC_SITE_URL` as a build variable.
+`NEXT_PUBLIC_SITE_URL` as a build variable. Any static host works too: upload
+`out/` to Netlify, GitHub Pages, S3 and so on.
 
-Any static host works too: upload `out/` to Netlify, GitHub Pages, S3, etc.
+## How it's built
 
-## Tech Stack
+Next.js 15 (static export), roughjs and d3 for the drawing, Zustand (with
+zundo for undo) for state, papaparse for CSV, Tailwind CSS 4 with daisyUI 5,
+and Vitest.
 
-- **Framework**: Next.js 15 (App Router, static export)
-- **Charts**: roughjs + D3 (d3-scale, d3-array)
-- **Styling**: Tailwind CSS 4 + daisyUI 5
-- **State**: Zustand with LocalStorage persistence and zundo undo/redo
-- **CSV**: papaparse
-- **Export**: native SVG serialization with embedded font; canvas rasterization for PNG/JPEG
-- **Font**: xkcd Script (hand-drawn style)
-- **Tests**: Vitest
-
-## Architecture
-
-Charts are drawn by one renderer, `lib/chart`, with no DOM: a chart
-definition goes in (`lib/chart/def.ts`, the same JSON "Copy for Blog"
-writes) and a tree of SVG elements comes out, plus one slot per row. Each
-chart type contributes its y extent and marks (`lib/chart/renderers/`);
-shapes go through `Sketch`, which gives every shape its own stable roughjs
-seed. The editor turns the tree into DOM nodes (`components/charts/RoughChart.tsx`)
-and lays focusable hover targets over the slots.
-
-`renderChart(def, opts)` returns the same drawing as markup, and
-`npm run build:renderer` bundles it with roughjs and d3 into
-`lib-dist/render-chart.mjs`: one committed file that runs in plain Node with
-nothing installed. isstiaung.me vendors it to draw `sketch` figures at build
-time in its own colours (`palette: "classes"`) and fonts.
-
-State lives in a Zustand store (`lib/store.ts`) with LocalStorage persistence
-and zundo undo history. Anything loaded from outside — saved sessions and share
-links — passes through `sanitizeSnapshot` (`lib/snapshot.ts`) first.
-
-Multi-step UI flows (importing, exporting, copying links, opening a shared
-link, the tooltip, undo grouping) are explicit state machines in
-`lib/machines/`: pure, unit-tested transition functions, with each one's
-current state exposed on the page as `data-machine`/`data-state` so tests and
-agents can wait on it. [AGENTS.md](AGENTS.md) lists them and the conventions.
+- **One renderer.** `lib/chart` turns a chart definition into a tree of SVG
+  elements plus one slot per row. Each chart type adds its marks
+  (`lib/chart/renderers/`), and `Sketch` gives every shape its own stable
+  roughjs seed. The editor turns the tree into DOM nodes
+  (`components/charts/RoughChart.tsx`) and lays focusable hover targets over
+  the slots; `renderChart` turns it into markup.
+- **State.** A Zustand store (`lib/store.ts`) saves to LocalStorage and keeps
+  the undo history. Anything loaded from outside, a saved session or a share
+  link, is validated first (`lib/snapshot.ts`).
+- **Flows as state machines.** Importing, exporting, copying, opening a shared
+  link, the tooltip and undo grouping are small, unit-tested state machines in
+  `lib/machines/`. Each one's state is on the page as
+  `data-machine`/`data-state`, so tests and agents can wait on it.
+  [AGENTS.md](AGENTS.md) lists them and the conventions for contributing.
 
 ## License
 
-The source code is MIT licensed — see [LICENSE](LICENSE).
+The source code is MIT licensed; see [LICENSE](LICENSE).
 
 **The bundled font is not.** `public/fonts/xkcd-script.woff2` is
 ["xkcd Script"](https://github.com/ipython/xkcd-font), licensed
-[CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) and based on the
-handwriting of [Randall Munroe](https://xkcd.com). It may be used
-non-commercially, with attribution. Chart exports embed the font, so exported
-files carry those terms too.
+[CC BY-NC 3.0](https://creativecommons.org/licenses/by-nc/3.0/) and based on
+the handwriting of [Randall Munroe](https://xkcd.com). It may be used
+non-commercially, with attribution. Chart exports, and the images in this
+README, embed the font, so they carry those terms too.
 
-If you want to use this project commercially, swap the font for a permissively
-licensed hand-drawn typeface — Comic Neue, Patrick Hand, and Shantell Sans are
-all under the SIL Open Font License. See [NOTICE](NOTICE) for details.
+To use this project commercially, swap the font for a permissively licensed
+hand-drawn typeface: Comic Neue, Patrick Hand and Shantell Sans are all under
+the SIL Open Font License. See [NOTICE](NOTICE) for details.
