@@ -36,7 +36,7 @@
     "@types/react": "^19.1.5",
     "@types/react-dom": "^19.1.5",
     "daisyui": "^5.0.43",
-    "esbuild": "^0.25.12",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.5",
     "eslint-config-next": "^15.5.28",
     "jsdom": "^29.1.1",

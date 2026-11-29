@@ -18,6 +18,12 @@ Deploys happen only through Cloudflare Workers Builds when Sainath merges
 into `deploy-worker`. Never run `wrangler deploy` or deploy any other way.
 Work goes on a branch; Sainath merges.
 
+Workers Builds installs with `npm ci` using **npm 10**, which is stricter
+about the lockfile than newer npm. After any dependency change, check on a
+clean clone: `npx -y npm@10 ci`. Keep one version of a package where you
+can (esbuild matches the version wrangler pins), because a second copy that
+a newer npm leaves out of the lockfile breaks the deploy.
+
 ## The renderer is shared
 
 `lib/chart` draws every chart, with no DOM, and isstiaung.me draws its
