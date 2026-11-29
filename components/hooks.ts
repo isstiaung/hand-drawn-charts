@@ -11,9 +11,8 @@ import {
   sharedLinkTransition,
 } from "@/lib/machines/sharedLink";
 import { decodeChart, readSharedChartParam } from "@/lib/share";
-import { pickSnapshot } from "@/lib/snapshot";
+import { newChart, openChart, saveOpenChart, useLibrary } from "@/lib/library";
 import { defaultSnapshot, redo, undo, useChartStore } from "@/lib/store";
-import type { ChartSnapshot } from "@/lib/types";
 
 const NON_TEXT_INPUTS = ["range", "checkbox", "radio", "button", "file"];
 
@@ -119,17 +118,40 @@ export function useCopyFlow<T>({
 }
 
 /**
+ * Keeps the open chart's entry in My Charts (lib/library.ts) in step with
+ * the editor: a moment after edits pause, and before the page goes away.
+ */
+export function useLibraryAutosave() {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = useChartStore.subscribe(() => {
+      clearTimeout(timer);
+      timer = setTimeout(saveOpenChart, 300);
+    });
+    const flush = () => {
+      clearTimeout(timer);
+      saveOpenChart();
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      flush();
+      unsubscribe();
+      window.removeEventListener("pagehide", flush);
+    };
+  }, []);
+}
+
+/**
  * Opens a chart from a share link (#chart=...) on load or when the hash
- * changes (lib/machines/sharedLink.ts). Loading is a regular, undoable edit;
- * a link that finishes decoding after a newer one started is dropped.
- * `restore` brings back the chart the link replaced, however much was
- * edited since (undo would only step back one edit).
+ * changes (lib/machines/sharedLink.ts). The shared chart is filed in My
+ * Charts as a new chart and opened, so the chart that was open is kept as
+ * it was; a link that finishes decoding after a newer one started is
+ * dropped. `restore` opens the chart that was open before.
  */
 export function useSharedChartLink() {
-  const loadSnapshot = useChartStore((s) => s.loadSnapshot);
   const [state, dispatch] = useReducer(sharedLinkTransition, sharedLinkIdle);
   const latest = useRef(0);
-  const replaced = useRef<ChartSnapshot | null>(null);
+  const previous = useRef<string | null>(null);
 
   useEffect(() => {
     const open = async () => {
@@ -145,22 +167,22 @@ export function useSharedChartLink() {
       dispatch({ type: "OPEN" });
       const snapshot = await decodeChart(encoded, defaultSnapshot);
       if (id !== latest.current) return;
-      if (snapshot) {
-        replaced.current = pickSnapshot(useChartStore.getState());
-        loadSnapshot(snapshot);
-      }
+      if (snapshot) previous.current = newChart(snapshot);
       dispatch({ type: snapshot ? "OPENED" : "BROKEN" });
     };
     open();
     window.addEventListener("hashchange", open);
     return () => window.removeEventListener("hashchange", open);
-  }, [loadSnapshot]);
+  }, []);
 
   const dismiss = useCallback(() => dispatch({ type: "DISMISS" }), []);
   const restore = useCallback(() => {
-    // Itself an undoable edit, so the shared chart is one undo away
-    if (replaced.current) loadSnapshot(replaced.current);
+    // The shared chart stays in My Charts, one click away
+    const id = previous.current;
+    if (id && useLibrary.getState().charts.some((c) => c.id === id)) {
+      openChart(id);
+    }
     dispatch({ type: "DISMISS" });
-  }, [loadSnapshot]);
+  }, []);
   return [state, dismiss, restore] as const;
 }

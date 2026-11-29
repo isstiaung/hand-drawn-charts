@@ -6,6 +6,7 @@ import { isPartChart } from "@/lib/types";
 import { useStorageStatus } from "@/lib/storage";
 import { useChartStore } from "@/lib/store";
 import ChartCanvas from "./ChartCanvas";
+import ChartLibrary from "./ChartLibrary";
 import ChartTypeSelector from "./ChartTypeSelector";
 import ChartOptionsPanel from "./ChartOptionsPanel";
 import DataTable from "./DataTable";
@@ -15,7 +16,11 @@ import ExportButton from "./ExportButton";
 import ShareButton from "./ShareButton";
 import CopyForBlogButton from "./CopyForBlogButton";
 import DebouncedInput from "./DebouncedInput";
-import { useSharedChartLink, useUndoShortcuts } from "./hooks";
+import {
+  useLibraryAutosave,
+  useSharedChartLink,
+  useUndoShortcuts,
+} from "./hooks";
 
 export default function ChartEditor() {
   const title = useChartStore((s) => s.title);
@@ -36,6 +41,7 @@ export default function ChartEditor() {
     : { value: xLabel, onChange: setXLabel };
 
   useUndoShortcuts();
+  useLibraryAutosave();
   const [sharedLink, dismissSharedLink, restoreMyChart] = useSharedChartLink();
   const storage = useStorageStatus((s) => s.status);
   const [storageNoticeDismissed, setStorageNoticeDismissed] = useState(false);
@@ -70,7 +76,7 @@ export default function ChartEditor() {
             {sharedLink.status === "opening"
               ? "Opening the shared chart…"
               : sharedLink.status === "opened"
-                ? "You're viewing a shared chart. It replaced the chart you had open."
+                ? "Opened a shared chart, saved as a new chart in My Charts. Yours is kept too."
                 : "That share link couldn't be read. It may be incomplete."}
           </span>
           <div className="flex gap-2">
@@ -80,7 +86,7 @@ export default function ChartEditor() {
                 className="btn btn-sm"
                 onClick={restoreMyChart}
               >
-                Restore My Chart
+                Back to My Chart
               </button>
             )}
             {sharedLink.status !== "opening" && (
@@ -125,6 +131,9 @@ export default function ChartEditor() {
           <div className="card bg-base-100 shadow-sm p-4">
             <ChartOptionsPanel />
           </div>
+          <div className="card bg-base-100 shadow-sm p-4">
+            <ChartLibrary />
+          </div>
           <div className="card bg-base-100 shadow-sm p-4 flex flex-col gap-2">
             <ExportButton />
             <ShareButton />
@@ -133,7 +142,7 @@ export default function ChartEditor() {
         </div>
 
         {/* Center - chart */}
-        <div className="flex flex-col gap-2 order-1 lg:order-2">
+        <div className="flex flex-col gap-2 order-1 lg:order-2 min-w-0">
           <DebouncedInput
             value={title}
             onChange={setTitle}
@@ -154,7 +163,9 @@ export default function ChartEditor() {
                 />
               </div>
             )}
-            <div className="flex-1">
+            {/* min-w-0: a flex item won't shrink below the chart it holds, so
+                without it the chart could never redraw narrower */}
+            <div className="flex-1 min-w-0">
               <ChartCanvas />
             </div>
           </div>

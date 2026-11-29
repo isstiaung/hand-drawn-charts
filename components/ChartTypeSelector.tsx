@@ -46,7 +46,7 @@ export default function ChartTypeSelector() {
         ))}
       </div>
       <label
-        className={`flex items-center gap-2 text-sm mt-1 ${isBar ? "cursor-pointer" : "opacity-50"}`}
+        className={`flex items-center gap-2 text-sm min-h-6 mt-1 ${isBar ? "cursor-pointer" : "opacity-50"}`}
         title={
           isBar
             ? "Lay the bars on their side, with row labels down the left"
