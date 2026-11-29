@@ -1,10 +1,11 @@
-import { scaleBand, type ScaleLinear } from "d3-scale";
+import { scaleBand, type ScaleContinuousNumeric } from "d3-scale";
 import type { Chart } from "./def";
 import { seriesInk } from "./paint";
 import type { Plot, Spacing } from "./renderers/types";
 import { stackSegments } from "./scales";
 import type { Sketch } from "./sketch";
 import type { FontSizes, MakeText } from "./text";
+import { drawTarget } from "./target";
 import type { SvgElement } from "./tree";
 
 /** The margins layoutFor (render.ts) gives, with its bands swapped for bars on their side */
@@ -28,7 +29,7 @@ interface HorizontalOptions {
   sketch: Sketch;
   text: MakeText;
   out: SvgElement[];
-  valueScale: ScaleLinear<number, number>;
+  valueScale: ScaleContinuousNumeric<number, number>;
   ticks: number[];
   formatTick: (value: number) => string;
   measure: (texts: string[], size: number) => number[];
@@ -178,6 +179,19 @@ export function drawHorizontal(o: HorizontalOptions): {
     );
   });
 
+  // Behind the bars, like the grid
+  drawTarget({
+    chart,
+    sketch,
+    text,
+    out,
+    plot,
+    valueScale,
+    centers,
+    horizontal: true,
+    fontSize: sizes.annotation,
+  });
+
   // roughjs bows and jitters an edge in proportion to its length, which a
   // long, thin bar can't absorb: its outline would wander wider than the bar.
   // So thin bars wobble less, and long ones bow like a 250px edge at most.
@@ -222,6 +236,7 @@ export function drawHorizontal(o: HorizontalOptions): {
     chart.rows.forEach((row, r) => {
       const y = band(String(r)) ?? 0;
       row.values.forEach((value, s) => {
+        if (value === null) return;
         const w = Math.abs(valueScale(value) - zeroX);
         if (w <= 0) return;
         out.push(

@@ -45,6 +45,26 @@ export function tickFormatter(
   return (value) => tidy(abbreviated(value)) + unit;
 }
 
+/**
+ * Tick labels on a log axis: abbreviated from 10,000 up ("10K", "1M"),
+ * plain from 0.001 up ("0.5", "0.001"), and as a power of ten below that
+ * ("1e-9"), where plain decimals would run long.
+ */
+export function logTickFormatter(unit = ""): (value: number) => string {
+  const big = format("~s");
+  const plain = format(",~r");
+  const tiny = format("~e");
+  return (value) => {
+    const label =
+      value >= 10_000
+        ? big(value)
+        : value >= 0.001
+          ? plain(value)
+          : tiny(value);
+    return tidy(label) + unit;
+  };
+}
+
 const valueFormat = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 6,
 });

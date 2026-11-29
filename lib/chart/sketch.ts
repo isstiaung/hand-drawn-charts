@@ -111,6 +111,10 @@ export class Sketch {
           ...paint(o.stroke, "stroke"),
           "stroke-width": `${o.strokeWidth}`,
           fill: "none",
+          // Only dashed lines carry it, so solid ones read as they always did
+          ...(o.strokeLineDash?.length
+            ? { "stroke-dasharray": o.strokeLineDash.join(" ") }
+            : {}),
         });
     }
   }

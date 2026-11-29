@@ -1,4 +1,5 @@
 import type { RenderContext } from "./renderers/types";
+import { drawTarget } from "./target";
 
 const MAX_LABEL_CHARS = 16;
 
@@ -67,8 +68,24 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
     );
   }
 
+  // Slanted labels sit half a step apart across their slant; closer than
+  // a line of text and they'd overlap, so only every few rows gets one
+  const step = plot.width / Math.max(xCenters.length, 1);
+  const labelEvery = ctx.rotateXLabels
+    ? Math.max(1, Math.ceil((2 * ctx.sizes.category) / step))
+    : 1;
+
   // X axis ticks and labels
   xCenters.forEach((x, i) => {
+    const tick = sketch.line(`x-tick-${i}`, x, bottom, x, bottom + 5, {
+      roughness: 0.5,
+      stroke: "ink",
+      strokeWidth: 1,
+    });
+    if (i % labelEvery !== 0) {
+      out.push(tick);
+      return;
+    }
     // By code point, so an emoji is never cut in half
     const chars = Array.from(chart.rows[i].label);
     const display =
@@ -91,15 +108,8 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
         ctx.rotateXLabels
           ? { transform: `rotate(-30 ${ctx.num(x)} ${ctx.num(labelY)})` }
           : {}
-      )
-    );
-
-    out.push(
-      sketch.line(`x-tick-${i}`, x, bottom, x, bottom + 5, {
-        roughness: 0.5,
-        stroke: "ink",
-        strokeWidth: 1,
-      })
+      ),
+      tick
     );
   });
 
@@ -126,5 +136,18 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
         strokeWidth: 0.5,
       })
     );
+  });
+
+  // Behind the marks, like the grid
+  drawTarget({
+    chart,
+    sketch,
+    text: ctx.text,
+    out,
+    plot,
+    valueScale: yScale,
+    centers: xCenters,
+    horizontal: false,
+    fontSize: ctx.sizes.annotation,
   });
 }

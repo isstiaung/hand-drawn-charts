@@ -1,6 +1,7 @@
 export interface DataRow {
   label: string;
-  values: number[];
+  /** null is an empty cell: nothing is drawn, the row keeps its place */
+  values: (number | null)[];
 }
 
 export interface ChartData {
@@ -29,9 +30,22 @@ export type FillStyle = (typeof FILL_STYLES)[number];
 export const CHART_FONTS = ["shantell-sans", "xkcd"] as const;
 export type ChartFont = (typeof CHART_FONTS)[number];
 
+/** A dashed reference line (lib/chart/target.ts) */
+export interface ChartTarget {
+  value: number;
+  label: string;
+  /** "level": flat at the value; "pace": rising to it over the rows */
+  as: "level" | "pace";
+}
+
 export interface ChartOptions {
   /** Bars on their side; line charts ignore it */
   horizontal: boolean;
+  /** Draw each series as its running total */
+  cumulative: boolean;
+  target: ChartTarget | null;
+  /** A log value axis; only line charts with values above 0 use it */
+  logScale: boolean;
   roughness: number;
   fillStyle: FillStyle;
   font: ChartFont;
@@ -47,7 +61,13 @@ export interface TooltipData {
   x: number;
   y: number;
   label: string;
-  items: { color: string; name: string; value: number }[];
+  items: {
+    color: string;
+    name: string;
+    value: number | null;
+    /** The running total so far, when the chart draws one */
+    total?: number | null;
+  }[];
 }
 
 export interface ChartStore extends ChartSnapshot {
@@ -56,13 +76,20 @@ export interface ChartStore extends ChartSnapshot {
   setYLabel: (yLabel: string) => void;
   setChartType: (chartType: ChartType) => void;
   setHorizontal: (horizontal: boolean) => void;
+  setCumulative: (cumulative: boolean) => void;
+  setTarget: (target: ChartTarget | null) => void;
+  setLogScale: (logScale: boolean) => void;
   setRoughness: (roughness: number) => void;
   setFillStyle: (fillStyle: FillStyle) => void;
   setFont: (font: ChartFont) => void;
   regenerateSeed: () => void;
   setSeriesName: (index: number, name: string) => void;
   setRowLabel: (rowIndex: number, label: string) => void;
-  setCellValue: (rowIndex: number, colIndex: number, value: number) => void;
+  setCellValue: (
+    rowIndex: number,
+    colIndex: number,
+    value: number | null
+  ) => void;
   addRow: () => void;
   deleteRow: (index: number) => void;
   addSeries: () => void;
@@ -70,7 +97,7 @@ export interface ChartStore extends ChartSnapshot {
   importCsvData: (
     labels: string[],
     seriesNames: string[],
-    data: number[][]
+    data: (number | null)[][]
   ) => void;
   loadSnapshot: (snapshot: ChartSnapshot) => void;
   resetToDefaults: () => void;

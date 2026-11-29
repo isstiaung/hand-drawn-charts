@@ -1,14 +1,14 @@
 "use client";
 
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { tooltipHidden, tooltipTransition } from "@/lib/machines/tooltip";
 import { useChartStore } from "@/lib/store";
 import { useChartDimensions } from "./charts/shared/useChartDimensions";
 import { fontStack } from "@/lib/fonts";
-import { isHorizontal } from "@/lib/snapshot";
+import { chartExtras, isHorizontal } from "@/lib/snapshot";
 import type { ChartFont } from "@/lib/types";
-import { formatValue } from "@/lib/chart/format";
 import RoughChart from "./charts/RoughChart";
+import { describeValue } from "./charts/shared/rowTargets";
 
 /**
  * True once the chart's font is loaded (or failed to), so text measures
@@ -45,6 +45,9 @@ export default function ChartCanvas() {
 
   const chartType = useChartStore((s) => s.chartType);
   const horizontal = useChartStore(isHorizontal);
+  const cumulative = useChartStore((s) => s.cumulative);
+  const target = useChartStore((s) => s.target);
+  const logScale = useChartStore((s) => s.logScale);
   const rows = useChartStore((s) => s.rows);
   const seriesNames = useChartStore((s) => s.seriesNames);
   const title = useChartStore((s) => s.title);
@@ -53,6 +56,19 @@ export default function ChartCanvas() {
   const roughness = useChartStore((s) => s.roughness);
   const fillStyle = useChartStore((s) => s.fillStyle);
   const seed = useChartStore((s) => s.seed);
+  // Running total, target and log scale, where they apply (lib/snapshot.ts)
+  const extras = useMemo(
+    () =>
+      chartExtras({
+        cumulative,
+        target,
+        logScale,
+        chartType,
+        horizontal,
+        rows,
+      }),
+    [cumulative, target, logScale, chartType, horizontal, rows]
+  );
 
   // Tapping elsewhere or pressing Escape dismisses the tooltip
   useEffect(() => {
@@ -91,6 +107,7 @@ export default function ChartCanvas() {
         <RoughChart
           chartType={chartType}
           horizontal={horizontal}
+          extras={extras}
           width={width}
           height={height}
           rows={rows}
@@ -128,7 +145,7 @@ export default function ChartCanvas() {
                 style={{ backgroundColor: item.color }}
               />
               <span className="break-words">
-                {item.name}: {formatValue(item.value)}
+                {item.name}: {describeValue(item)}
               </span>
             </div>
           ))}

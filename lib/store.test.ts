@@ -72,8 +72,8 @@ describe("chart store", () => {
   it("importCsvData pads rows with missing data to the series count", () => {
     useChartStore.getState().importCsvData(["A", "B"], ["S1", "S2"], [[1]]);
     const { rows } = useChartStore.getState();
-    expect(rows[0].values).toEqual([1, 0]);
-    expect(rows[1].values).toEqual([0, 0]);
+    expect(rows[0].values).toEqual([1, null]);
+    expect(rows[1].values).toEqual([null, null]);
   });
 
   it("setCellValue clamps values that would overflow the axis", () => {
@@ -209,7 +209,7 @@ describe("persistence", () => {
     );
     await hydrateChartStore();
     const state = useChartStore.getState();
-    expect(state.rows).toEqual([{ label: "x", values: [1, 0] }]);
+    expect(state.rows).toEqual([{ label: "x", values: [1, null] }]);
     expect(state.chartType).toBe("grouped-bar");
   });
 

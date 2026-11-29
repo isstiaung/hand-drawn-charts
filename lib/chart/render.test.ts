@@ -477,3 +477,179 @@ describe("slanted labels", () => {
     expect(leftEdge).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe("gaps, running totals, targets and log scales", () => {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+  const reading: ChartDef = {
+    ...def,
+    chart: "line",
+    series: ["Books"],
+    // The post was written in April: later months are still to come
+    rows: months.map((label, i) => ({
+      label,
+      values: [i < 4 ? [6, 2, 5, 11][i] : null],
+    })),
+  };
+  const paths = (body: string, cls: string) =>
+    [...body.matchAll(new RegExp(`<path [^>]*class="${cls}"[^>]*>`, "g"))].map(
+      (m) => m[0]
+    );
+
+  it("keeps a row with no value on the axis, drawing nothing for it", () => {
+    const { slots, body } = renderChart(reading, BLOG);
+    expect(slots.map((s) => s.label)).toEqual(months);
+    expect(body).toContain(">Jun</text>");
+    // Four points; nothing drawn for May and June
+    const withGaps = renderChart(reading, BLOG).body;
+    const full = renderChart(
+      { ...reading, rows: reading.rows.map((r) => ({ ...r, values: [3] })) },
+      BLOG
+    ).body;
+    expect(withGaps.length).toBeLessThan(full.length);
+  });
+
+  it("breaks a line at a gap and picks it up after", () => {
+    const gappy = {
+      ...reading,
+      rows: reading.rows.map((r, i) => ({
+        ...r,
+        values: [i === 2 ? null : i + 1],
+      })),
+    };
+    const lines = (d: ChartDef) =>
+      paths(renderChart(d, BLOG).body, "sk-c0").filter(
+        (p) => p.includes('fill="none"') && p.includes('stroke-width="2.5"')
+      );
+    // A run of two before the gap, three after: one path each
+    expect(lines(gappy)).toHaveLength(2);
+    expect(
+      lines({
+        ...gappy,
+        rows: gappy.rows.map((r, i) => ({ ...r, values: [i + 1] })),
+      })
+    ).toHaveLength(1);
+  });
+
+  it("skips a gap in bars, grouped or stacked, sideways or not", () => {
+    for (const chart of ["grouped-bar", "stacked-bar"] as const) {
+      for (const horizontal of [false, true]) {
+        const d: ChartDef = {
+          ...def,
+          chart,
+          horizontal,
+          rows: [
+            { label: "a", values: [3, null] },
+            { label: "b", values: [null, null] },
+          ],
+        };
+        const { body, slots } = renderChart(d, BLOG);
+        expect(slots).toHaveLength(2);
+        expect(paths(body, "sk-c1")).toHaveLength(0);
+      }
+    }
+  });
+
+  it("draws a running total, skipping gaps", () => {
+    const top = (d: ChartDef) =>
+      Math.max(...ticks(renderChart(d, BLOG).body).map(Number));
+    expect(top(reading)).toBeLessThan(15);
+    // 6 + 2 + 5 + 11 = 24 by April
+    expect(top({ ...reading, cumulative: true })).toBeGreaterThanOrEqual(24);
+  });
+
+  it("draws a level target as a dashed line with its label, and reaches it", () => {
+    const { body } = renderChart(
+      { ...def, target: { value: 50, label: "Goal" } },
+      BLOG
+    );
+    const [line] = paths(body, "sk-target");
+    expect(line).toContain('stroke-dasharray="7 5"');
+    expect(body).toMatch(/class="sk-annot"[^>]*>Goal</);
+    expect(Math.max(...ticks(body).map(Number))).toBeGreaterThanOrEqual(50);
+  });
+
+  it("draws a pace target rising to its value at the last row", () => {
+    const d: ChartDef = {
+      ...reading,
+      cumulative: true,
+      target: { value: 52, label: "52 for the year", as: "pace" },
+    };
+    const { body } = renderChart(d, BLOG);
+    const [pace] = paths(body, "sk-target");
+    // One point at the plot's left edge, then one per row
+    const points = pace.match(/d="M[^"]*"/)![0].split(/[ML]/).length;
+    expect(points).toBeGreaterThan(2);
+    expect(body).toContain(">52 for the year</text>");
+    expect(Math.max(...ticks(body).map(Number))).toBeGreaterThanOrEqual(52);
+  });
+
+  it("draws a level target upright on horizontal bars; pace needs upright", () => {
+    const sideways = { ...def, horizontal: true, target: { value: 25 } };
+    expect(paths(renderChart(sideways, BLOG).body, "sk-target")).toHaveLength(
+      1
+    );
+    expect(() =>
+      renderChart({ ...sideways, target: { value: 25, as: "pace" } }, BLOG)
+    ).toThrow(/upright/);
+  });
+
+  it("spaces a log axis by powers of ten", () => {
+    const odds: ChartDef = {
+      ...def,
+      chart: "line",
+      series: ["Chance"],
+      unit: "%",
+      rows: Array.from({ length: 30 }, (_, i) => ({
+        label: String(i + 1),
+        values: [100 / 2 ** (i + 1)],
+      })),
+      scale: "log",
+    };
+    const labels = ticks(renderChart(odds, BLOG).body);
+    expect(labels[0]).toMatch(/^1e-\d+%$/);
+    expect(labels).toContain("1%");
+    expect(labels.at(-1)).toBe("100%");
+    // Linear would flatten everything after the tenth round onto zero
+    expect(
+      ticks(renderChart({ ...odds, scale: "linear" }, BLOG).body)
+    ).toContain("0%");
+  });
+
+  it("refuses what a log axis can't show", () => {
+    const line: ChartDef = { ...def, chart: "line", scale: "log" };
+    expect(() => renderChart({ ...line, chart: "grouped-bar" }, BLOG)).toThrow(
+      /line charts/
+    );
+    expect(() =>
+      renderChart({ ...line, rows: [{ label: "a", values: [0, 1] }] }, BLOG)
+    ).toThrow(/above 0/);
+    expect(() => renderChart({ ...line, target: { value: -1 } }, BLOG)).toThrow(
+      /target above 0/
+    );
+  });
+
+  it("refuses targets and options it can't read", () => {
+    const bad = [
+      { target: 5 },
+      { target: { label: "x" } },
+      { target: { value: 5, as: "slope" } },
+      { cumulative: "yes" },
+      { scale: "sqrt" },
+      { rows: [{ label: "a", values: [1, undefined] }] },
+    ];
+    for (const extra of bad) {
+      expect(
+        () => renderChart({ ...def, ...extra } as ChartDef, BLOG),
+        JSON.stringify(extra)
+      ).toThrow(/Chart definition/);
+    }
+  });
+
+  it("sizes annotation text as asked", () => {
+    const { body } = renderChart(
+      { ...def, target: { value: 30, label: "Goal" } },
+      { ...BLOG, fontSize: { annotation: 9 } }
+    );
+    expect(body).toMatch(/class="sk-annot" font-size="9">Goal</);
+  });
+});

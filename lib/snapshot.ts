@@ -1,9 +1,11 @@
+import type { ChartDef } from "./chart/def";
 import {
   CHART_FONTS,
   CHART_TYPES,
   FILL_STYLES,
   type ChartFont,
   type ChartSnapshot,
+  type ChartTarget,
   type ChartType,
   type DataRow,
   type FillStyle,
@@ -27,6 +29,49 @@ export const isHorizontal = (
   chart: Pick<ChartSnapshot, "horizontal" | "chartType">
 ) => chart.horizontal && chart.chartType !== "line";
 
+/**
+ * Why the log scale can't be used for this chart, or null when it can. A
+ * log axis has no zero, so it's for line charts with every value above 0.
+ */
+export function logBlocker(
+  chart: Pick<ChartSnapshot, "chartType" | "rows" | "target">
+): string | null {
+  if (chart.chartType !== "line") return "Log scale is for line charts.";
+  const values = chart.rows.flatMap((r) => r.values);
+  if (
+    values.some((v) => v !== null && v <= 0) ||
+    (chart.target && chart.target.value <= 0)
+  ) {
+    return "Log scale needs every value above 0.";
+  }
+  return null;
+}
+
+/**
+ * The definition's optional fields this chart uses: what the editor draws
+ * and Copy for Blog writes. A pace target on sideways bars becomes a level
+ * one, and the log scale applies only where it can.
+ */
+export function chartExtras(
+  chart: Pick<
+    ChartSnapshot,
+    "cumulative" | "target" | "logScale" | "chartType" | "horizontal" | "rows"
+  >
+): Pick<ChartDef, "cumulative" | "target" | "scale"> {
+  const extras: Pick<ChartDef, "cumulative" | "target" | "scale"> = {};
+  if (chart.cumulative) extras.cumulative = true;
+  if (chart.target) {
+    const { value, label, as } = chart.target;
+    extras.target = {
+      value,
+      ...(label ? { label } : {}),
+      ...(as === "pace" && !isHorizontal(chart) ? { as } : {}),
+    };
+  }
+  if (chart.logScale && !logBlocker(chart)) extras.scale = "log";
+  return extras;
+}
+
 export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
   const {
     title,
@@ -36,6 +81,9 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     rows,
     chartType,
     horizontal,
+    cumulative,
+    target,
+    logScale,
     roughness,
     fillStyle,
     font,
@@ -49,6 +97,9 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     rows,
     chartType,
     horizontal,
+    cumulative,
+    target,
+    logScale,
     roughness,
     fillStyle,
     font,
@@ -62,11 +113,27 @@ function text(value: unknown, fallback: string): string {
     : fallback;
 }
 
-function numberValue(value: unknown): number {
+/** A number, or null for an empty cell (or anything that isn't a number) */
+function numberValue(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value)
     ? clampValue(value)
-    : 0;
+    : null;
 }
+
+function readTarget(value: unknown): ChartTarget | null {
+  if (!value || typeof value !== "object") return null;
+  const t = value as Record<string, unknown>;
+  const n = numberValue(t.value);
+  if (n === null) return null;
+  return {
+    value: n,
+    label: text(t.label, ""),
+    as: t.as === "pace" ? "pace" : "level",
+  };
+}
+
+const bool = (value: unknown, fallback: boolean) =>
+  typeof value === "boolean" ? value : fallback;
 
 /**
  * Coerces untrusted input (a saved session, a share link) into a valid chart:
@@ -107,10 +174,10 @@ export function sanitizeSnapshot(
     chartType: CHART_TYPES.includes(raw.chartType as ChartType)
       ? (raw.chartType as ChartType)
       : fallback.chartType,
-    horizontal:
-      typeof raw.horizontal === "boolean"
-        ? raw.horizontal
-        : fallback.horizontal,
+    horizontal: bool(raw.horizontal, fallback.horizontal),
+    cumulative: bool(raw.cumulative, fallback.cumulative),
+    target: raw.target === undefined ? fallback.target : readTarget(raw.target),
+    logScale: bool(raw.logScale, fallback.logScale),
     roughness:
       typeof roughness === "number" && Number.isFinite(roughness)
         ? Math.min(Math.max(roughness, 0), 4)

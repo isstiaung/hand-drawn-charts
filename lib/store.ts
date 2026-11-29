@@ -19,6 +19,9 @@ export const defaultSnapshot: ChartSnapshot = {
   ],
   chartType: "grouped-bar",
   horizontal: false,
+  cumulative: false,
+  target: null,
+  logScale: false,
   roughness: 1.5,
   fillStyle: "hachure",
   font: "shantell-sans",
@@ -104,6 +107,9 @@ export const useChartStore = create<ChartStore>()(
           setYLabel: (yLabel) => set({ yLabel }),
           setChartType: (chartType) => set({ chartType }),
           setHorizontal: (horizontal) => set({ horizontal }),
+          setCumulative: (cumulative) => set({ cumulative }),
+          setTarget: (target) => set({ target }),
+          setLogScale: (logScale) => set({ logScale }),
           setRoughness: (roughness) => set({ roughness }),
           setFillStyle: (fillStyle) => set({ fillStyle }),
           setFont: (font) => set({ font }),
@@ -129,7 +135,7 @@ export const useChartStore = create<ChartStore>()(
               const rows = state.rows.map((row, i) => {
                 if (i !== rowIndex) return row;
                 const values = [...row.values];
-                values[colIndex] = clampValue(value);
+                values[colIndex] = value === null ? null : clampValue(value);
                 return { ...row, values };
               });
               return { rows };
@@ -177,7 +183,7 @@ export const useChartStore = create<ChartStore>()(
               seriesNames,
               rows: labels.map((label, i) => ({
                 label,
-                values: seriesNames.map((_, s) => data[i]?.[s] ?? 0),
+                values: seriesNames.map((_, s) => data[i]?.[s] ?? null),
               })),
             }),
 

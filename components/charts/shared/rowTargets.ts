@@ -1,5 +1,6 @@
 import type { Slot } from "@/lib/chart";
 import { formatValue } from "@/lib/chart/format";
+import { runningTotals } from "@/lib/chart/scales";
 import { APP_SERIES_COLORS } from "@/lib/chart/paint";
 import type { TooltipEvent } from "@/lib/machines/tooltip";
 import type { DataRow, TooltipData } from "@/lib/types";
@@ -12,8 +13,23 @@ interface RowTargetOptions {
   slots: Slot[];
   rows: DataRow[];
   seriesNames: string[];
+  /** The chart draws running totals, so tooltips give the total so far too */
+  cumulative: boolean;
   /** Raw pointer/focus events; lib/machines/tooltip.ts decides what they do */
   onTooltip: (event: TooltipEvent) => void;
+}
+
+/** A value as a tooltip or screen reader gives it: "6 (24 so far)", "no value" */
+export function describeValue(item: {
+  value: number | null;
+  total?: number | null;
+}): string {
+  if (item.value === null) return "no value";
+  const total =
+    item.total !== undefined && item.total !== null
+      ? ` (${formatValue(item.total)} so far)`
+      : "";
+  return `${formatValue(item.value)}${total}`;
 }
 
 /**
@@ -26,15 +42,18 @@ export function addRowTargets({
   slots,
   rows,
   seriesNames,
+  cumulative,
   onTooltip,
 }: RowTargetOptions) {
   const layer = svgNode("g", { [EXPORT_EXCLUDE_ATTR]: "" });
+  const totals = cumulative ? runningTotals(rows) : null;
   slots.forEach((slot, i) => {
     const row = rows[i];
     const items = row.values.map((value, s) => ({
       color: APP_SERIES_COLORS[s % APP_SERIES_COLORS.length],
       name: seriesNames[s] ?? `Series ${s + 1}`,
       value,
+      ...(totals ? { total: totals[i].values[s] } : {}),
     }));
     const height = slot.bottom - slot.top;
     const target = svgNode("rect", {
@@ -47,7 +66,7 @@ export function addRowTargets({
       tabindex: 0,
       role: "img",
       "aria-label": `${row.label || `Row ${i + 1}`}: ${items
-        .map((item) => `${item.name} ${formatValue(item.value)}`)
+        .map((item) => `${item.name} ${describeValue(item)}`)
         .join(", ")}`,
     });
 
