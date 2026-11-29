@@ -2228,6 +2228,7 @@ function version4Features(def) {
   const used = [];
   if (def.min != null) used.push('"min"');
   if (def.max != null) used.push('"max"');
+  if (def.unitTicks != null) used.push('"unitTicks"');
   return used;
 }
 function version3Features(def) {
@@ -2482,6 +2483,10 @@ function readChartDef(input) {
   if (min2 !== null && max2 !== null && min2 >= max2) {
     fail(`"min" (${min2}) must be less than "max" (${max2})`);
   }
+  const unitTicks = def.unitTicks ?? null;
+  if (unitTicks !== null && unitTicks !== "last" && unitTicks !== "all") {
+    fail(`unitTicks ${JSON.stringify(unitTicks)} isn't "last" or "all"`);
+  }
   const unit2 = text(def.unit, "unit");
   const unitBefore = def.unitBefore ?? isCurrency(unit2);
   if (typeof unitBefore !== "boolean") {
@@ -2511,7 +2516,8 @@ function readChartDef(input) {
     // Older versions always wrote it after, unspaced
     unitBefore: v2 >= 3 && unitBefore,
     min: min2,
-    max: max2
+    max: max2,
+    unitTicks
   };
 }
 var isCurrency = (unit2) => /^\p{Lu}{0,3}\p{Sc}$/u.test(unit2.trim());
@@ -2522,7 +2528,7 @@ function axisEnds(chart, values) {
   const unit2 = chart.unit.trim();
   const word = chart.unitBefore ? /\p{L}$/u : /^\p{L}/u;
   return {
-    once: word.test(unit2) && unit2 !== "x",
+    once: chart.unitTicks === "last" || chart.unitTicks === null && word.test(unit2) && unit2 !== "x",
     ends: ([lo, hi], zeroBaseline) => {
       if (percent && chart.max === null && values.every((v2) => v2 <= 100)) {
         hi = Math.min(hi, 100);

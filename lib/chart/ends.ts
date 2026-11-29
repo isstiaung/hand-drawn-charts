@@ -17,7 +17,9 @@ export function axisEnds(chart: Chart, values: number[]): AxisEnds {
   const unit = chart.unit.trim();
   const word = chart.unitBefore ? /\p{L}$/u : /^\p{L}/u;
   return {
-    once: word.test(unit) && unit !== "x",
+    once:
+      chart.unitTicks === "last" ||
+      (chart.unitTicks === null && word.test(unit) && unit !== "x"),
     ends: ([lo, hi], zeroBaseline) => {
       if (percent && chart.max === null && values.every((v) => v <= 100)) {
         hi = Math.min(hi, 100);

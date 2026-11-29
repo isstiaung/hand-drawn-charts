@@ -152,8 +152,9 @@ const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
   every version draws exactly as it did when it shipped, so a figure never
   changes under you. Use the newest (4) for new charts: it draws lines by
   hand, keeps notes and labels clear of each other and of the marks, places
-  units (`"$10K"`, `"60K INR"`, and a word unit once: `"80 books"`), and
-  takes `min` and `max` for the value axis. An older renderer refuses a
+  units (`"$10K"`, `"60K INR"`, and a word unit once: `"80 books"`, or on
+  every tick with `unitTicks: "all"`), and takes `min` and `max` for the
+  value axis. An older renderer refuses a
   newer version rather than drawing it wrong.
 - **Guarantees**: the same input always gives byte-identical output, every
   piece of text is escaped, and bad input throws an `Error` with a clear

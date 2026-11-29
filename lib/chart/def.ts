@@ -37,7 +37,8 @@ import {
  *   its point as it can; a pace target's label sits against its line; an
  *   axis of percentages stops at 100% when the data does; a timeline's axis
  *   starts and ends close to its spans; slanted labels leave no gap below
- *   them; and a word unit is written once, on the last tick ("80 books").
+ *   them; and a word unit is written once, on the last tick ("80 books"),
+ *   unless `unitTicks` says "all".
  *
  * Bump it whenever a change would alter how an existing definition draws.
  */
@@ -47,10 +48,12 @@ export const CHART_DEF_VERSION = 4;
 export function version4Features(def: {
   min?: unknown;
   max?: unknown;
+  unitTicks?: unknown;
 }): string[] {
   const used: string[] = [];
   if (def.min != null) used.push('"min"');
   if (def.max != null) used.push('"max"');
+  if (def.unitTicks != null) used.push('"unitTicks"');
   return used;
 }
 
@@ -164,6 +167,12 @@ export interface ChartDef {
    */
   min?: number;
   max?: number;
+  /**
+   * Version 4: which ticks carry the unit: "last" (the highest) or "all".
+   * By default a word unit goes on the last ("80 books") and a sign on all
+   * ("20%", "$5K")
+   */
+  unitTicks?: "last" | "all";
 }
 
 /** Beyond this, padded axes overflow; the editor clamps to it too. */
@@ -197,6 +206,8 @@ export interface Chart {
   /** The value axis's given ends (version 4), or null for fitted */
   min: number | null;
   max: number | null;
+  /** Which ticks carry the unit (version 4), or null for the unit's own way */
+  unitTicks: "last" | "all" | null;
 }
 
 function fail(message: string): never {
@@ -465,6 +476,11 @@ export function readChartDef(input: unknown): Chart {
     fail(`"min" (${min}) must be less than "max" (${max})`);
   }
 
+  const unitTicks = def.unitTicks ?? null;
+  if (unitTicks !== null && unitTicks !== "last" && unitTicks !== "all") {
+    fail(`unitTicks ${JSON.stringify(unitTicks)} isn't "last" or "all"`);
+  }
+
   const unit = text(def.unit, "unit");
   const unitBefore = def.unitBefore ?? isCurrency(unit);
   if (typeof unitBefore !== "boolean") {
@@ -496,6 +512,7 @@ export function readChartDef(input: unknown): Chart {
     unitBefore: v >= 3 && unitBefore,
     min,
     max,
+    unitTicks,
   };
 }
 

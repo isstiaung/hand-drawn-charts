@@ -155,6 +155,34 @@ describe("version 4", () => {
     }
   });
 
+  it("lets unitTicks put the unit on every tick, or only the last", () => {
+    const books: ChartDef = {
+      v: 4,
+      chart: "grouped-bar",
+      unit: "books",
+      series: ["Read"],
+      rows: [
+        { label: "2018", values: [52] },
+        { label: "2019", values: [68] },
+      ],
+    };
+    const every = tickLabels(
+      renderChart({ ...books, unitTicks: "all" }, BLOG).body
+    );
+    expect(every.every((l) => l.endsWith(" books"))).toBe(true);
+    const lastPercent = tickLabels(
+      renderChart({ ...books, unit: "%", unitTicks: "last" }, BLOG).body
+    );
+    expect(lastPercent.at(-1)).toMatch(/%$/);
+    expect(lastPercent.slice(0, -1).some((l) => l.includes("%"))).toBe(false);
+    expect(() =>
+      renderChart({ ...books, unitTicks: "top" as "last" }, BLOG)
+    ).toThrow(/isn't "last" or "all"/);
+    expect(() => renderChart({ ...books, v: 3, unitTicks: "all" })).toThrow(
+      /"unitTicks" needs "v": 4/
+    );
+  });
+
   it("starts and ends a timeline's axis close to its spans", () => {
     const companies: ChartDef = {
       v: 4,
