@@ -1790,6 +1790,13 @@ function fittedDomain(values, stopAtZero = true) {
     hi <= 0 && lo < 0 ? Math.min(0, hi + pad) : hi + pad
   ];
 }
+function tickable([lo, hi]) {
+  const size = Math.max(Math.abs(lo), Math.abs(hi));
+  if (hi - lo >= Math.max(size * 1e-9, 1e-250)) return [lo, hi];
+  const pad = Math.max(size * 1e-6, 1);
+  const mid = (lo + hi) / 2;
+  return [mid - pad, mid + pad];
+}
 var present = (values) => values.filter((v2) => v2 !== null);
 function runningTotals(rows) {
   const totals = [];
@@ -1848,8 +1855,11 @@ function targetValues(chart) {
 }
 function drawTarget(o2) {
   const { chart, sketch, text: text2, out, plot, valueScale, centers } = o2;
-  const t4 = chart.target;
-  if (!t4) return;
+  const target = chart.target;
+  if (!target) return;
+  const fit = Math.max(1, Math.floor((plot.width - 8) / (o2.fontSize * 0.6)));
+  const chars = Array.from(target.label);
+  const t4 = chars.length > fit ? { ...target, label: `${chars.slice(0, fit - 1).join("")}\u2026` } : target;
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const last = chart.rows[chart.rows.length - 1].values;
@@ -2042,7 +2052,6 @@ function version2Features(def) {
   return used;
 }
 var MAX_VALUE = 1e15;
-var MIN_NORMAL = 22250738585072014e-324;
 var MIN_LOG_VALUE = 1e-300;
 function fail(message) {
   throw new Error(`Chart definition: ${message}`);
@@ -2154,15 +2163,12 @@ function readChartDef(input) {
       if (Math.abs(value2) > MAX_VALUE) {
         fail(`${name}: value ${j2 + 1} is beyond \xB1${MAX_VALUE}`);
       }
-      if ((chart === "line" || chart === "timeline") && value2 !== 0 && Math.abs(value2) < MIN_NORMAL) {
-        return 0;
-      }
       return value2;
     });
-    if (r2.track !== void 0 && chart !== "timeline") {
+    if (r2.track != null && chart !== "timeline") {
       fail(`${name}: "track" is for timelines`);
     }
-    const track = r2.track === void 0 ? void 0 : text(r2.track, `rows[${i2}].track`);
+    const track = r2.track == null ? void 0 : text(r2.track, `rows[${i2}].track`);
     return track === void 0 ? { label, values } : { label, values, track };
   });
   const cumulative = def.cumulative ?? false;
@@ -2955,7 +2961,7 @@ function drawNotes(o2) {
     const pos = whole && chart.chart === "grouped-bar" ? (band2(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2 : rowPosition(note.row);
     const [ax, ay] = o2.horizontal ? [v2, pos] : [pos, v2];
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
-    const letter = o2.fontSize * 0.6;
+    const letter = o2.fontSize * o2.letter;
     const graphemes = typeof Intl !== "undefined" && "Segmenter" in Intl ? Array.from(new Intl.Segmenter().segment(note.text), (g2) => g2.segment) : Array.from(note.text);
     const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
     const shown = graphemes.length > fit ? `${graphemes.slice(0, Math.max(1, fit - 1)).join("")}\u2026` : note.text;
@@ -3255,7 +3261,12 @@ function spansOf(chart) {
   if (chart.series.length === 1) {
     const ends = chart.rows.map((r2) => r2.values[0]);
     const present2 = ends.filter((v2) => v2 !== null);
-    let from = Math.min(0, ...present2);
+    const lo = Math.min(...present2);
+    const hi = Math.max(...present2);
+    const step = present2.length > 1 ? (hi - lo) / (present2.length - 1) : lo;
+    const yearLike = Number.isInteger(lo) && lo >= 1e3 && hi <= 3e3;
+    const far = lo > 0 && (present2.length > 1 ? lo > 4 * step : yearLike);
+    let from = lo < 0 ? lo : far ? present2[0] ?? 0 : 0;
     chart.rows.forEach((row, i2) => {
       const to = ends[i2];
       if (to === null) return;
@@ -3280,11 +3291,8 @@ function drawTimeline(o2) {
     if (!lanes.includes(track)) lanes.push(track);
   }
   const named2 = lanes.some((t4) => t4 !== "");
-  const laneWidths = named2 ? o2.measure(lanes, sizes.category) : [0];
-  const laneLabelWidth = Math.min(
-    Math.max(0, ...laneWidths),
-    width * MAX_LANE_SHARE
-  );
+  const fittedLanes = named2 ? fitLabels(lanes, o2.measure(lanes, sizes.category), width * MAX_LANE_SHARE) : { labels: lanes, width: 0 };
+  const laneLabelWidth = fittedLanes.width;
   const ends = spans.flatMap((s2) => [s2.from, s2.to]);
   if (chart.target) ends.push(chart.target.value);
   let lo = ends.length ? Math.min(...ends) : 0;
@@ -3293,11 +3301,11 @@ function drawTimeline(o2) {
     lo -= 1;
     hi += 1;
   }
-  const scale = linear2().domain([lo, hi]).nice(TICKS);
-  const ticks2 = scale.ticks(TICKS);
-  const years = ticks2.every(
-    (t4) => Number.isInteger(t4) && t4 >= 1e3 && t4 <= 3e3
-  );
+  const scale = linear2().domain(tickable([lo, hi])).nice(TICKS);
+  const years = ends.length > 0 && ends.every((t4) => Number.isInteger(t4) && t4 >= 1e3 && t4 <= 3e3);
+  const allTicks = scale.ticks(TICKS);
+  const wholeTicks = allTicks.filter((t4) => Number.isInteger(t4));
+  const ticks2 = years && wholeTicks.length >= 2 ? wholeTicks : allTicks;
   const formatTick = years ? (t4) => `${t4}${chart.unit}` : tickFormatter(scale, TICKS, chart.unit);
   const tickLabels = ticks2.map(formatTick);
   const lastLabel = o2.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
@@ -3347,8 +3355,12 @@ function drawTimeline(o2) {
   const barHeight = Math.min(laneHeight * 0.62, sizes.category * 3.2);
   const laneOf = (row) => lanes.indexOf(chart.rows[row].track ?? "");
   if (named2) {
-    lanes.forEach((lane, i2) => {
-      if (!lane) return;
+    const laneEvery = Math.max(
+      1,
+      Math.ceil(sizes.category * 1.2 / laneHeight)
+    );
+    fittedLanes.labels.forEach((lane, i2) => {
+      if (!lane || i2 % laneEvery !== 0) return;
       out.push(
         text2(
           "category",
@@ -4687,7 +4699,7 @@ function readOptions(opts) {
 }
 function linearAxis(values, zeroBaseline, unit2, version) {
   const yScale = linear2().domain(
-    zeroBaseline ? paddedDomain(values) : fittedDomain(values, version >= 2)
+    zeroBaseline ? paddedDomain(values) : version >= 2 ? tickable(fittedDomain(values, true)) : fittedDomain(values, false)
   );
   if (!zeroBaseline) {
     yScale.nice(Y_TICK_COUNT);
@@ -4932,7 +4944,8 @@ function renderTree(def, opts = {}) {
     centers,
     horizontal: chart.horizontal,
     fontSize: sizes.annotation,
-    halo: palette === "app"
+    halo: palette === "app",
+    letter: Math.max(0.6, charWidth)
   });
   return finish(slots, axisTitles, chart.series, chart.fill);
 }

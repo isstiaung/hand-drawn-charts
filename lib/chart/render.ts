@@ -15,7 +15,7 @@ import { groupedBar } from "./renderers/groupedBar";
 import { line } from "./renderers/line";
 import { stackedBar } from "./renderers/stackedBar";
 import type { ChartRenderer, Plot, Spacing } from "./renderers/types";
-import { fittedDomain, paddedDomain, runningTotals } from "./scales";
+import { fittedDomain, paddedDomain, runningTotals, tickable } from "./scales";
 import { drawNotes } from "./notes";
 import { drawParts } from "./parts";
 import { drawTimeline } from "./timeline";
@@ -176,7 +176,11 @@ function linearAxis(
   version: 1 | 2
 ) {
   const yScale = scaleLinear().domain(
-    zeroBaseline ? paddedDomain(values) : fittedDomain(values, version >= 2)
+    zeroBaseline
+      ? paddedDomain(values)
+      : version >= 2
+        ? tickable(fittedDomain(values, true))
+        : fittedDomain(values, false)
   );
   if (!zeroBaseline) {
     yScale.nice(Y_TICK_COUNT);
@@ -503,6 +507,7 @@ export function renderTree(
     horizontal: chart.horizontal,
     fontSize: sizes.annotation,
     halo: palette === "app",
+    letter: Math.max(0.6, charWidth),
   });
 
   return finish(slots, axisTitles, chart.series, chart.fill);

@@ -40,7 +40,7 @@ interface HorizontalOptions {
 const MAX_LABEL_SHARE = 0.4;
 
 /** Cuts labels wider than `maxWidth` down to about that, ending in "…" */
-function fitLabels(
+export function fitLabels(
   labels: string[],
   widths: number[],
   maxWidth: number

@@ -94,9 +94,9 @@ https://hdc.isstiaung.me/#chart=VY9BCsIwFETvMusgqViwOYALUTeKG-kirV8TiKkkabWU3l0S
 
 Browsers never send the part after `#` to the server, so nothing is stored
 anywhere: the link *is* the chart. Opening one decodes it in the browser
-(refusing anything that would inflate past 5 MB), loads it as an undoable
-edit, and offers to restore the chart it replaced. A link is a snapshot, and
-anyone who has it can see the data.
+(refusing anything that would inflate past 5 MB) and opens it as a chart of
+its own in My Charts, so the chart you had is kept; "Back to My Chart"
+returns to it. A link is a snapshot, and anyone who has it can see the data.
 
 ## Draw charts in your own site
 

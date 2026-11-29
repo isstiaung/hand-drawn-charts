@@ -32,7 +32,8 @@ interface LibraryState {
  */
 export const MAX_CHARTS = 100;
 
-const STORAGE_KEY = "hand-drawn-charts-library";
+export const LIBRARY_STORAGE_KEY = "hand-drawn-charts-library";
+const STORAGE_KEY = LIBRARY_STORAGE_KEY;
 
 const newId = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -42,7 +43,8 @@ const newId = () =>
 /** Reads saved entries leniently: a broken one is dropped, not fatal */
 function readCharts(input: unknown): SavedChart[] {
   if (!Array.isArray(input)) return [];
-  return input.slice(0, MAX_CHARTS).flatMap((item) => {
+  // No cap here: the limit only stops New and Duplicate (hasRoom)
+  return input.flatMap((item) => {
     if (!item || typeof item !== "object") return [];
     const e = item as Record<string, unknown>;
     const chart = sanitizeSnapshot(e.chart, defaultSnapshot);
@@ -61,46 +63,82 @@ export const useLibrary = create<LibraryState>()(
     version: 1,
     skipHydration: true,
     storage: createJSONStorage(chartStorage),
-    merge: (persisted, current) => {
-      const p = (persisted ?? {}) as Record<string, unknown>;
-      const charts = readCharts(p.charts);
-      const open = charts.find((c) => c.id === p.current);
-      return { ...current, charts, current: open ? open.id : null };
-    },
+    // Only the list: which chart is open is each tab's own (the chart store
+    // remembers it as libraryId), so two tabs never fight over it
+    partialize: (state) => ({ charts: state.charts }),
+    merge: (persisted, current) => ({
+      ...current,
+      charts: readCharts((persisted as { charts?: unknown } | null)?.charts),
+    }),
   })
 );
 
-/** Whether two snapshots hold the same values (the store shares unchanged ones) */
-const same = (a: ChartSnapshot, b: ChartSnapshot) =>
-  (Object.keys(a) as (keyof ChartSnapshot)[]).every((k) => a[k] === b[k]);
+/**
+ * The list as it's stored right now: another tab may have added, changed
+ * or deleted a chart since this one read it. Falls back to this tab's copy
+ * when storage can't be read.
+ */
+function latest(): SavedChart[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) return readCharts(JSON.parse(raw)?.state?.charts);
+  } catch {
+    // Blocked or unreadable: this tab's copy is all there is
+  }
+  return useLibrary.getState().charts;
+}
 
-/** Writes the editor's chart back to its entry, if it changed */
+/**
+ * Picks up another tab's changes to the list, keeping this tab's open
+ * chart. Only an actual difference is set, so tabs don't echo each other.
+ */
+export function syncFromStorage() {
+  const charts = latest();
+  if (JSON.stringify(charts) !== JSON.stringify(useLibrary.getState().charts)) {
+    useLibrary.setState({ charts });
+  }
+}
+
+/** Whether two snapshots hold the same chart (by value: reloads parse anew) */
+const same = (a: ChartSnapshot, b: ChartSnapshot) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Writes the editor's chart back to its entry, if it changed, into the list
+ * as stored now (so another tab's charts survive). An entry another tab
+ * deleted while this one had it open is filed again.
+ */
 export function saveOpenChart() {
-  const { charts, current } = useLibrary.getState();
+  const { current } = useLibrary.getState();
   if (!current) return;
   const chart = pickSnapshot(useChartStore.getState());
+  const charts = latest();
   const entry = charts.find((c) => c.id === current);
-  if (!entry || same(entry.chart, chart)) return;
+  if (entry && same(entry.chart, chart)) {
+    if (charts !== useLibrary.getState().charts) syncFromStorage();
+    return;
+  }
+  const saved = { id: current, updatedAt: Date.now(), chart };
   useLibrary.setState({
-    charts: charts.map((c) =>
-      c.id === current ? { ...c, chart, updatedAt: Date.now() } : c
-    ),
+    charts: entry
+      ? charts.map((c) => (c.id === current ? saved : c))
+      : [saved, ...charts],
   });
 }
 
 function load(entry: SavedChart) {
   useChartStore.getState().loadSnapshot(entry.chart);
+  useChartStore.setState({ libraryId: entry.id });
   // Undo stays within a chart: it never steps back into another one
   clearHistory();
   useLibrary.setState({ current: entry.id });
 }
 
 export function openChart(id: string) {
-  const { charts, current } = useLibrary.getState();
-  if (id === current) return;
-  const entry = charts.find((c) => c.id === id);
-  if (!entry) return;
+  if (id === useLibrary.getState().current) return;
   saveOpenChart();
+  const entry = latest().find((c) => c.id === id);
+  if (!entry) return;
   load(entry);
 }
 
@@ -113,15 +151,15 @@ export const hasRoom = (charts: SavedChart[]) => charts.length < MAX_CHARTS;
  * Charts is full (nothing is deleted to make room).
  */
 export function newChart(chart: ChartSnapshot = defaultSnapshot) {
-  if (!hasRoom(useLibrary.getState().charts)) return undefined;
+  if (!hasRoom(latest())) return undefined;
   return addChart(chart);
 }
 
 function addChart(chart: ChartSnapshot) {
   saveOpenChart();
-  const { charts, current } = useLibrary.getState();
+  const { current } = useLibrary.getState();
   const entry: SavedChart = { id: newId(), updatedAt: Date.now(), chart };
-  useLibrary.setState({ charts: [entry, ...charts] });
+  useLibrary.setState({ charts: [entry, ...latest()] });
   load(entry);
   return current;
 }
@@ -129,24 +167,24 @@ function addChart(chart: ChartSnapshot) {
 /**
  * Opens a chart from a share link: as a new entry, even past the limit (the
  * person chose to open it), unless an entry already holds exactly this
- * chart, as when the same link is opened twice. Returns the id of the chart
- * that was open.
+ * chart, as when the same link is opened twice. Returns the chart that was
+ * open before, or null when nothing was switched (it was already open).
  */
-export function openSharedChart(chart: ChartSnapshot) {
-  const { charts, current } = useLibrary.getState();
-  const json = JSON.stringify(chart);
-  const same = charts.find((c) => JSON.stringify(c.chart) === json);
-  if (same) {
-    openChart(same.id);
-    return same.id === current ? null : current;
+export function openSharedChart(chart: ChartSnapshot): string | null {
+  const { current } = useLibrary.getState();
+  const existing = latest().find((c) => same(c.chart, chart));
+  if (existing) {
+    if (existing.id === current) return null;
+    openChart(existing.id);
+    return current;
   }
   return addChart(chart);
 }
 
 export function duplicateChart(id: string) {
-  if (!hasRoom(useLibrary.getState().charts)) return;
+  if (!hasRoom(latest())) return;
   saveOpenChart();
-  const entry = useLibrary.getState().charts.find((c) => c.id === id);
+  const entry = latest().find((c) => c.id === id);
   if (!entry) return;
   const title = entry.chart.title.trim();
   newChart({ ...entry.chart, title: title ? `${title} (copy)` : "" });
@@ -154,8 +192,9 @@ export function duplicateChart(id: string) {
 
 /** Deletes a chart; deleting the open one opens the next most recent */
 export function deleteChart(id: string) {
-  const { charts, current } = useLibrary.getState();
-  const rest = charts.filter((c) => c.id !== id);
+  const { current } = useLibrary.getState();
+  if (id !== current) saveOpenChart();
+  const rest = latest().filter((c) => c.id !== id);
   if (id !== current) {
     useLibrary.setState({ charts: rest });
     return;
@@ -178,21 +217,33 @@ export function deleteChart(id: string) {
 
 /**
  * Loads the saved list, after the chart store has loaded the open chart.
- * A browser that kept one chart before there was a list gets it filed as
- * the first entry; otherwise the open chart's entry catches up with any
- * edit made since its last save.
+ *
+ * The chart store remembers which entry it is (libraryId). When that entry
+ * is in the list, it catches up with any edit made since its last save.
+ * When it isn't (a browser from before the list, or a new chart whose
+ * filing failed with storage full), the chart is filed as its own entry,
+ * or matched to one holding exactly it, and never written over another.
  */
 export async function hydrateLibrary() {
   await useLibrary.persist.rehydrate();
-  const { charts, current } = useLibrary.getState();
-  if (current && charts.some((c) => c.id === current)) {
+  const charts = latest();
+  const { libraryId } = useChartStore.getState();
+  const chart = pickSnapshot(useChartStore.getState());
+  const own = libraryId ? charts.find((c) => c.id === libraryId) : undefined;
+  if (own) {
+    useLibrary.setState({ charts, current: own.id });
     saveOpenChart();
     return;
   }
-  const entry: SavedChart = {
+  const match = charts.find((c) => same(c.chart, chart));
+  const entry: SavedChart = match ?? {
     id: newId(),
     updatedAt: Date.now(),
-    chart: pickSnapshot(useChartStore.getState()),
+    chart,
   };
-  useLibrary.setState({ charts: [entry, ...charts], current: entry.id });
+  useLibrary.setState({
+    charts: match ? charts : [entry, ...charts],
+    current: entry.id,
+  });
+  useChartStore.setState({ libraryId: entry.id });
 }

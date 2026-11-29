@@ -23,6 +23,17 @@ function setStatus(status: StorageStatus) {
   }
 }
 
+// Keys whose last write failed. Several stores share this storage (the open
+// chart, My Charts), so one key's write succeeding mustn't hide another's
+// failing: it's "saving" only once none is failing
+const failing = new Set<string>();
+
+function wrote(name: string, ok: boolean) {
+  if (ok) failing.delete(name);
+  else failing.add(name);
+  setStatus(failing.size ? "unsaved" : "saving");
+}
+
 function memoryStorage(): StateStorage {
   const items = new Map<string, string>();
   return {
@@ -62,9 +73,9 @@ export function chartStorage(): StateStorage {
     setItem: (name, value) => {
       try {
         local.setItem(name, value);
-        setStatus("saving");
+        wrote(name, true);
       } catch {
-        setStatus("unsaved");
+        wrote(name, false);
         memory.setItem(name, value);
       }
     },

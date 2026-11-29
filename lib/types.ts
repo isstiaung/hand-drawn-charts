@@ -96,6 +96,11 @@ export interface TooltipData {
 }
 
 export interface ChartStore extends ChartSnapshot {
+  /**
+   * The My Charts entry this chart is (lib/library.ts), saved with it, so a
+   * reload knows which entry it belongs to. Not part of undo.
+   */
+  libraryId: string | null;
   setTitle: (title: string) => void;
   setXLabel: (xLabel: string) => void;
   setYLabel: (yLabel: string) => void;
