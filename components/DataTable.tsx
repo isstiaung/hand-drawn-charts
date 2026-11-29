@@ -66,6 +66,9 @@ export default function DataTable() {
   const deleteRow = useChartStore((s) => s.deleteRow);
   const addSeries = useChartStore((s) => s.addSeries);
   const deleteSeries = useChartStore((s) => s.deleteSeries);
+  const setRowTrack = useChartStore((s) => s.setRowTrack);
+  // A timeline's rows can sit in lanes, named in a Track column
+  const timeline = useChartStore((s) => s.chartType === "timeline");
 
   return (
     <div className="overflow-x-auto">
@@ -73,6 +76,7 @@ export default function DataTable() {
         <thead>
           <tr>
             <th className="text-xs">Label</th>
+            {timeline && <th className="text-xs">Track</th>}
             {seriesNames.map((name, i) => (
               <th key={i} className="relative">
                 <input
@@ -120,6 +124,18 @@ export default function DataTable() {
                   className="input input-xs input-ghost w-full min-w-[5rem]"
                 />
               </td>
+              {timeline && (
+                <td>
+                  <input
+                    type="text"
+                    value={row.track ?? ""}
+                    placeholder="—"
+                    aria-label={`Row ${rowIdx + 1} track`}
+                    onChange={(e) => setRowTrack(rowIdx, e.target.value)}
+                    className="input input-xs input-ghost w-full min-w-[4rem]"
+                  />
+                </td>
+              )}
               {row.values.map((value, colIdx) => (
                 <td key={colIdx}>
                   <NumberCell

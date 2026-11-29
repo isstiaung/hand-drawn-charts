@@ -157,6 +157,18 @@ export const useChartStore = create<ChartStore>()(
               return { seriesNames };
             }),
 
+          setRowTrack: (rowIndex, track) =>
+            set((state) => ({
+              rows: state.rows.map((row, i) => {
+                if (i !== rowIndex) return row;
+                // Blank means no track: the field goes, so other charts never see it
+                const next = { ...row };
+                if (track) next.track = track;
+                else delete next.track;
+                return next;
+              }),
+            })),
+
           setRowLabel: (rowIndex, label) =>
             set((state) => {
               const rows = state.rows.map((row, i) =>

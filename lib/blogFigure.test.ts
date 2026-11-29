@@ -35,6 +35,17 @@ describe("blog figures", () => {
     ).not.toHaveProperty("horizontal");
   });
 
+  it("carry tracks for a timeline, and only for a timeline", () => {
+    const rows = [{ label: "a", values: [1, 2], track: "Work" }];
+    expect(
+      toBlogFigure({ ...defaultSnapshot, chartType: "timeline", rows }).rows[0]
+    ).toEqual({ label: "a", values: [1, 2], track: "Work" });
+    expect(toBlogFigure({ ...defaultSnapshot, rows }).rows[0]).toEqual({
+      label: "a",
+      values: [1, 2],
+    });
+  });
+
   it("are pretty-printed JSON ending in a newline, like a data file", () => {
     const json = blogFigureJson(defaultSnapshot);
     expect(JSON.parse(json).type).toBe("sketch");

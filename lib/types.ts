@@ -2,6 +2,8 @@ export interface DataRow {
   label: string;
   /** null is an empty cell: nothing is drawn, the row keeps its place */
   values: (number | null)[];
+  /** A timeline's lane; rows with the same track share one */
+  track?: string;
 }
 
 export interface ChartData {
@@ -18,6 +20,7 @@ export const CHART_TYPES = [
   "line",
   "donut",
   "waffle",
+  "timeline",
 ] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
 
@@ -110,6 +113,8 @@ export interface ChartStore extends ChartSnapshot {
   regenerateSeed: () => void;
   setSeriesName: (index: number, name: string) => void;
   setRowLabel: (rowIndex: number, label: string) => void;
+  /** A timeline row's lane; blank puts it in the unnamed one */
+  setRowTrack: (rowIndex: number, track: string) => void;
   setCellValue: (
     rowIndex: number,
     colIndex: number,

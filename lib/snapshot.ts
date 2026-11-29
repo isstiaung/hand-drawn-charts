@@ -26,6 +26,17 @@ export function clampValue(value: number): number {
   return Math.min(Math.max(value, -LIMITS.absValue), LIMITS.absValue);
 }
 
+/** The rows as a chart type takes them: only a timeline's carry tracks */
+export const rowsFor = (
+  chartType: ChartSnapshot["chartType"],
+  rows: ChartSnapshot["rows"]
+) =>
+  rows.map(({ label, values, track }) =>
+    chartType === "timeline" && track
+      ? { label, values, track }
+      : { label, values }
+  );
+
 /** Whether the chart's bars lie on their side: only bars can */
 export const isHorizontal = (
   chart: Pick<ChartSnapshot, "horizontal" | "chartType">
@@ -72,6 +83,14 @@ export function chartExtras(
     {};
   // A whole's parts have no axis for any of them
   if (isPartChart(chart.chartType)) return extras;
+  // A timeline takes a target, as a level marking "now", and nothing else
+  if (chart.chartType === "timeline") {
+    if (chart.target) {
+      const { value, label } = chart.target;
+      extras.target = { value, ...(label ? { label } : {}) };
+    }
+    return extras;
+  }
   if (chart.cumulative) extras.cumulative = true;
   if (chart.target) {
     const { value, label, as } = chart.target;
@@ -207,9 +226,11 @@ export function sanitizeSnapshot(
       unknown
     >;
     const values = Array.isArray(r.values) ? r.values : [];
+    const track = text(r.track, "");
     return {
       label: text(r.label, `Row ${i + 1}`),
       values: seriesNames.map((_, s) => numberValue(values[s])),
+      ...(track ? { track } : {}),
     };
   });
   if (seriesNames.length === 0 || rows.length === 0) return null;

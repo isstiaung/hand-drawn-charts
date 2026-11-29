@@ -31,7 +31,10 @@ export default function ChartEditor() {
   const setYLabel = useChartStore((s) => s.setYLabel);
   // Each box titles the axis on its side: with bars on their side the rows
   // run down the left, so the left box names them (xLabel)
-  const horizontal = useChartStore(isHorizontal);
+  // Rows run down the left on sideways bars and timelines
+  const horizontal = useChartStore(
+    (s) => isHorizontal(s) || s.chartType === "timeline"
+  );
   const parts = useChartStore((s) => isPartChart(s.chartType));
   const left = horizontal
     ? { value: xLabel, onChange: setXLabel }

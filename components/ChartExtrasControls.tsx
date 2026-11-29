@@ -72,6 +72,8 @@ export default function ChartExtrasControls() {
   const blocker = useChartStore(logBlocker);
   const isLine = useChartStore((s) => s.chartType === "line");
   const parts = useChartStore((s) => isPartChart(s.chartType));
+  // A timeline takes only a level target, marking "now"
+  const timeline = useChartStore((s) => s.chartType === "timeline");
   const targetId = useId();
   const hintId = useId();
 
@@ -87,47 +89,51 @@ export default function ChartExtrasControls() {
 
   return (
     <div className="flex flex-col gap-2">
-      <label className="flex items-center gap-2 text-sm min-h-6 cursor-pointer">
-        <input
-          type="checkbox"
-          checked={cumulative}
-          onChange={(e) => setCumulative(e.target.checked)}
-          className="accent-primary w-4 h-4"
-        />
-        Running total
-      </label>
+      {!timeline && (
+        <>
+          <label className="flex items-center gap-2 text-sm min-h-6 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cumulative}
+              onChange={(e) => setCumulative(e.target.checked)}
+              className="accent-primary w-4 h-4"
+            />
+            Running total
+          </label>
 
-      <div>
-        <label
-          className={`flex items-center gap-2 text-sm min-h-6 ${isLine ? "cursor-pointer" : "opacity-50"}`}
-          title={
-            isLine
-              ? "Space values by order of magnitude"
-              : "Log scale is for line charts"
-          }
-        >
-          <input
-            type="checkbox"
-            checked={logScale && isLine}
-            disabled={!isLine}
-            aria-describedby={
-              logScale && blocker && isLine ? hintId : undefined
-            }
-            onChange={(e) => setLogScale(e.target.checked)}
-            className="accent-primary w-4 h-4"
-          />
-          Log scale
-        </label>
-        {logScale && isLine && blocker && (
-          <p
-            id={hintId}
-            role="status"
-            className="text-xs text-warning-content mt-1"
-          >
-            {blocker} The chart stays linear until then.
-          </p>
-        )}
-      </div>
+          <div>
+            <label
+              className={`flex items-center gap-2 text-sm min-h-6 ${isLine ? "cursor-pointer" : "opacity-50"}`}
+              title={
+                isLine
+                  ? "Space values by order of magnitude"
+                  : "Log scale is for line charts"
+              }
+            >
+              <input
+                type="checkbox"
+                checked={logScale && isLine}
+                disabled={!isLine}
+                aria-describedby={
+                  logScale && blocker && isLine ? hintId : undefined
+                }
+                onChange={(e) => setLogScale(e.target.checked)}
+                className="accent-primary w-4 h-4"
+              />
+              Log scale
+            </label>
+            {logScale && isLine && blocker && (
+              <p
+                id={hintId}
+                role="status"
+                className="text-xs text-warning-content mt-1"
+              >
+                {blocker} The chart stays linear until then.
+              </p>
+            )}
+          </div>
+        </>
+      )}
 
       <div className="flex flex-col gap-1">
         <label htmlFor={targetId} className="text-sm font-bold">
@@ -153,7 +159,7 @@ export default function ChartExtrasControls() {
           <select
             aria-label="Target shape"
             // Sideways bars draw any target level, so say so
-            value={horizontal ? "level" : (target?.as ?? "level")}
+            value={horizontal || timeline ? "level" : (target?.as ?? "level")}
             disabled={!target}
             onChange={(e) =>
               updateTarget({ as: e.target.value as ChartTarget["as"] })
@@ -161,7 +167,7 @@ export default function ChartExtrasControls() {
             className="select select-sm"
           >
             <option value="level">Level</option>
-            <option value="pace" disabled={horizontal}>
+            <option value="pace" disabled={horizontal || timeline}>
               Pace
             </option>
           </select>
