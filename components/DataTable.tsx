@@ -30,7 +30,7 @@ function NumberCell({
       inputMode="decimal"
       value={text}
       aria-label={ariaLabel}
-      className="input input-xs input-ghost w-full min-w-[50px]"
+      className="input input-xs input-ghost w-full min-w-[3rem]"
       onFocus={() => {
         focused.current = true;
       }}
@@ -60,7 +60,7 @@ export default function DataTable() {
 
   return (
     <div className="overflow-x-auto">
-      <table className="table table-xs table-zebra">
+      <table className="table table-xs table-zebra [&_td]:px-1 [&_th]:px-1">
         <thead>
           <tr>
             <th className="text-xs">Label</th>
@@ -71,7 +71,7 @@ export default function DataTable() {
                   value={name}
                   aria-label={`Series ${i + 1} name`}
                   onChange={(e) => setSeriesName(i, e.target.value)}
-                  className="input input-xs input-ghost w-full min-w-[60px] font-bold"
+                  className="input input-xs input-ghost w-full min-w-[3.5rem] font-bold"
                 />
                 {seriesNames.length > 1 && (
                   <button
@@ -108,7 +108,7 @@ export default function DataTable() {
                   value={row.label}
                   aria-label={`Row ${rowIdx + 1} label`}
                   onChange={(e) => setRowLabel(rowIdx, e.target.value)}
-                  className="input input-xs input-ghost w-full min-w-[50px]"
+                  className="input input-xs input-ghost w-full min-w-[5rem]"
                 />
               </td>
               {row.values.map((value, colIdx) => (
