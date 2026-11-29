@@ -55,8 +55,9 @@ So:
   is (`v`, missing means 1), and every version draws exactly as it did when
   it shipped. Version 1 is frozen; version 2 adds horizontal bars, targets,
   running totals, log scales, notes, empty cells, donuts and waffles, and two
-  layout fixes; version 3 adds `unitBefore` and draws more like a hand (the
-  list is at `CHART_DEF_VERSION`). A definition using a field newer than its
+  layout fixes; version 3 adds `unitBefore` and draws more like a hand;
+  version 4 adds `min` and `max` and reads better in a post (the lists are
+  at `CHART_DEF_VERSION`). A definition using a field newer than its
   version is refused, so an older renderer, which would skip that field, is
   never handed it.
 - So any change that would draw an existing definition differently, even as

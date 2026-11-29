@@ -2,6 +2,7 @@ import { scaleLinear } from "d3-scale";
 import type { Chart } from "./def";
 import { format, precisionFixed } from "d3-format";
 import { affix, tickFormatter, type Unit } from "./format";
+import { axisEnds, unitOnce } from "./ends";
 import { seriesInk } from "./paint";
 import type { Plot, Spacing } from "./renderers/types";
 import type { Sketch } from "./sketch";
@@ -167,17 +168,48 @@ export function drawTimeline(o: TimelineOptions) {
       (t) =>
         (chart.version >= 3 || Number.isInteger(t)) && t >= 1000 && t <= 3000
     );
-  const allTicks = scale.ticks(TICKS);
+  let allTicks = scale.ticks(TICKS);
+  const v4 = chart.version >= 4 ? axisEnds(chart, ends) : null;
+  if (v4) {
+    // Ends close to the spans: rounded out to a part of the tick step (a
+    // 20-year step ends on a 5), not a whole step, and to min and max
+    const step = allTicks.length > 1 ? allTicks[1] - allTicks[0] : hi - lo || 1;
+    const lead = step / 10 ** Math.floor(Math.log10(step) + 1e-9);
+    const part = step / (lead < 1.5 ? 2 : lead < 3 ? 4 : 5);
+    const [a, b] = v4.ends(
+      [Math.floor(lo / part + 1e-9) * part, Math.ceil(hi / part - 1e-9) * part],
+      false
+    );
+    scale.domain([a, b]);
+    if ((b - a) / step > TICKS * 2) {
+      // A far min or max: ticks to suit the axis it made
+      allTicks = scale.ticks(TICKS);
+    } else {
+      // The same step's ticks, inside the new ends
+      allTicks = [];
+      const last = Math.floor(b / step + 1e-9);
+      for (let k = Math.ceil(a / step - 1e-9); k <= last; k++) {
+        allTicks.push(Number((k * step).toPrecision(12)));
+      }
+    }
+  }
   const wholeTicks = allTicks.filter((t) => Number.isInteger(t));
   const ticks = years && wholeTicks.length >= 2 ? wholeTicks : allTicks;
   const yearFormat = format(
     `.${ticks.length > 1 ? precisionFixed(Math.abs(ticks[1] - ticks[0])) : 0}f`
   );
-  const formatTick = !years
-    ? tickFormatter(scale, TICKS, o.unit)
-    : chart.version >= 3
-      ? (t: number) => affix(o.unit)(yearFormat(t))
-      : (t: number) => `${t}${chart.unit}`;
+  const withUnit = (unit: Unit) =>
+    !years
+      ? tickFormatter(scale, TICKS, unit)
+      : chart.version >= 3
+        ? (t: number) => affix(unit)(yearFormat(t))
+        : (t: number) => `${t}${chart.unit}`;
+  // Version 4 writes a word unit once, on the last tick
+  const formatTick = unitOnce(
+    withUnit(o.unit),
+    withUnit(""),
+    v4?.once ? ticks : null
+  );
   const tickLabels = ticks.map(formatTick);
   const lastLabel = o.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
   const firstLabel = o.measure(tickLabels.slice(0, 1), sizes.tick)[0] ?? 0;

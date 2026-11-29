@@ -23,12 +23,19 @@ export function xLabelLayout(
    * Version 3: each label's width as written (shownLabel). Labels then lie
    * flat whenever they fit, a few pixels apart
    */
-  measured?: number[]
+  measured?: number[],
+  /** Version 4: no slack below slanted labels */
+  tight = false
 ): XLabelLayout {
   if (measured) {
     const widest = Math.max(0, ...measured);
     const rotate = widest > plotWidth / Math.max(labels.length, 1) - 3;
-    return { rotate, extraHeight: rotate ? Math.round(widest * 0.5) + 12 : 0 };
+    // A label slanted at -30° drops half its width below its baseline;
+    // version 4 leaves just that (the bottom band already holds a line)
+    const extra = tight
+      ? Math.round(widest * 0.5 - charWidth * 0.6)
+      : Math.round(widest * 0.5) + 12;
+    return { rotate, extraHeight: rotate ? Math.max(0, extra) : 0 };
   }
   const maxChars = Math.min(
     labels.reduce((longest, l) => Math.max(longest, Array.from(l).length), 0),

@@ -31,9 +31,28 @@ import {
  *   titles shrink, then wrap, then are cut; tiny log ticks are written as
  *   decimals; and years are never grouped ("2014.5", not "2,014.5").
  *
+ * - Version 4 adds `min` and `max` for the value axis, and reads better in
+ *   a post: a note's arrow leaves from its text's nearest edge and never
+ *   crosses it, a long note wraps to two lines, and a note sits as near
+ *   its point as it can; a pace target's label sits against its line; an
+ *   axis of percentages stops at 100% when the data does; a timeline's axis
+ *   starts and ends close to its spans; slanted labels leave no gap below
+ *   them; and a word unit is written once, on the last tick ("80 books").
+ *
  * Bump it whenever a change would alter how an existing definition draws.
  */
-export const CHART_DEF_VERSION = 3;
+export const CHART_DEF_VERSION = 4;
+
+/** What a version 4 definition uses that version 3 lacks, if anything */
+export function version4Features(def: {
+  min?: unknown;
+  max?: unknown;
+}): string[] {
+  const used: string[] = [];
+  if (def.min != null) used.push('"min"');
+  if (def.max != null) used.push('"max"');
+  return used;
+}
 
 /** What a version 3 definition uses that version 2 lacks, if anything */
 export function version3Features(def: { unitBefore?: unknown }): string[] {
@@ -139,6 +158,12 @@ export interface ChartDef {
    * ("10K $"); by default only a currency sign goes before
    */
   unitBefore?: boolean;
+  /**
+   * Version 4: where the value axis starts and ends (the time axis, on a
+   * timeline). A value beyond either still shows: the axis reaches it
+   */
+  min?: number;
+  max?: number;
 }
 
 /** Beyond this, padded axes overflow; the editor clamps to it too. */
@@ -150,7 +175,7 @@ export const MIN_LOG_VALUE = 1e-300;
 /** A validated definition, with every default filled in. */
 export interface Chart {
   /** Each version draws exactly as it did when it shipped (CHART_DEF_VERSION) */
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   chart: ChartType;
   horizontal: boolean;
   title: string;
@@ -169,6 +194,9 @@ export interface Chart {
   unit: string;
   /** Whether the unit goes before the number (version 3; else after) */
   unitBefore: boolean;
+  /** The value axis's given ends (version 4), or null for fitted */
+  min: number | null;
+  max: number | null;
 }
 
 function fail(message: string): never {
@@ -246,9 +274,9 @@ export function readChartDef(input: unknown): Chart {
   const def = input as Record<string, unknown>;
 
   const v: unknown = def.v ?? 1;
-  if (v !== 1 && v !== 2 && v !== 3) {
+  if (v !== 1 && v !== 2 && v !== 3 && v !== 4) {
     fail(
-      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 3)`
+      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 4)`
     );
   }
   // Each version stays what it always meant: a reader that only knows it
@@ -260,6 +288,10 @@ export function readChartDef(input: unknown): Chart {
   if (v < 3) {
     const used = version3Features(def);
     if (used.length) fail(`${used.join(", ")} needs "v": 3`);
+  }
+  if (v < 4) {
+    const used = version4Features(def);
+    if (used.length) fail(`${used.join(", ")} needs "v": 4`);
   }
   if (def.type !== undefined && def.type !== "sketch") {
     fail(`type ${JSON.stringify(def.type)} isn't "sketch"`);
@@ -411,6 +443,28 @@ export function readChartDef(input: unknown): Chart {
   if (typeof roughness !== "number" || !Number.isFinite(roughness)) {
     fail("roughness must be a number");
   }
+  // The value axis's ends, if given
+  const end = (field: "min" | "max"): number | null => {
+    const value = def[field];
+    if (value == null) return null;
+    if (typeof value !== "number" || !Number.isFinite(value)) {
+      fail(`"${field}" must be a number`);
+    }
+    if (Math.abs(value) > MAX_VALUE) fail(`"${field}" is beyond ±${MAX_VALUE}`);
+    if (isPartChart(chart as ChartType)) {
+      fail(`"${field}" doesn't apply to a ${chart}`);
+    }
+    if (scale === "log" && value < MIN_LOG_VALUE) {
+      fail(`a "log" scale needs "${field}" above 0`);
+    }
+    return value;
+  };
+  const min = end("min");
+  const max = end("max");
+  if (min !== null && max !== null && min >= max) {
+    fail(`"min" (${min}) must be less than "max" (${max})`);
+  }
+
   const unit = text(def.unit, "unit");
   const unitBefore = def.unitBefore ?? isCurrency(unit);
   if (typeof unitBefore !== "boolean") {
@@ -440,6 +494,8 @@ export function readChartDef(input: unknown): Chart {
     unit,
     // Older versions always wrote it after, unspaced
     unitBefore: v >= 3 && unitBefore,
+    min,
+    max,
   };
 }
 

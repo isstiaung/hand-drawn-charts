@@ -9,7 +9,7 @@ import { CHART_DEF_VERSION, renderChart } from "../lib-dist/render-chart.mjs";
 const OUT = "docs/images";
 const FONT = readFileSync("public/fonts/shantell-sans.woff2").toString("base64");
 // The editor's default font and its measure (lib/fonts.ts)
-const APP = { palette: "app", fontFamily: "Shantell Sans, cursive", charWidth: 0.65 };
+const APP = { palette: "app", fontFamily: "Shantell Sans, cursive", charWidth: 0.58 };
 
 function svgFile(name, label, width, height, charts) {
   const svg =

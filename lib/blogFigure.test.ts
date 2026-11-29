@@ -11,7 +11,7 @@ import { defaultSnapshot } from "./store";
 describe("blog figures", () => {
   it("map the chart onto the sketch figure's fields", () => {
     expect(toBlogFigure({ ...defaultSnapshot, chartType: "line" })).toEqual({
-      v: 3,
+      v: 4,
       type: "sketch",
       chart: "line",
       title: "Title",
@@ -75,7 +75,7 @@ describe("blog figures", () => {
   it("are pretty-printed JSON ending in a newline, like a data file", () => {
     const json = blogFigureJson(defaultSnapshot);
     expect(JSON.parse(json).type).toBe("sketch");
-    expect(json).toMatch(/^\{\n {2}"v": 3,\n {2}"type": "sketch",[\s\S]*\}\n$/);
+    expect(json).toMatch(/^\{\n {2}"v": 4,\n {2}"type": "sketch",[\s\S]*\}\n$/);
   });
 
   it("are named after the title in the blog's figure-name alphabet", () => {

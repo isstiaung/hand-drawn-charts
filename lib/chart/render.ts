@@ -7,6 +7,7 @@ import {
 } from "../types";
 import { shownLabel, xLabelLayout } from "./axes";
 import { readChartDef, type Chart } from "./def";
+import { axisEnds, unitOnce, type AxisEnds } from "./ends";
 import {
   logTickFormatter,
   placeUnit,
@@ -180,7 +181,9 @@ function linearAxis(
   unit: Unit,
   version: Chart["version"],
   /** Every value is a whole number (version 3): ticks are too */
-  whole = false
+  whole = false,
+  /** Version 4: the axis's ends, and a word unit on the last tick only */
+  v4?: AxisEnds
 ) {
   const yScale = scaleLinear().domain(
     zeroBaseline
@@ -201,10 +204,18 @@ function linearAxis(
       hi,
     ]);
   }
+  if (v4) {
+    yScale.domain(v4.ends(yScale.domain() as [number, number], zeroBaseline));
+  }
+  const yTicks = whole ? wholeTicks(yScale) : yScale.ticks(Y_TICK_COUNT);
   return {
     yScale: yScale as ScaleContinuousNumeric<number, number>,
-    yTicks: whole ? wholeTicks(yScale) : yScale.ticks(Y_TICK_COUNT),
-    formatTick: tickFormatter(yScale, Y_TICK_COUNT, unit),
+    yTicks,
+    formatTick: unitOnce(
+      tickFormatter(yScale, Y_TICK_COUNT, unit),
+      tickFormatter(yScale, Y_TICK_COUNT, ""),
+      v4?.once ? yTicks : null
+    ),
   };
 }
 
@@ -225,21 +236,42 @@ export function wholeTicks(scale: {
  * A log value axis, rounded out to whole powers of ten. Ticks fall on the
  * powers of ten, thinned to every second or third when they'd crowd.
  */
-function logAxis(values: number[], unit: Unit, version: Chart["version"]) {
+function logAxis(
+  values: number[],
+  unit: Unit,
+  version: Chart["version"],
+  v4?: AxisEnds
+) {
   // No values at all (every one a gap) still gets an axis
   const lo = values.length ? Math.min(...values) : 1;
   const hi = values.length ? Math.max(...values) : 100;
   const yScale = scaleLog()
     .domain(lo === hi ? [lo / 10, hi * 10] : [lo, hi])
     .nice();
-  const [a, b] = yScale.domain().map((v) => Math.round(Math.log10(v)));
+  if (v4) {
+    yScale.domain(v4.ends(yScale.domain() as [number, number], false));
+  }
+  // Version 4's given ends needn't be powers of ten: ticks stay inside them
+  const [a, b] = yScale
+    .domain()
+    .map((v, i) =>
+      v4
+        ? i === 0
+          ? Math.ceil(Math.log10(v) - 1e-6)
+          : Math.floor(Math.log10(v) + 1e-6)
+        : Math.round(Math.log10(v))
+    );
   const every = Math.max(1, Math.ceil((b - a) / (Y_TICK_COUNT + 1)));
   const yTicks: number[] = [];
   for (let k = a; k <= b; k += every) yTicks.push(10 ** k);
   return {
     yScale: yScale as ScaleContinuousNumeric<number, number>,
     yTicks,
-    formatTick: logTickFormatter(unit, version),
+    formatTick: unitOnce(
+      logTickFormatter(unit, version),
+      logTickFormatter("", version),
+      v4?.once ? yTicks : null
+    ),
   };
 }
 
@@ -447,15 +479,17 @@ export function renderTree(
     ...targetValues(chart),
     ...chart.notes.flatMap((n) => (n.value === null ? [] : [n.value])),
   ];
+  const v4 = chart.version >= 4 ? axisEnds(chart, values) : undefined;
   const { yScale, yTicks, formatTick } =
     chart.scale === "log"
-      ? logAxis(values, unit, chart.version)
+      ? logAxis(values, unit, chart.version, v4)
       : linearAxis(
           values,
           renderer.zeroBaseline,
           unit,
           chart.version,
-          chart.version >= 3 && renderer.yValues(chart).every(Number.isInteger)
+          chart.version >= 3 && renderer.yValues(chart).every(Number.isInteger),
+          v4
         );
 
   const drawVertical = () => {
@@ -481,7 +515,8 @@ export function renderTree(
       labels,
       plotWidth,
       categoryCharWidth,
-      measured
+      measured,
+      chart.version >= 4
     );
     if (labelLayout.rotate) {
       // A label slanted at -30° reaches left of its row by cos 30° of its
@@ -502,7 +537,8 @@ export function renderTree(
           labels,
           plotWidth,
           categoryCharWidth,
-          measured
+          measured,
+          chart.version >= 4
         );
       }
     }
@@ -614,6 +650,7 @@ export function renderTree(
           width,
           halo: palette === "app" ? HALO : {},
           letter: Math.max(0.6, charWidth),
+          measure,
         })
       : undefined;
 
@@ -631,6 +668,7 @@ export function renderTree(
     fontSize: sizes.annotation,
     halo: palette === "app",
     letter: Math.max(0.6, charWidth),
+    measure,
   });
 
   return finish(slots, axisTitles, chart.series, chart.fill);
