@@ -24,6 +24,21 @@ clean clone: `npx -y npm@10 ci`. Keep one version of a package where you
 can (esbuild matches the version wrangler pins), because a second copy that
 a newer npm leaves out of the lockfile breaks the deploy.
 
+## Versions held back on purpose
+
+Checked in November 2026. Revisit these, but don't upgrade past them blindly:
+
+- **Next.js stays on 15.** Next 16 adds about 30 KB of gzipped JavaScript
+  (its bundled React and router grew), roughly +20%, and this static app
+  uses none of its new features. Revisit when 15 nears end of support.
+- **TypeScript stays on 6.0.** TypeScript 7's package no longer exposes
+  the classic compiler API, which typescript-eslint (supports up to 6.0)
+  and Next's build-time type check need.
+- **ESLint stays on 9.** eslint-plugin-react, eslint-plugin-import and
+  eslint-plugin-jsx-a11y (pulled in by eslint-config-next) don't accept
+  ESLint 10 yet, so `npm ci` would refuse to install and the deploy
+  would fail.
+
 ## The renderer is shared
 
 `lib/chart` draws every chart, with no DOM, and isstiaung.me draws its
