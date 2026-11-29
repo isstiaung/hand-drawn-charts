@@ -3,7 +3,8 @@
 import { useId } from "react";
 import { useStore } from "zustand";
 import { redo, undo, useChartStore } from "@/lib/store";
-import type { FillStyle } from "@/lib/types";
+import { CHART_FONT_INFO } from "@/lib/fonts";
+import { CHART_FONTS, type ChartFont, type FillStyle } from "@/lib/types";
 
 const fillStyles: { value: FillStyle; label: string }[] = [
   { value: "hachure", label: "Hachure" },
@@ -20,6 +21,8 @@ export default function ChartOptionsPanel() {
   const fillStyle = useChartStore((s) => s.fillStyle);
   const setRoughness = useChartStore((s) => s.setRoughness);
   const setFillStyle = useChartStore((s) => s.setFillStyle);
+  const font = useChartStore((s) => s.font);
+  const setFont = useChartStore((s) => s.setFont);
   const regenerateSeed = useChartStore((s) => s.regenerateSeed);
   const resetToDefaults = useChartStore((s) => s.resetToDefaults);
   const canUndo = useStore(
@@ -32,6 +35,7 @@ export default function ChartOptionsPanel() {
   );
   const roughnessId = useId();
   const fillStyleId = useId();
+  const fontId = useId();
 
   return (
     <div className="flex flex-col gap-3">
@@ -85,6 +89,24 @@ export default function ChartOptionsPanel() {
           {fillStyles.map((fs) => (
             <option key={fs.value} value={fs.value}>
               {fs.label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label htmlFor={fontId} className="text-sm font-bold">
+          Font
+        </label>
+        <select
+          id={fontId}
+          value={font}
+          onChange={(e) => setFont(e.target.value as ChartFont)}
+          className="select select-sm w-full"
+        >
+          {CHART_FONTS.map((f) => (
+            <option key={f} value={f}>
+              {CHART_FONT_INFO[f].label}
             </option>
           ))}
         </select>

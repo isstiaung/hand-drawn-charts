@@ -1,7 +1,16 @@
+Fonts in this directory
+=======================
+
+- `shantell-sans.woff2`: Shantell Sans, the default chart font, under the SIL
+  Open Font License 1.1. Its full license is in `OFL-shantell-sans.txt`.
+- `xkcd-script.woff2`: xkcd Script, offered in the font picker, under CC
+  BY-NC 3.0, described below.
+
+
 xkcd Script
 ===========
 
-The font file in this directory (`xkcd-script.woff2`) is third-party content.
+The font file `xkcd-script.woff2` is third-party content.
 It is NOT covered by the MIT License that applies to the rest of this
 repository (see ../../LICENSE).
 
@@ -24,8 +33,7 @@ You are free to share and adapt this font, provided you give appropriate
 credit, for NON-COMMERCIAL purposes only. Commercial use is not permitted
 under this license.
 
-If you fork this project for commercial use, remove this font and substitute a
-permissively licensed hand-drawn typeface (Comic Neue, Patrick Hand, and
-Shantell Sans are all available under the SIL Open Font License). The font is
-referenced from `app/globals.css` (`@font-face`) and
-`components/charts/shared/config.ts` (`FONT_FAMILY`).
+Charts use Shantell Sans unless xkcd Script is picked. To remove xkcd Script
+from a commercial fork altogether, drop it from `CHART_FONTS` in
+`lib/types.ts` and `CHART_FONT_INFO` in `lib/fonts.ts`, and its `@font-face`
+rule from `app/globals.css`.

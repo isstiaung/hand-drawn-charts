@@ -1,4 +1,4 @@
-import { APP_FONT_FAMILY, type Palette } from "./paint";
+import type { Palette } from "./paint";
 import { el, type SvgElement } from "./tree";
 
 export type TextRole = "tick" | "category" | "axisTitle" | "title" | "legend";
@@ -32,16 +32,20 @@ export type MakeText = (
 ) => SvgElement;
 
 /**
- * Text for a role: under "app" the xkcd font and black, in the attribute
+ * Text for a role: under "app" the given font and black, in the attribute
  * order the editor always used; under "classes" a role class and a size,
  * with no font or colour for the page's CSS to fight.
  */
-export function textMaker(palette: Palette, sizes: FontSizes): MakeText {
+export function textMaker(
+  palette: Palette,
+  sizes: FontSizes,
+  fontFamily: string
+): MakeText {
   return (role, lead, content, trail = {}) => {
     const style: Record<string, string | number> =
       palette === "app"
         ? {
-            "font-family": APP_FONT_FAMILY,
+            "font-family": fontFamily,
             "font-size": sizes[role],
             ...(FILLED.includes(role) ? { fill: "black" } : {}),
           }

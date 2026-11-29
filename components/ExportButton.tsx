@@ -20,7 +20,8 @@ export default function ExportButton() {
   // meanwhile is a START the machine ignores, so it makes no second file
   useEffect(() => {
     if (state.status !== "exporting") return;
-    exportChart(state.format, useChartStore.getState().title).then(
+    const { title, font } = useChartStore.getState();
+    exportChart(state.format, title, font).then(
       () => dispatch({ type: "DONE" }),
       (err) => {
         console.error("Export failed:", err);

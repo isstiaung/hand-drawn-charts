@@ -20,6 +20,7 @@ export const defaultSnapshot: ChartSnapshot = {
   chartType: "grouped-bar",
   roughness: 1.5,
   fillStyle: "hachure",
+  font: "shantell-sans",
   seed: 42,
 };
 
@@ -103,6 +104,7 @@ export const useChartStore = create<ChartStore>()(
           setChartType: (chartType) => set({ chartType }),
           setRoughness: (roughness) => set({ roughness }),
           setFillStyle: (fillStyle) => set({ fillStyle }),
+          setFont: (font) => set({ font }),
           regenerateSeed: () => set({ seed: randomSeed() }),
 
           setSeriesName: (index, name) =>

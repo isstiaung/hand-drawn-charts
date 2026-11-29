@@ -4,11 +4,11 @@ import { useEffect, useRef, memo } from "react";
 import { renderTree, type RenderedTree } from "@/lib/chart";
 import { LEGEND_HEIGHT } from "@/lib/chart/legend";
 import { el } from "@/lib/chart/tree";
-import { CHAR_WIDTH, FONT_FAMILY } from "./shared/config";
+import { CHART_FONT_INFO, fontStack } from "@/lib/fonts";
 import { addRowTargets } from "./shared/rowTargets";
 import { measureTextWidths, toDom } from "./shared/svg";
 import type { TooltipEvent } from "@/lib/machines/tooltip";
-import type { ChartType, DataRow, FillStyle } from "@/lib/types";
+import type { ChartFont, ChartType, DataRow, FillStyle } from "@/lib/types";
 
 const chartTypeNames: Record<ChartType, string> = {
   "grouped-bar": "Grouped bar chart",
@@ -27,6 +27,7 @@ interface Props {
   yLabel: string;
   roughness: number;
   fillStyle: FillStyle;
+  font: ChartFont;
   seed: number;
   /** Text is measured for layout, so redraw once the chart font arrives */
   fontLoaded: boolean;
@@ -44,6 +45,7 @@ function RoughChart({
   yLabel,
   roughness,
   fillStyle,
+  font,
   seed,
   fontLoaded,
   onTooltip,
@@ -82,9 +84,10 @@ function RoughChart({
           width,
           height,
           palette: "app",
-          charWidth: CHAR_WIDTH,
+          fontFamily: fontStack(font),
+          charWidth: CHART_FONT_INFO[font].charWidth,
           measureText: (texts, size) =>
-            measureTextWidths(svg, texts, FONT_FAMILY, size),
+            measureTextWidths(svg, texts, fontStack(font), size),
         }
       );
     } catch (err) {
@@ -117,6 +120,7 @@ function RoughChart({
     yLabel,
     roughness,
     fillStyle,
+    font,
     seed,
     fontLoaded,
     onTooltip,

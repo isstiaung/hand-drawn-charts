@@ -25,9 +25,14 @@ export const FILL_STYLES = [
 ] as const;
 export type FillStyle = (typeof FILL_STYLES)[number];
 
+/** Fonts the chart can use (lib/fonts.ts); the first is the default */
+export const CHART_FONTS = ["shantell-sans", "xkcd"] as const;
+export type ChartFont = (typeof CHART_FONTS)[number];
+
 export interface ChartOptions {
   roughness: number;
   fillStyle: FillStyle;
+  font: ChartFont;
   chartType: ChartType;
   /** roughjs seed so strokes stay stable across re-renders */
   seed: number;
@@ -50,6 +55,7 @@ export interface ChartStore extends ChartSnapshot {
   setChartType: (chartType: ChartType) => void;
   setRoughness: (roughness: number) => void;
   setFillStyle: (fillStyle: FillStyle) => void;
+  setFont: (font: ChartFont) => void;
   regenerateSeed: () => void;
   setSeriesName: (index: number, name: string) => void;
   setRowLabel: (rowIndex: number, label: string) => void;

@@ -7,14 +7,14 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { renderChart } from "../lib-dist/render-chart.mjs";
 
 const OUT = "docs/images";
-const FONT = readFileSync("public/fonts/xkcd-script.woff2").toString("base64");
-// The editor's measure for the xkcd font (components/charts/shared/config.ts)
-const APP = { palette: "app", charWidth: 0.55 };
+const FONT = readFileSync("public/fonts/shantell-sans.woff2").toString("base64");
+// The editor's default font and its measure (lib/fonts.ts)
+const APP = { palette: "app", fontFamily: "Shantell Sans, cursive", charWidth: 0.65 };
 
 function svgFile(name, label, width, height, charts) {
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label}">` +
-    `<style>@font-face{font-family:"xkcd";src:url(data:font/woff2;base64,${FONT}) format("woff2")}</style>` +
+    `<style>@font-face{font-family:"Shantell Sans";src:url(data:font/woff2;base64,${FONT}) format("woff2")}</style>` +
     `<rect width="100%" height="100%" fill="white"/>` +
     charts
       .map(({ x, y, body }) => `<g transform="translate(${x} ${y})">${body}</g>`)

@@ -1840,19 +1840,26 @@ var valueFormat = new Intl.NumberFormat(void 0, {
 
 // lib/chart/paint.ts
 var APP_SERIES_COLORS = [
-  "#dd4528",
-  "#28a3dd",
-  "#f3db52",
-  "#ed84b5",
-  "#4ab74e",
-  "#9179c0",
-  "#8e6d5a",
-  "#f19839",
-  "#949494"
+  "#ec4647",
+  // red
+  "#257de0",
+  // blue
+  "#09a887",
+  // aqua
+  "#ef6d2a",
+  // orange
+  "#6a4ce2",
+  // violet
+  "#c88800",
+  // mustard
+  "#de719e",
+  // pink
+  "#008a17"
+  // green
 ];
 var CLASS_SERIES = 4;
 var APP_INKS = { ink: "black", grid: "#ddd", zero: "#555", paper: "white" };
-var APP_FONT_FAMILY = "xkcd, cursive";
+var APP_FONT_FAMILY = "Shantell Sans, cursive";
 var seriesInk = (index) => `s${index}`;
 var seriesColors = (palette) => palette === "app" ? APP_SERIES_COLORS.length : CLASS_SERIES;
 function resolveInk(palette, ink, property) {
@@ -3271,10 +3278,10 @@ var ROLE_CLASSES = {
   legend: "sk-key"
 };
 var FILLED = ["tick", "category", "legend"];
-function textMaker(palette, sizes) {
+function textMaker(palette, sizes, fontFamily) {
   return (role, lead, content, trail = {}) => {
     const style = palette === "app" ? {
-      "font-family": APP_FONT_FAMILY,
+      "font-family": fontFamily,
       "font-size": sizes[role],
       ...FILLED.includes(role) ? { fill: "black" } : {}
     } : { class: ROLE_CLASSES[role], "font-size": sizes[role] };
@@ -3326,6 +3333,12 @@ function readOptions(opts) {
       `Chart: palette must be "app" or "classes", not ${JSON.stringify(palette)}`
     );
   }
+  const fontFamily = opts.fontFamily ?? APP_FONT_FAMILY;
+  if (typeof fontFamily !== "string" || fontFamily.trim() === "") {
+    throw new TypeError(
+      `Chart: fontFamily must be a font-family list, not ${JSON.stringify(fontFamily)}`
+    );
+  }
   const precision = opts.precision;
   if (precision !== void 0 && !(Number.isInteger(precision) && precision >= 0 && precision <= 20)) {
     throw new RangeError(
@@ -3344,6 +3357,7 @@ function readOptions(opts) {
     width: positive(opts.width ?? 480, "width"),
     height: positive(opts.height ?? 280, "height"),
     palette,
+    fontFamily,
     charWidth: positive(opts.charWidth ?? 0.6, "charWidth"),
     sizes,
     precision
@@ -3351,7 +3365,7 @@ function readOptions(opts) {
 }
 function renderTree(def, opts = {}) {
   const chart = readChartDef(def);
-  const { width, height, palette, charWidth, sizes, precision } = readOptions(opts);
+  const { width, height, palette, fontFamily, charWidth, sizes, precision } = readOptions(opts);
   const showTitle = (opts.title ?? true) && chart.title !== "";
   const showLegend = opts.legend ?? true;
   const estimate = (texts, size) => texts.map((t4) => Array.from(t4).length * size * charWidth);
@@ -3419,7 +3433,7 @@ function renderTree(def, opts = {}) {
   const colors = seriesColors(palette);
   const hachureAngle = (series) => -41 + 60 * Math.floor(series / colors);
   const sketch = new Sketch(chart.seed, palette, precision);
-  const text2 = textMaker(palette, sizes);
+  const text2 = textMaker(palette, sizes, fontFamily);
   const out = [];
   const xCenters = renderer.draw({
     sketch,
