@@ -226,6 +226,7 @@ export function deleteChart(id: string) {
  */
 export async function hydrateLibrary() {
   await useLibrary.persist.rehydrate();
+  syncBackedUp();
   const charts = latest();
   const { libraryId } = useChartStore.getState();
   const chart = pickSnapshot(useChartStore.getState());
@@ -246,6 +247,60 @@ export async function hydrateLibrary() {
     current: entry.id,
   });
   useChartStore.setState({ libraryId: entry.id });
+}
+
+/** When this browser last wrote a backup file, kept beside the list */
+export const BACKED_UP_STORAGE_KEY = "hand-drawn-charts-backed-up";
+
+/** A week: about how long Safari keeps a site's storage while it's not visited */
+export const BACKUP_STALE_MS = 7 * 24 * 60 * 60 * 1000;
+
+function readBackedUpAt(): number | null {
+  try {
+    const at = Number(window.localStorage.getItem(BACKED_UP_STORAGE_KEY));
+    return Number.isFinite(at) && at > 0 ? at : null;
+  } catch {
+    return null;
+  }
+}
+
+/** When the charts were last backed up from this browser, if ever */
+export const useBackedUp = create<{ at: number | null }>(() => ({
+  at: null,
+}));
+
+/** Reads when the last backup was (on load, and when another tab makes one) */
+export function syncBackedUp() {
+  useBackedUp.setState({ at: readBackedUpAt() });
+}
+
+/** Records a backup made now */
+export function markBackedUp(at = Date.now()) {
+  try {
+    window.localStorage.setItem(BACKED_UP_STORAGE_KEY, String(at));
+  } catch {
+    // Not kept: the reminder shows again next visit, which is the safe side
+  }
+  useBackedUp.setState({ at });
+}
+
+/**
+ * Whether My Charts should remind the person to back up: a chart of
+ * theirs (not the untouched sample) has never been backed up, or has
+ * changed since a backup that's now a week old.
+ */
+export function needsBackup(
+  charts: SavedChart[],
+  backedUpAt: number | null,
+  now = Date.now()
+): boolean {
+  const theirs = charts.filter((c) => !same(c.chart, defaultSnapshot));
+  if (theirs.length === 0) return false;
+  if (backedUpAt === null) return true;
+  return (
+    now - backedUpAt >= BACKUP_STALE_MS &&
+    theirs.some((c) => c.updatedAt > backedUpAt)
+  );
 }
 
 /** What a My Charts backup file says it is */

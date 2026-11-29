@@ -20,14 +20,25 @@ import { isTextField } from "./hooks";
 const ACCEPTED_FILES =
   ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain";
 
-export default function CsvImport() {
+/**
+ * The Data section: its heading with Import CSV and Paste, the import's
+ * status, then the table (children). A CSV dropped anywhere on the
+ * section imports, and cells pasted anywhere on the page outside a field.
+ */
+export default function CsvImport({
+  children,
+}: {
+  children?: React.ReactNode;
+}) {
   const importCsvData = useChartStore((s) => s.importCsvData);
   const [dragging, setDragging] = useState(false);
+  const [pasting, setPasting] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [state, dispatch] = useReducer(importTransition, importIdle);
   const latest = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pasteId = useId();
+  const headingId = useId();
   const message = importMessage(state);
 
   // The newest import wins (lib/machines/importFlow.ts): a slow file that
@@ -93,35 +104,53 @@ export default function CsvImport() {
   };
 
   return (
-    <div
-      className="flex flex-col gap-2"
+    <section
+      className={`panel rounded-lg transition-colors ${
+        dragging
+          ? "bg-primary/5 outline-2 outline-offset-8 outline-dashed outline-primary"
+          : ""
+      }`}
+      aria-labelledby={headingId}
       data-machine="import"
       data-state={state.status}
       aria-busy={state.status === "reading"}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        // Moving onto a child fires dragleave on the parent; ignore it
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+          setDragging(false);
+        }
+      }}
+      onDrop={onDrop}
     >
-      <h2 className="text-sm font-bold">Import Data</h2>
-      <button
-        type="button"
-        className={`border-2 border-dashed rounded-lg p-4 text-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-primary ${
-          dragging
-            ? "border-primary bg-primary/10"
-            : "border-base-300 hover:border-primary"
-        }`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragging(true);
-        }}
-        onDragLeave={(e) => {
-          // Moving onto a child fires dragleave on the parent; ignore it
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            setDragging(false);
-          }
-        }}
-        onDrop={onDrop}
-        onClick={() => fileInputRef.current?.click()}
-      >
-        <span className="text-sm">Drop a CSV here or click to upload</span>
-      </button>
+      <div className="flex items-center justify-between gap-2">
+        <h2 id={headingId} className="panel-title">
+          Data
+        </h2>
+        <div className="flex gap-1">
+          <button
+            type="button"
+            className="btn btn-xs"
+            onClick={() => fileInputRef.current?.click()}
+            title="Open a CSV or TSV file"
+          >
+            Import CSV
+          </button>
+          <button
+            type="button"
+            className={`btn btn-xs ${pasting ? "border-primary text-primary" : ""}`}
+            aria-expanded={pasting}
+            aria-controls={pasteId}
+            onClick={() => setPasting(!pasting)}
+            title="Paste cells from a spreadsheet"
+          >
+            Paste
+          </button>
+        </div>
+      </div>
       <input
         ref={fileInputRef}
         type="file"
@@ -132,43 +161,58 @@ export default function CsvImport() {
         aria-hidden="true"
       />
 
-      <label htmlFor={pasteId} className="text-xs text-base-content/70">
-        Or paste cells from Excel / Google Sheets
-      </label>
-      <textarea
-        id={pasteId}
-        rows={2}
-        value={pasteText}
-        placeholder={"Label\tSeries 1\nA\t10"}
-        className="textarea textarea-sm w-full font-mono"
-        onChange={(e) => setPasteText(e.target.value)}
-        onPaste={(e) => {
-          const text = e.clipboardData.getData("text/plain");
-          if (!text.trim()) return;
-          e.preventDefault();
-          importText(text);
-        }}
-      />
-      {pasteText.trim() && (
-        <button
-          type="button"
-          className="btn btn-sm btn-outline"
-          onClick={async () => {
-            if (await importText(pasteText)) setPasteText("");
-          }}
-        >
-          Import text
-        </button>
+      {pasting && (
+        <div className="flex flex-col gap-2">
+          <label htmlFor={pasteId} className="field-label">
+            Or paste cells from Excel / Google Sheets
+          </label>
+          <textarea
+            id={pasteId}
+            rows={3}
+            autoFocus
+            value={pasteText}
+            placeholder={"Label\tSeries 1\nA\t10"}
+            className="textarea textarea-sm w-full font-mono"
+            onChange={(e) => setPasteText(e.target.value)}
+            onPaste={async (e) => {
+              const text = e.clipboardData.getData("text/plain");
+              if (!text.trim()) return;
+              e.preventDefault();
+              if (await importText(text)) setPasting(false);
+            }}
+          />
+          {pasteText.trim() && (
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={async () => {
+                if (await importText(pasteText)) {
+                  setPasteText("");
+                  setPasting(false);
+                }
+              }}
+            >
+              Import text
+            </button>
+          )}
+        </div>
       )}
 
       {message && (
         <p
           role={state.status === "failed" ? "alert" : "status"}
-          className={`text-xs ${state.status === "failed" ? "text-error" : "text-base-content/70"}`}
+          className={`text-xs ${state.status === "failed" ? "text-error" : "text-pencil"}`}
         >
           {message}
         </p>
       )}
-    </div>
+
+      {children}
+
+      {/* Dropping a file and pasting onto the page need a desktop */}
+      <p className="hint [@media(hover:none)]:hidden">
+        Drop a CSV here, or paste cells from a spreadsheet anywhere on the page.
+      </p>
+    </section>
   );
 }

@@ -12,10 +12,12 @@ import {
 } from "@/lib/machines/sharedLink";
 import { decodeChart, readSharedChartParam } from "@/lib/share";
 import {
+  BACKED_UP_STORAGE_KEY,
   LIBRARY_STORAGE_KEY,
   openChart,
   openSharedChart,
   saveOpenChart,
+  syncBackedUp,
   syncFromStorage,
   useLibrary,
 } from "@/lib/library";
@@ -142,6 +144,7 @@ export function useLibraryAutosave() {
     // Another tab changed the list: show its charts too
     const onStorage = (e: StorageEvent) => {
       if (e.key === null || e.key === LIBRARY_STORAGE_KEY) syncFromStorage();
+      if (e.key === null || e.key === BACKED_UP_STORAGE_KEY) syncBackedUp();
     };
     window.addEventListener("pagehide", flush);
     window.addEventListener("storage", onStorage);

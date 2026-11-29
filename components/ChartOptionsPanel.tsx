@@ -1,9 +1,9 @@
 "use client";
 
-import { useId } from "react";
-import { useStore } from "zustand";
-import { redo, undo, useChartStore } from "@/lib/store";
+import { useEffect, useId, useState } from "react";
+import { useChartStore } from "@/lib/store";
 import { CHART_FONT_INFO } from "@/lib/fonts";
+import { isPartChart } from "@/lib/types";
 import ChartExtrasControls from "./ChartExtrasControls";
 import { CHART_FONTS, type ChartFont, type FillStyle } from "@/lib/types";
 
@@ -11,12 +11,13 @@ const fillStyles: { value: FillStyle; label: string }[] = [
   { value: "hachure", label: "Hachure" },
   { value: "solid", label: "Solid" },
   { value: "zigzag", label: "Zigzag" },
-  { value: "cross-hatch", label: "Cross Hatch" },
+  { value: "cross-hatch", label: "Cross hatch" },
   { value: "dots", label: "Dots" },
   { value: "dashed", label: "Dashed" },
-  { value: "zigzag-line", label: "Zigzag Line" },
+  { value: "zigzag-line", label: "Zigzag line" },
 ];
 
+/** How the chart is drawn: roughness, fill, font, and a fresh sketch */
 export default function ChartOptionsPanel() {
   const roughness = useChartStore((s) => s.roughness);
   const fillStyle = useChartStore((s) => s.fillStyle);
@@ -25,45 +26,36 @@ export default function ChartOptionsPanel() {
   const font = useChartStore((s) => s.font);
   const setFont = useChartStore((s) => s.setFont);
   const regenerateSeed = useChartStore((s) => s.regenerateSeed);
-  const resetToDefaults = useChartStore((s) => s.resetToDefaults);
-  const canUndo = useStore(
-    useChartStore.temporal,
-    (s) => s.pastStates.length > 0
-  );
-  const canRedo = useStore(
-    useChartStore.temporal,
-    (s) => s.futureStates.length > 0
-  );
+  const headingId = useId();
   const roughnessId = useId();
   const fillStyleId = useId();
   const fontId = useId();
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="join w-full">
+    <section className="panel" aria-labelledby={headingId}>
+      <div className="flex items-center justify-between">
+        <h2 id={headingId} className="panel-title">
+          Style
+        </h2>
         <button
           type="button"
-          onClick={undo}
-          disabled={!canUndo}
-          className="btn btn-sm btn-outline join-item flex-1"
-          title="Undo (Ctrl+Z / ⌘Z)"
+          onClick={regenerateSeed}
+          className="btn btn-xs btn-ghost text-pencil"
+          title="Redraw the sketch strokes with new randomness"
         >
-          ↶ Undo
-        </button>
-        <button
-          type="button"
-          onClick={redo}
-          disabled={!canRedo}
-          className="btn btn-sm btn-outline join-item flex-1"
-          title="Redo (Ctrl+Shift+Z / ⌘⇧Z)"
-        >
-          Redo ↷
+          Re-roll sketch
         </button>
       </div>
 
       <div>
-        <label htmlFor={roughnessId} className="block text-sm font-bold">
-          Roughness: {roughness.toFixed(1)}
+        <label
+          htmlFor={roughnessId}
+          className="field-label flex justify-between"
+        >
+          <span>Roughness</span>
+          <span className="tabular-nums text-base-content">
+            {roughness.toFixed(1)}
+          </span>
         </label>
         <input
           id={roughnessId}
@@ -77,68 +69,114 @@ export default function ChartOptionsPanel() {
         />
       </div>
 
-      <div>
-        <label htmlFor={fillStyleId} className="text-sm font-bold">
-          Fill Style
-        </label>
-        <select
-          id={fillStyleId}
-          value={fillStyle}
-          onChange={(e) => setFillStyle(e.target.value as FillStyle)}
-          className="select select-sm w-full"
-        >
-          {fillStyles.map((fs) => (
-            <option key={fs.value} value={fs.value}>
-              {fs.label}
-            </option>
-          ))}
-        </select>
+      <div className="grid grid-cols-[1fr_1.25fr] gap-2">
+        <div className="min-w-0">
+          <label htmlFor={fillStyleId} className="field-label">
+            Fill
+          </label>
+          <select
+            id={fillStyleId}
+            value={fillStyle}
+            onChange={(e) => setFillStyle(e.target.value as FillStyle)}
+            className="select select-sm w-full"
+          >
+            {fillStyles.map((fs) => (
+              <option key={fs.value} value={fs.value}>
+                {fs.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="min-w-0">
+          <label htmlFor={fontId} className="field-label">
+            Font
+          </label>
+          <select
+            id={fontId}
+            value={font}
+            onChange={(e) => setFont(e.target.value as ChartFont)}
+            className="select select-sm w-full"
+          >
+            {CHART_FONTS.map((f) => (
+              <option key={f} value={f}>
+                {CHART_FONT_INFO[f].label}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+    </section>
+  );
+}
 
-      <div>
-        <label htmlFor={fontId} className="text-sm font-bold">
-          Font
-        </label>
-        <select
-          id={fontId}
-          value={font}
-          onChange={(e) => setFont(e.target.value as ChartFont)}
-          className="select select-sm w-full"
+/**
+ * Running total, log scale and a target: folded away until one is wanted,
+ * and open whenever one is in use. A donut or waffle has none of them.
+ */
+export function ChartExtrasPanel() {
+  const inUse = useChartStore(
+    (s) => s.cumulative || s.logScale || s.target !== null
+  );
+  const chartType = useChartStore((s) => s.chartType);
+  const resetToDefaults = useChartStore((s) => s.resetToDefaults);
+  // Opens when an option comes into use (a chart opened from My Charts, an
+  // undo), but only the person closes it, never mid-edit
+  const [open, setOpen] = useState(inUse);
+  useEffect(() => {
+    if (inUse) setOpen(true);
+  }, [inUse]);
+  const which =
+    chartType === "timeline"
+      ? "Target"
+      : chartType === "line"
+        ? "Running total, log scale, target"
+        : "Running total, target";
+
+  return (
+    <>
+      {!isPartChart(chartType) && (
+        <details
+          open={open}
+          onToggle={(e) => setOpen(e.currentTarget.open)}
+          className="panel group"
         >
-          {CHART_FONTS.map((f) => (
-            <option key={f} value={f}>
-              {CHART_FONT_INFO[f].label}
-            </option>
-          ))}
-        </select>
+          <summary className="panel-title flex cursor-pointer list-none items-center justify-between rounded-sm [&::-webkit-details-marker]:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span>Options</span>
+            <span className="hint ml-auto mr-2 group-open:hidden">{which}</span>
+            <svg
+              viewBox="0 0 12 12"
+              width="12"
+              height="12"
+              aria-hidden="true"
+              className="shrink-0 text-pencil transition-transform group-open:rotate-180"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            >
+              <path d="M2.5 4.5l3.5 3.2 3.6-3.3" />
+            </svg>
+          </summary>
+          <ChartExtrasControls />
+        </details>
+      )}
+      <div className="pt-1">
+        <button
+          type="button"
+          onClick={() => {
+            if (
+              window.confirm(
+                "Replace your chart with the sample data? You can undo this."
+              )
+            ) {
+              resetToDefaults();
+            }
+          }}
+          className="inline-flex min-h-6 items-center self-start cursor-pointer text-xs text-pencil underline decoration-dotted underline-offset-4 hover:text-error"
+        >
+          Reset to sample data
+        </button>
       </div>
-
-      <ChartExtrasControls />
-
-      <button
-        type="button"
-        onClick={regenerateSeed}
-        className="btn btn-sm btn-outline"
-        title="Redraw the sketch strokes with new randomness"
-      >
-        🎲 Re-roll Sketch
-      </button>
-
-      <button
-        type="button"
-        onClick={() => {
-          if (
-            window.confirm(
-              "Replace your chart with the sample data? You can undo this."
-            )
-          ) {
-            resetToDefaults();
-          }
-        }}
-        className="btn btn-sm btn-outline btn-warning"
-      >
-        Reset to Defaults
-      </button>
-    </div>
+    </>
   );
 }

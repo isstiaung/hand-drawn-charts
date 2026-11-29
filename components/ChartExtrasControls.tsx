@@ -89,10 +89,10 @@ export default function ChartExtrasControls() {
   if (parts) return null;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2 pb-1">
       {!timeline && (
         <>
-          <label className="flex items-center gap-2 text-sm min-h-6 cursor-pointer">
+          <label className="flex items-center gap-2 text-[0.8125rem] min-h-6 cursor-pointer">
             <input
               type="checkbox"
               checked={cumulative}
@@ -104,7 +104,7 @@ export default function ChartExtrasControls() {
 
           <div>
             <label
-              className={`flex items-center gap-2 text-sm min-h-6 ${isLine ? "cursor-pointer" : "opacity-50"}`}
+              className={`flex items-center gap-2 text-[0.8125rem] min-h-6 ${isLine ? "cursor-pointer" : "text-base-content/40"}`}
               title={
                 isLine
                   ? "Space values by order of magnitude"
@@ -137,7 +137,7 @@ export default function ChartExtrasControls() {
       )}
 
       <div className="flex flex-col gap-1">
-        <label htmlFor={targetId} className="text-sm font-bold">
+        <label htmlFor={targetId} className="field-label">
           Target
         </label>
         <div className="flex gap-1">

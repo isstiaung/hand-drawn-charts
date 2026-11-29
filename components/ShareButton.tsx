@@ -43,24 +43,27 @@ export default function ShareButton() {
   const text = message(state);
 
   return (
-    <div
-      className="flex flex-col gap-1"
-      data-machine="share"
-      data-state={state.status}
-    >
+    <div className="relative" data-machine="share" data-state={state.status}>
       <button
         type="button"
         onClick={start}
         aria-busy={state.status === "preparing"}
-        className="btn btn-sm btn-outline w-full"
+        className="btn btn-sm"
         title="Copy a link that opens this chart. The data lives in the link itself."
       >
-        🔗 {state.status === "preparing" ? "Making Link…" : "Copy Share Link"}
+        {state.status === "preparing" ? (
+          "Making link…"
+        ) : (
+          <>
+            <span className="sm:hidden">Share</span>
+            <span className="hidden sm:inline">Share link</span>
+          </>
+        )}
       </button>
       {text && (
         <p
           role={state.status === "failed" ? "alert" : "status"}
-          className={`text-xs ${state.status === "failed" ? "text-error" : "text-base-content/70"}`}
+          className={`popover-panel right-0 w-60 p-3 text-xs ${state.status === "failed" ? "text-error" : ""}`}
         >
           {text}
         </p>

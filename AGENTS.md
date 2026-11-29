@@ -114,7 +114,9 @@ waits on it: a number cell's raw text while focused (`DataTable.tsx`), the
 cached font for exports (`lib/export.ts`), chart measuring
 (`useChartDimensions.ts`), the drag-over highlight, the export menu
 (it opens while focus is inside it, in CSS: `.dropdown` in
-`app/globals.css`), and My Charts' ask-before-delete
+`app/globals.css`), the My Charts panel (`components/Popover.tsx`, which
+keeps it mounted while closed, so a restore in progress survives), the
+Options fold (a `<details>`), and My Charts' ask-before-delete
 (`components/ChartLibrary.tsx`).
 
 My Charts (`lib/library.ts`) keeps every chart in this browser. The open
@@ -124,9 +126,22 @@ link opens as a new chart rather than replacing the open one (or reopens
 the one the same link made before). Nothing is ever deleted for the
 person: past 100 charts, New Chart and Duplicate stop until they delete
 one, and a shared link still opens. The list lives only in this browser
-(Safari may clear a site's storage after a week away), so Back Up All
+(Safari may clear a site's storage after a week away), so Back up all
 writes a backup file and Restore adds one's charts back, never replacing
-any.
+any. A dot on the My Charts button reminds the person while a chart of
+theirs has never been backed up, or has changed since a backup a week old
+(`needsBackup`).
+
+## The editor's look
+
+A sketchbook on a desk: controls lie flat on the dotted desk in sections
+(`.panel`), and only the chart sits on a sheet of paper (`.paper`). Text is
+the chart's ink; the one accent, `primary`, is an editor's blue pencil (the
+chart's second series colour) for what's selected or focused. Buttons are
+quiet outlines, and the main action, Export, is the one filled button.
+Labels are in sentence case. The toolbar holds what acts on the whole chart
+(My Charts, its name, undo, sharing, export); on a phone the chart comes
+first, then its data, then the controls.
 
 ## Driving the app in a browser
 

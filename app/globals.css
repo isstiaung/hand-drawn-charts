@@ -1,23 +1,29 @@
 @import "tailwindcss";
 
-/* The interface's colours (they were daisyUI's light theme). Each becomes
-   a utility too: bg-base-200, text-base-content/60, border-primary, ... */
+/* The interface's colours. A sketchbook on a desk: the controls lie flat
+   on the desk (base-200), the chart sits on a sheet of paper (base-100),
+   text is the chart's ink, and the one accent is an editor's blue pencil,
+   the chart's own second series colour, for what's selected or focused.
+   Each becomes a utility too: bg-base-200, text-base-content/60, ... */
 @theme {
   --color-base-100: oklch(100% 0 0);
-  --color-base-200: oklch(98% 0 0);
-  --color-base-300: oklch(95% 0 0);
+  --color-base-200: oklch(95.4% 0.005 258.3);
+  --color-base-300: oklch(91.8% 0.008 260.7);
   --color-base-content: oklch(21% 0.006 285.885);
-  --color-primary: oklch(45% 0.24 277.023);
-  --color-primary-content: oklch(93% 0.034 272.788);
-  --color-secondary: oklch(65% 0.241 354.308);
-  --color-secondary-content: oklch(94% 0.028 342.258);
-  --color-info: oklch(74% 0.16 232.661);
-  --color-info-content: oklch(29% 0.066 243.157);
-  --color-success: oklch(76% 0.177 163.223);
-  --color-warning: oklch(82% 0.189 84.429);
-  --color-warning-content: oklch(41% 0.112 45.904);
-  --color-error: oklch(71% 0.194 13.428);
-  --color-error-content: oklch(27% 0.105 12.094);
+  --color-pencil: oklch(54.4% 0.015 262.3);
+  /* #257de0, a shade deeper so text in it reads on white */
+  --color-primary: oklch(53% 0.165 254.8);
+  --color-primary-content: oklch(100% 0 0);
+  --color-secondary: oklch(21% 0.006 285.885);
+  --color-secondary-content: oklch(100% 0 0);
+  --color-info: oklch(93% 0.035 254.8);
+  --color-info-content: oklch(32% 0.09 254.8);
+  --color-success: oklch(58% 0.13 163);
+  --color-warning: oklch(90% 0.11 90);
+  --color-warning-content: oklch(38% 0.09 60);
+  /* The chart's red ink, deepened for text */
+  --color-error: oklch(54% 0.19 24.8);
+  --color-error-content: oklch(100% 0 0);
 }
 
 /* Chart fonts (lib/fonts.ts). A browser only downloads the one in use. */
@@ -49,95 +55,109 @@ body {
   min-height: 100vh;
 }
 
-/* The handful of components the editor uses, in the sizes daisyUI had:
-   controls 2.5rem tall, sm 2rem, xs 1.5rem */
+/* The handful of components the editor uses. Controls are 2.5rem tall,
+   sm 2rem, xs 1.5rem. Buttons are quiet outlines on the desk; the one
+   filled button is the main action (btn-secondary: Export) */
 @layer components {
   .btn {
-    @apply inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded border border-base-200 bg-base-200 px-4 text-sm font-semibold whitespace-nowrap text-base-content transition-colors select-none;
+    @apply inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border border-base-content/15 bg-base-100/60 px-4 text-sm whitespace-nowrap text-base-content transition-colors select-none;
   }
   .btn:hover {
-    @apply border-base-300 bg-base-300;
+    @apply border-base-content/30 bg-base-100;
   }
   .btn:focus-visible {
-    @apply outline-2 outline-offset-2 outline-base-content;
+    @apply outline-2 outline-offset-2 outline-primary;
   }
-  .btn:disabled {
-    @apply pointer-events-none border-transparent bg-base-content/10 text-base-content/30;
+  .btn:disabled,
+  .btn[aria-disabled="true"] {
+    @apply pointer-events-none border-transparent bg-transparent text-base-content/30;
   }
   .btn-sm {
-    @apply h-8 px-3 text-xs;
+    @apply h-8 px-3 text-[0.8125rem];
   }
   .btn-xs {
-    @apply h-6 px-2 text-[0.6875rem];
+    @apply h-6 px-2 text-xs;
+  }
+  .btn-square {
+    @apply px-0;
+  }
+  .btn-sm.btn-square {
+    @apply w-8;
+  }
+  .btn-xs.btn-square {
+    @apply w-6;
   }
   .btn-primary {
     @apply border-primary bg-primary text-primary-content;
   }
   .btn-primary:hover {
-    background-color: color-mix(in oklab, var(--color-primary) 90%, black);
+    background-color: color-mix(in oklab, var(--color-primary) 88%, black);
   }
   .btn-secondary {
     @apply border-secondary bg-secondary text-secondary-content;
   }
   .btn-secondary:hover {
-    background-color: color-mix(in oklab, var(--color-secondary) 90%, black);
+    @apply border-secondary;
+    background-color: color-mix(in oklab, var(--color-secondary) 80%, white);
   }
   .btn-outline {
-    @apply border-current bg-transparent;
-  }
-  .btn-outline:hover {
-    @apply border-base-content bg-base-content text-base-100;
-  }
-  .btn-outline.btn-warning {
-    @apply text-warning;
-  }
-  .btn-outline.btn-warning:hover {
-    @apply border-warning bg-warning text-warning-content;
+    @apply bg-transparent;
   }
   .btn-ghost {
     @apply border-transparent bg-transparent;
   }
   .btn-ghost:hover {
-    @apply border-transparent bg-base-200;
+    @apply border-transparent bg-base-content/5;
+  }
+  .btn-danger {
+    @apply border-error bg-error text-error-content;
+  }
+  .btn-danger:hover {
+    background-color: color-mix(in oklab, var(--color-error) 88%, black);
   }
 
   /* Buttons side by side (or stacked) that read as one control */
   .join {
     @apply flex;
   }
-  .join-vertical {
-    @apply flex-col;
-  }
   .join > .join-item {
     @apply rounded-none;
   }
   .join > .join-item:first-child {
-    @apply rounded-l;
+    @apply rounded-l-md;
   }
   .join > .join-item:last-child {
-    @apply rounded-r;
+    @apply rounded-r-md;
   }
   .join > .join-item + .join-item {
     @apply -ml-px;
-  }
-  .join-vertical > .join-item:first-child {
-    @apply rounded-l-none rounded-t;
-  }
-  .join-vertical > .join-item:last-child {
-    @apply rounded-r-none rounded-b;
-  }
-  .join-vertical > .join-item + .join-item {
-    @apply ml-0 -mt-px;
   }
 
   .card {
     @apply flex flex-col rounded-lg;
   }
 
+  /* A section of controls on the desk: a heading, no box */
+  .panel {
+    @apply flex flex-col gap-3;
+  }
+  .panel + .panel {
+    @apply border-t border-base-300 pt-5;
+  }
+  .panel-title {
+    @apply text-[0.9375rem] font-semibold text-base-content;
+  }
+  .hint {
+    @apply text-xs leading-relaxed text-pencil;
+  }
+  .field-label {
+    @apply mb-1 block text-xs text-pencil;
+  }
+
   .input,
   .select,
   .textarea {
-    @apply rounded border border-base-content/20 bg-base-100 text-sm text-base-content;
+    @apply rounded-md border border-base-content/15 bg-base-100 text-sm text-base-content;
   }
   .input,
   .select {
@@ -149,25 +169,47 @@ body {
   .input:focus,
   .select:focus,
   .textarea:focus {
-    @apply outline-2 outline-offset-2 outline-base-content/20;
+    @apply border-primary outline-2 outline-offset-0 outline-primary/20;
+  }
+  .input:disabled,
+  .select:disabled {
+    @apply cursor-not-allowed bg-transparent text-base-content/40;
+  }
+  .input::placeholder,
+  .textarea::placeholder {
+    @apply text-base-content/35;
   }
   .input-sm,
   .select-sm,
   .textarea-sm {
-    @apply text-xs;
+    @apply text-[0.8125rem];
   }
   .input-sm,
   .select-sm {
-    @apply h-8;
+    @apply h-8 px-2.5;
   }
   .input-xs {
-    @apply h-6 px-2 text-[0.6875rem];
+    @apply h-6 px-2 text-xs;
   }
   .input-ghost {
     @apply border-transparent bg-transparent;
   }
+  .input-ghost:hover {
+    @apply border-base-content/15;
+  }
   .input-ghost:focus {
-    @apply border-base-content/20 bg-base-100;
+    @apply border-primary bg-base-100;
+  }
+  /* A field that reads as plain text until it's pointed at: the chart's
+     name and its axis titles */
+  .input-quiet {
+    @apply border-transparent bg-transparent;
+  }
+  .input-quiet:hover {
+    @apply border-dashed border-base-content/30;
+  }
+  .input-quiet:focus {
+    @apply border-solid border-primary bg-base-100;
   }
 
   /* A 24px-tall slider, so it's a comfortable touch target */
@@ -185,13 +227,10 @@ body {
     @apply px-2 py-1 text-xs;
   }
   .table thead th {
-    @apply font-semibold text-base-content/60;
+    @apply font-normal text-pencil;
   }
   .table tbody tr {
     @apply border-t border-base-300;
-  }
-  .table-zebra tbody tr:nth-child(even) {
-    @apply bg-base-200;
   }
 
   /* Opens while focus is inside it, like daisyUI's */
@@ -214,6 +253,11 @@ body {
     @apply w-full cursor-pointer rounded px-3 py-1.5 text-left hover:bg-base-200 disabled:cursor-default disabled:opacity-50;
   }
 
+  /* Something laid over the page, anchored to the control that opened it */
+  .popover-panel {
+    @apply absolute z-30 mt-2 rounded-lg border border-base-300 bg-base-100 p-4 shadow-[0_12px_32px_-12px_rgb(30_35_45/0.35)];
+  }
+
   .alert {
     @apply flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm;
   }
@@ -226,6 +270,47 @@ body {
   .alert-error {
     @apply bg-error text-error-content;
   }
+}
+
+/* The desk: faint dots, like the grid on a cutting mat */
+.desk {
+  background-color: var(--color-base-200);
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in oklab, var(--color-base-content) 9%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 22px 22px;
+}
+
+/* The axis titles' fields beside the chart repeat what it draws, so where
+   there's a pointer they show only while it's over the paper (or the
+   field has focus, or is empty) */
+@media (hover: hover) {
+  .axis-field {
+    transition: opacity 150ms;
+  }
+  .axis-field:not(:focus):not(:placeholder-shown) {
+    opacity: 0;
+  }
+  /* Faint while the pointer is over the chart (reading a tooltip, say),
+     full while it's over the field itself */
+  .group\/paper:hover .axis-field {
+    opacity: 0.45;
+  }
+  .group\/paper:hover .axis-field:hover {
+    opacity: 1;
+  }
+}
+
+/* The sheet of paper the chart is drawn on: the one thing that's lifted */
+.paper {
+  background: var(--color-base-100);
+  border-radius: 0.5rem;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--color-base-content) 7%, transparent),
+    0 1px 2px color-mix(in oklab, var(--color-base-content) 6%, transparent),
+    0 18px 36px -18px rgb(30 35 45 / 0.28);
 }
 
 /* Invisible per-row hover/focus targets drawn over the chart */
