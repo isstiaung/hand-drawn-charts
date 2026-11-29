@@ -3387,16 +3387,25 @@ function renderTree(def, opts = {}) {
     0,
     ...measure(yTicks.map(formatTick), sizes.tick)
   );
-  const left = Math.max(
+  const labels = chart.rows.map((r2) => r2.label);
+  const categoryCharWidth = charWidth * sizes.category;
+  let left = Math.max(
     L2.minLeft,
     Math.ceil(L2.yTitleSpace + tickLabelWidth + L2.spacing.tickGap)
   );
-  const plotWidth = width - left - L2.right;
-  const labelLayout = xLabelLayout(
-    chart.rows.map((r2) => r2.label),
-    plotWidth,
-    charWidth * sizes.category
-  );
+  let plotWidth = width - left - L2.right;
+  let labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+  if (labelLayout.rotate) {
+    const firstWidth = Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
+    const reach = firstWidth * Math.cos(Math.PI / 6) + 0.5 * 0.8 * sizes.category;
+    const firstOffset = 0.5 * plotWidth / (labels.length + 0.3);
+    const needed = Math.ceil(reach - firstOffset + 2);
+    if (needed > left) {
+      left = needed;
+      plotWidth = width - left - L2.right;
+      labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+    }
+  }
   const plot = {
     left,
     top: L2.top,

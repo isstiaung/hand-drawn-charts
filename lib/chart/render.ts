@@ -201,17 +201,33 @@ export function renderTree(
     0,
     ...measure(yTicks.map(formatTick), sizes.tick)
   );
-  const left = Math.max(
+  const labels = chart.rows.map((r) => r.label);
+  const categoryCharWidth = charWidth * sizes.category;
+  let left = Math.max(
     L.minLeft,
     Math.ceil(L.yTitleSpace + tickLabelWidth + L.spacing.tickGap)
   );
-  const plotWidth = width - left - L.right;
+  let plotWidth = width - left - L.right;
   // Rotated x labels need extra room so they clear the axis title
-  const labelLayout = xLabelLayout(
-    chart.rows.map((r) => r.label),
-    plotWidth,
-    charWidth * sizes.category
-  );
+  let labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+  if (labelLayout.rotate) {
+    // A label slanted at -30° reaches left of its row by cos 30° of its
+    // width, plus half its letter height (the top corner swings left too).
+    // Without a y title band to take that, the first one would run off the
+    // edge, so the margin grows to fit it. The first row sits at least half
+    // a band in (bands pad 0.3 of a step; points half a step).
+    const firstWidth =
+      Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
+    const reach =
+      firstWidth * Math.cos(Math.PI / 6) + 0.5 * 0.8 * sizes.category;
+    const firstOffset = (0.5 * plotWidth) / (labels.length + 0.3);
+    const needed = Math.ceil(reach - firstOffset + 2);
+    if (needed > left) {
+      left = needed;
+      plotWidth = width - left - L.right;
+      labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+    }
+  }
   const plot: Plot = {
     left,
     top: L.top,
