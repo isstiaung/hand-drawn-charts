@@ -17,8 +17,12 @@ export interface ChartDef {
   v?: number;
   type?: "sketch";
   chart: ChartType;
+  /** Bars run sideways, with the row labels down the left (bar charts only) */
+  horizontal?: boolean;
   title?: string;
+  /** Names the rows' axis: along the bottom, or the left when horizontal */
   xLabel?: string;
+  /** Names the values' axis: the left, or along the bottom when horizontal */
   yLabel?: string;
   series: string[];
   rows: { label: string; values: number[] }[];
@@ -37,6 +41,7 @@ export const MAX_VALUE = 1e15;
 /** A validated definition, with every default filled in. */
 export interface Chart {
   chart: ChartType;
+  horizontal: boolean;
   title: string;
   xLabel: string;
   yLabel: string;
@@ -80,6 +85,11 @@ export function readChartDef(input: unknown): Chart {
     fail(
       `chart ${JSON.stringify(chart)} isn't one of ${CHART_TYPES.join(", ")}`
     );
+  }
+  const horizontal = def.horizontal ?? false;
+  if (typeof horizontal !== "boolean") fail('"horizontal" must be true or false');
+  if (horizontal && chart === "line") {
+    fail('"horizontal" applies to bar charts, not line charts');
   }
   const fill = def.fill ?? "hachure";
   if (!FILL_STYLES.includes(fill as FillStyle)) {
@@ -125,6 +135,7 @@ export function readChartDef(input: unknown): Chart {
 
   return {
     chart: chart as ChartType,
+    horizontal,
     title: text(def.title, "title"),
     xLabel: text(def.xLabel, "xLabel"),
     yLabel: text(def.yLabel, "yLabel"),

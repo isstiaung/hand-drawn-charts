@@ -1,6 +1,7 @@
 "use client";
 
 import { useId } from "react";
+import { isHorizontal } from "@/lib/snapshot";
 import { useChartStore } from "@/lib/store";
 import type { ChartType } from "@/lib/types";
 
@@ -13,6 +14,9 @@ const chartTypes: { value: ChartType; label: string }[] = [
 export default function ChartTypeSelector() {
   const chartType = useChartStore((s) => s.chartType);
   const setChartType = useChartStore((s) => s.setChartType);
+  const horizontal = useChartStore(isHorizontal);
+  const setHorizontal = useChartStore((s) => s.setHorizontal);
+  const isLine = chartType === "line";
   const headingId = useId();
 
   return (
@@ -39,6 +43,23 @@ export default function ChartTypeSelector() {
           </button>
         ))}
       </div>
+      <label
+        className={`flex items-center gap-2 text-sm mt-1 ${isLine ? "opacity-50" : "cursor-pointer"}`}
+        title={
+          isLine
+            ? "Line charts stay upright"
+            : "Lay the bars on their side, with row labels down the left"
+        }
+      >
+        <input
+          type="checkbox"
+          checked={horizontal}
+          disabled={isLine}
+          onChange={(e) => setHorizontal(e.target.checked)}
+          className="accent-primary w-4 h-4"
+        />
+        Horizontal bars
+      </label>
     </div>
   );
 }

@@ -61,14 +61,37 @@ describe("sanitizeSnapshot", () => {
   it("gives charts saved or shared before the font choice today's default", () => {
     const older: Record<string, unknown> = { ...defaultSnapshot };
     delete older.font;
-    expect(sanitizeSnapshot(older, defaultSnapshot)?.font).toBe("shantell-sans");
+    expect(sanitizeSnapshot(older, defaultSnapshot)?.font).toBe(
+      "shantell-sans"
+    );
     expect(
-      sanitizeSnapshot({ ...defaultSnapshot, font: "comic-sans" }, defaultSnapshot)
-        ?.font
+      sanitizeSnapshot(
+        { ...defaultSnapshot, font: "comic-sans" },
+        defaultSnapshot
+      )?.font
     ).toBe("shantell-sans");
     expect(
-      sanitizeSnapshot({ ...defaultSnapshot, font: "xkcd" }, defaultSnapshot)?.font
+      sanitizeSnapshot({ ...defaultSnapshot, font: "xkcd" }, defaultSnapshot)
+        ?.font
     ).toBe("xkcd");
+  });
+
+  it("keeps charts from before horizontal bars upright", () => {
+    const older: Record<string, unknown> = { ...defaultSnapshot };
+    delete older.horizontal;
+    expect(sanitizeSnapshot(older, defaultSnapshot)?.horizontal).toBe(false);
+    expect(
+      sanitizeSnapshot(
+        { ...defaultSnapshot, horizontal: "yes" },
+        defaultSnapshot
+      )?.horizontal
+    ).toBe(false);
+    expect(
+      sanitizeSnapshot(
+        { ...defaultSnapshot, horizontal: true },
+        defaultSnapshot
+      )?.horizontal
+    ).toBe(true);
   });
 
   it("caps sizes", () => {

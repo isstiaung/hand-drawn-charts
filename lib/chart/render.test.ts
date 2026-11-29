@@ -131,9 +131,9 @@ describe("renderChart", () => {
     expect(xkcd).toContain('font-family="xkcd, cursive"');
     expect(xkcd).not.toContain("Shantell");
     // The font is an attribute, so it can't break out of one
-    expect(
-      renderChart(def, { fontFamily: '"Odd" Font, <x>' }).body
-    ).toContain('font-family="&quot;Odd&quot; Font, &lt;x&gt;"');
+    expect(renderChart(def, { fontFamily: '"Odd" Font, <x>' }).body).toContain(
+      'font-family="&quot;Odd&quot; Font, &lt;x&gt;"'
+    );
     expect(
       renderChart(def, { ...BLOG, fontFamily: "xkcd, cursive" }).body
     ).not.toContain("font-family");
@@ -208,6 +208,93 @@ describe("renderChart", () => {
     for (const chart of ["grouped-bar", "stacked-bar", "line"] as const) {
       expect(renderChart({ ...def, chart }, BLOG).body).toMatchSnapshot(chart);
     }
+    for (const chart of ["grouped-bar", "stacked-bar"] as const) {
+      expect(
+        renderChart({ ...def, chart, horizontal: true }, BLOG).body
+      ).toMatchSnapshot(`horizontal ${chart}`);
+    }
+  });
+});
+
+describe("horizontal bars", () => {
+  const goals: ChartDef = {
+    ...def,
+    chart: "grouped-bar",
+    horizontal: true,
+    unit: "%",
+    rows: [
+      { label: "Weight Loss - Output", values: [44, 83] },
+      { label: "Guitar - Output", values: [5, 7] },
+      { label: "Swimming - Custom", values: [100, 100] },
+    ],
+  };
+
+  it("gives each row a strip across the plot, top to bottom, as its slot", () => {
+    const { slots } = renderChart(goals, BLOG);
+    expect(slots.map((s) => s.label)).toEqual(goals.rows.map((r) => r.label));
+    const [first] = slots;
+    for (const slot of slots) {
+      // Same strip across, stacked downwards with no gaps
+      expect([slot.x, slot.width]).toEqual([first.x, first.width]);
+    }
+    for (let i = 1; i < slots.length; i++) {
+      expect(slots[i].top).toBeCloseTo(slots[i - 1].bottom, 1);
+    }
+    expect(first.width).toBeGreaterThan(200);
+  });
+
+  it("writes row labels in full at the left, and values along the bottom", () => {
+    const { body } = renderChart(goals, BLOG);
+    for (const row of goals.rows) {
+      expect(body).toContain(`>${row.label}</text>`);
+    }
+    // Row labels end at the axis; value labels sit centred under it
+    expect(body).toMatch(/text-anchor="end"[^>]*class="sk-cat"/);
+    expect(ticks(body)).toEqual(["0%", "20%", "40%", "60%", "80%", "100%"]);
+  });
+
+  it("cuts a row label that would take more than 40% of the width", () => {
+    const long = "A goal with a name far too long to fit beside a chart";
+    const { body } = renderChart(
+      { ...goals, rows: [{ label: long, values: [1, 2] }] },
+      BLOG
+    );
+    expect(body).not.toContain(long);
+    expect(body).toMatch(/>A goal with[^<]*…<\/text>/);
+  });
+
+  it("puts each axis title with the axis it names", () => {
+    const { body } = renderChart(
+      { ...goals, xLabel: "Goal", yLabel: "Done" },
+      BLOG
+    );
+    // The rows' title (xLabel) stands up at the left; values' along the bottom
+    expect(body).toMatch(/transform="rotate\(-90\)"[^>]*>Goal</);
+    expect(body).not.toMatch(/rotate\(-90\)"[^>]*>Done</);
+    expect(body).toContain(">Done</text>");
+  });
+
+  it("draws negative values left of a zero line", () => {
+    const { body } = renderChart(
+      { ...goals, rows: [{ label: "a", values: [5, -3] }] },
+      BLOG
+    );
+    expect(body).toContain('class="sk-zero"');
+  });
+
+  it("is deterministic, and differs from the upright chart", () => {
+    const a = renderChart(goals, BLOG).body;
+    expect(renderChart(goals, BLOG).body).toBe(a);
+    expect(renderChart({ ...goals, horizontal: false }, BLOG).body).not.toBe(a);
+  });
+
+  it("refuses horizontal lines, and a horizontal that isn't true or false", () => {
+    expect(() =>
+      renderChart({ ...def, chart: "line", horizontal: true }, BLOG)
+    ).toThrow(/bar charts/);
+    expect(() =>
+      renderChart({ ...def, horizontal: "yes" as unknown as boolean }, BLOG)
+    ).toThrow(/true or false/);
   });
 });
 

@@ -1760,6 +1760,11 @@ function readChartDef(input) {
       `chart ${JSON.stringify(chart)} isn't one of ${CHART_TYPES.join(", ")}`
     );
   }
+  const horizontal = def.horizontal ?? false;
+  if (typeof horizontal !== "boolean") fail('"horizontal" must be true or false');
+  if (horizontal && chart === "line") {
+    fail('"horizontal" applies to bar charts, not line charts');
+  }
   const fill = def.fill ?? "hachure";
   if (!FILL_STYLES.includes(fill)) {
     fail(`fill ${JSON.stringify(fill)} isn't one of ${FILL_STYLES.join(", ")}`);
@@ -1800,6 +1805,7 @@ function readChartDef(input) {
   }
   return {
     chart,
+    horizontal,
     title: text(def.title, "title"),
     xLabel: text(def.xLabel, "xLabel"),
     yLabel: text(def.yLabel, "yLabel"),
@@ -1871,6 +1877,236 @@ function resolveInk(palette, ink, property) {
   if (ink === "paper") return null;
   const name = series === null ? `sk-${ink}` : `sk-c${series % CLASS_SERIES}`;
   return { class: name, [property]: "currentColor" };
+}
+
+// lib/chart/scales.ts
+function paddedDomain(values) {
+  const lo = Math.min(0, min(values) ?? 0);
+  const hi = Math.max(0, max(values) ?? 0);
+  if (lo === 0 && hi === 0) return [0, 10];
+  return [lo * 1.15, hi * 1.15];
+}
+function fittedDomain(values) {
+  const lo = min(values);
+  const hi = max(values);
+  if (lo === void 0 || hi === void 0) return [0, 10];
+  const pad = lo === hi ? Math.abs(lo) * 0.1 || 1 : (hi - lo) * 0.1;
+  return [lo - pad, hi + pad];
+}
+function stackSegments(values) {
+  let positive = 0;
+  let negative = 0;
+  return values.map((value2) => {
+    if (value2 >= 0) {
+      const segment2 = { start: positive, end: positive + value2 };
+      positive += value2;
+      return segment2;
+    }
+    const segment = { start: negative + value2, end: negative };
+    negative += value2;
+    return segment;
+  });
+}
+function stackTotals(values) {
+  let positive = 0;
+  let negative = 0;
+  for (const value2 of values) {
+    if (value2 >= 0) positive += value2;
+    else negative += value2;
+  }
+  return [positive, negative];
+}
+
+// lib/chart/horizontal.ts
+var MAX_LABEL_SHARE = 0.4;
+function fitLabels(labels, widths, maxWidth) {
+  let widest = 0;
+  const fitted = labels.map((label, i2) => {
+    const w2 = widths[i2];
+    if (w2 <= maxWidth) {
+      widest = Math.max(widest, w2);
+      return label;
+    }
+    const chars = Array.from(label);
+    const keep = Math.max(1, Math.floor(chars.length * maxWidth / w2) - 1);
+    widest = maxWidth;
+    return `${chars.slice(0, keep).join("")}\u2026`;
+  });
+  return { labels: fitted, width: widest };
+}
+function drawHorizontal(o2) {
+  const { chart, width, height, layout: L2, sizes, sketch, text: text2, out } = o2;
+  const { valueScale, ticks: ticks2, formatTick } = o2;
+  const fitted = fitLabels(
+    chart.rows.map((r2) => r2.label),
+    o2.measure(
+      chart.rows.map((r2) => r2.label),
+      sizes.category
+    ),
+    width * MAX_LABEL_SHARE
+  );
+  const left = Math.ceil(L2.yTitleSpace + fitted.width + L2.spacing.tickGap);
+  const tickLabels = ticks2.map(formatTick);
+  const lastLabel = o2.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
+  const right = Math.max(L2.right, Math.ceil(lastLabel / 2 + 2));
+  const plot = {
+    left,
+    top: L2.top,
+    width: width - left - right,
+    height: height - L2.top - L2.bottom
+  };
+  if (!(plot.width > 0 && plot.height > 0)) {
+    throw new RangeError(`Chart: ${width} \xD7 ${height} leaves no room to plot`);
+  }
+  valueScale.range([plot.left, plot.left + plot.width]);
+  const bottom = plot.top + plot.height;
+  const end = plot.left + plot.width;
+  const indices = chart.rows.map((_2, i2) => String(i2));
+  const band2 = band().domain(indices).range([plot.top, bottom]).padding(0.3);
+  out.push(
+    sketch.line("x-axis", plot.left, bottom, end, bottom, {
+      roughness: 0.8,
+      stroke: "ink",
+      strokeWidth: 1.5
+    }),
+    sketch.line("y-axis", plot.left, plot.top, plot.left, bottom, {
+      roughness: 0.8,
+      stroke: "ink",
+      strokeWidth: 1.5
+    })
+  );
+  const [lo, hi] = valueScale.domain();
+  const zeroX = valueScale(0);
+  if (lo < 0 && hi >= 0 && Math.abs(zeroX - plot.left) > 1) {
+    out.push(
+      sketch.line("zero-line", zeroX, plot.top, zeroX, bottom, {
+        roughness: 0.8,
+        stroke: "zero",
+        strokeWidth: 1
+      })
+    );
+  }
+  const centers = indices.map((i2) => (band2(i2) ?? 0) + band2.bandwidth() / 2);
+  centers.forEach((y2, i2) => {
+    out.push(
+      text2(
+        "category",
+        {
+          x: plot.left - L2.spacing.tickGap,
+          y: y2 + Math.round(sizes.category * 0.3),
+          "text-anchor": "end"
+        },
+        fitted.labels[i2]
+      ),
+      sketch.line(`y-tick-${i2}`, plot.left - 5, y2, plot.left, y2, {
+        roughness: 0.5,
+        stroke: "ink",
+        strokeWidth: 1
+      })
+    );
+  });
+  ticks2.forEach((tick, i2) => {
+    const x2 = valueScale(tick);
+    out.push(
+      text2(
+        "tick",
+        { x: x2, y: bottom + L2.spacing.categoryGap, "text-anchor": "middle" },
+        tickLabels[i2]
+      ),
+      sketch.line(`grid-${tick}`, x2, plot.top, x2, bottom, {
+        roughness: 0.5,
+        stroke: "grid",
+        strokeWidth: 0.5
+      })
+    );
+  });
+  const barOptions = (series, thickness, length) => {
+    const roughness = chart.roughness * Math.min(1, thickness / 14);
+    return {
+      fill: seriesInk(series),
+      fillStyle: chart.fill,
+      roughness,
+      bowing: Math.min(1, 250 / Math.max(length, 1)),
+      stroke: "ink",
+      strokeWidth: thickness < 8 ? 1 : 1.5,
+      hachureAngle: o2.hachureAngle(series)
+    };
+  };
+  if (chart.chart === "stacked-bar") {
+    chart.rows.forEach((row, r2) => {
+      const y2 = band2(String(r2)) ?? 0;
+      stackSegments(row.values).forEach((segment, s2) => {
+        const x0 = valueScale(segment.start);
+        const w2 = valueScale(segment.end) - x0;
+        if (w2 <= 0) return;
+        out.push(
+          sketch.rectangle(
+            `segment-${r2}-${s2}`,
+            x0,
+            y2,
+            w2,
+            band2.bandwidth(),
+            barOptions(s2, band2.bandwidth(), w2)
+          )
+        );
+      });
+    });
+  } else {
+    const sub = band().domain(chart.series.map((_2, i2) => String(i2))).range([0, band2.bandwidth()]).padding(0.05);
+    chart.rows.forEach((row, r2) => {
+      const y2 = band2(String(r2)) ?? 0;
+      row.values.forEach((value2, s2) => {
+        const w2 = Math.abs(valueScale(value2) - zeroX);
+        if (w2 <= 0) return;
+        out.push(
+          sketch.rectangle(
+            `bar-${r2}-${s2}`,
+            Math.min(valueScale(value2), zeroX),
+            y2 + (sub(String(s2)) ?? 0),
+            w2,
+            sub.bandwidth(),
+            barOptions(s2, sub.bandwidth(), w2)
+          )
+        );
+      });
+    });
+  }
+  const step = band2.step();
+  const slots = centers.map((center, i2) => {
+    const top = Math.max(center - step / 2, plot.top);
+    return {
+      label: chart.rows[i2].label,
+      x: plot.left,
+      width: plot.width,
+      top,
+      bottom: Math.min(center + step / 2, bottom)
+    };
+  });
+  const axisTitles = [];
+  if (chart.yLabel) {
+    axisTitles.push(
+      text2(
+        "axisTitle",
+        { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
+        chart.yLabel
+      )
+    );
+  }
+  if (chart.xLabel) {
+    axisTitles.push(
+      text2(
+        "axisTitle",
+        {
+          transform: "rotate(-90)",
+          x: -(height / 2),
+          y: L2.yTitleBaseline,
+          "text-anchor": "middle"
+        },
+        chart.xLabel
+      )
+    );
+  }
+  return { plot, slots, axisTitles };
 }
 
 // lib/chart/tree.ts
@@ -2071,44 +2307,6 @@ var line = {
     return xCenters;
   }
 };
-
-// lib/chart/scales.ts
-function paddedDomain(values) {
-  const lo = Math.min(0, min(values) ?? 0);
-  const hi = Math.max(0, max(values) ?? 0);
-  if (lo === 0 && hi === 0) return [0, 10];
-  return [lo * 1.15, hi * 1.15];
-}
-function fittedDomain(values) {
-  const lo = min(values);
-  const hi = max(values);
-  if (lo === void 0 || hi === void 0) return [0, 10];
-  const pad = lo === hi ? Math.abs(lo) * 0.1 || 1 : (hi - lo) * 0.1;
-  return [lo - pad, hi + pad];
-}
-function stackSegments(values) {
-  let positive = 0;
-  let negative = 0;
-  return values.map((value2) => {
-    if (value2 >= 0) {
-      const segment2 = { start: positive, end: positive + value2 };
-      positive += value2;
-      return segment2;
-    }
-    const segment = { start: negative + value2, end: negative };
-    negative += value2;
-    return segment;
-  });
-}
-function stackTotals(values) {
-  let positive = 0;
-  let negative = 0;
-  for (const value2 of values) {
-    if (value2 >= 0) positive += value2;
-    else negative += value2;
-  }
-  return [positive, negative];
-}
 
 // lib/chart/renderers/stackedBar.ts
 var stackedBar = {
@@ -3377,8 +3575,8 @@ function renderTree(def, opts = {}) {
   };
   const L2 = layoutFor(sizes, {
     title: showTitle,
-    xTitle: chart.xLabel !== "",
-    yTitle: chart.yLabel !== ""
+    xTitle: (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
+    yTitle: (chart.horizontal ? chart.xLabel : chart.yLabel) !== ""
   });
   const num = (value2) => formatNumber(value2, precision);
   const renderer = renderers[chart.chart];
@@ -3397,59 +3595,116 @@ function renderTree(def, opts = {}) {
   }
   const yTicks = yScale.ticks(Y_TICK_COUNT);
   const formatTick = tickFormatter(yScale, Y_TICK_COUNT, chart.unit);
-  const tickLabelWidth = Math.max(
-    0,
-    ...measure(yTicks.map(formatTick), sizes.tick)
-  );
-  const labels = chart.rows.map((r2) => r2.label);
-  const categoryCharWidth = charWidth * sizes.category;
-  let left = Math.max(
-    L2.minLeft,
-    Math.ceil(L2.yTitleSpace + tickLabelWidth + L2.spacing.tickGap)
-  );
-  let plotWidth = width - left - L2.right;
-  let labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
-  if (labelLayout.rotate) {
-    const firstWidth = Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
-    const reach = firstWidth * Math.cos(Math.PI / 6) + 0.5 * 0.8 * sizes.category;
-    const firstOffset = 0.5 * plotWidth / (labels.length + 0.3);
-    const needed = Math.ceil(reach - firstOffset + 2);
-    if (needed > left) {
-      left = needed;
-      plotWidth = width - left - L2.right;
-      labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
-    }
-  }
-  const plot = {
-    left,
-    top: L2.top,
-    width: plotWidth,
-    height: height - L2.top - L2.bottom - labelLayout.extraHeight
-  };
-  if (!(plot.width > 0 && plot.height > 0)) {
-    throw new RangeError(`Chart: ${width} \xD7 ${height} leaves no room to plot`);
-  }
-  yScale.range([plot.top + plot.height, plot.top]);
   const colors = seriesColors(palette);
   const hachureAngle = (series) => -41 + 60 * Math.floor(series / colors);
   const sketch = new Sketch(chart.seed, palette, precision);
   const text2 = textMaker(palette, sizes, fontFamily);
   const out = [];
-  const xCenters = renderer.draw({
-    sketch,
-    out,
-    plot,
+  const drawVertical = () => {
+    const tickLabelWidth = Math.max(
+      0,
+      ...measure(yTicks.map(formatTick), sizes.tick)
+    );
+    const labels = chart.rows.map((r2) => r2.label);
+    const categoryCharWidth = charWidth * sizes.category;
+    let left = Math.max(
+      L2.minLeft,
+      Math.ceil(L2.yTitleSpace + tickLabelWidth + L2.spacing.tickGap)
+    );
+    let plotWidth = width - left - L2.right;
+    let labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+    if (labelLayout.rotate) {
+      const firstWidth = Math.min(Array.from(labels[0]).length, 16) * categoryCharWidth;
+      const reach = firstWidth * Math.cos(Math.PI / 6) + 0.5 * 0.8 * sizes.category;
+      const firstOffset = 0.5 * plotWidth / (labels.length + 0.3);
+      const needed = Math.ceil(reach - firstOffset + 2);
+      if (needed > left) {
+        left = needed;
+        plotWidth = width - left - L2.right;
+        labelLayout = xLabelLayout(labels, plotWidth, categoryCharWidth);
+      }
+    }
+    const plot = {
+      left,
+      top: L2.top,
+      width: plotWidth,
+      height: height - L2.top - L2.bottom - labelLayout.extraHeight
+    };
+    if (!(plot.width > 0 && plot.height > 0)) {
+      throw new RangeError(
+        `Chart: ${width} \xD7 ${height} leaves no room to plot`
+      );
+    }
+    yScale.range([plot.top + plot.height, plot.top]);
+    const xCenters = renderer.draw({
+      sketch,
+      out,
+      plot,
+      chart,
+      yScale,
+      yTicks,
+      formatTick,
+      rotateXLabels: labelLayout.rotate,
+      num,
+      text: text2,
+      sizes,
+      spacing: L2.spacing,
+      hachureAngle
+    });
+    const axisTitles2 = [];
+    if (chart.xLabel) {
+      axisTitles2.push(
+        text2(
+          "axisTitle",
+          { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
+          chart.xLabel
+        )
+      );
+    }
+    if (chart.yLabel) {
+      axisTitles2.push(
+        text2(
+          "axisTitle",
+          {
+            transform: "rotate(-90)",
+            x: -(height / 2),
+            y: L2.yTitleBaseline,
+            "text-anchor": "middle"
+          },
+          chart.yLabel
+        )
+      );
+    }
+    const n2 = xCenters.length;
+    const step = n2 > 1 ? (xCenters[n2 - 1] - xCenters[0]) / (n2 - 1) : plot.width;
+    const slots2 = xCenters.map((center, i2) => {
+      const x2 = Math.max(center - step / 2, plot.left);
+      const right = Math.min(center + step / 2, plot.left + plot.width);
+      return {
+        label: chart.rows[i2].label,
+        x: x2,
+        width: right - x2,
+        top: plot.top,
+        bottom: plot.top + plot.height
+      };
+    });
+    return { slots: slots2, axisTitles: axisTitles2 };
+  };
+  const { slots, axisTitles } = chart.horizontal ? drawHorizontal({
     chart,
-    yScale,
-    yTicks,
-    formatTick,
-    rotateXLabels: labelLayout.rotate,
-    num,
-    text: text2,
+    width,
+    height,
+    layout: L2,
     sizes,
-    spacing: L2.spacing,
+    sketch,
+    text: text2,
+    out,
+    valueScale: yScale,
+    ticks: yTicks,
+    formatTick,
+    measure,
     hachureAngle
-  });
+  }) : drawVertical();
   if (showTitle) {
     out.push(
       text2(
@@ -3460,29 +3715,7 @@ function renderTree(def, opts = {}) {
       )
     );
   }
-  if (chart.xLabel) {
-    out.push(
-      text2(
-        "axisTitle",
-        { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
-        chart.xLabel
-      )
-    );
-  }
-  if (chart.yLabel) {
-    out.push(
-      text2(
-        "axisTitle",
-        {
-          transform: "rotate(-90)",
-          x: -(height / 2),
-          y: L2.yTitleBaseline,
-          "text-anchor": "middle"
-        },
-        chart.yLabel
-      )
-    );
-  }
+  out.push(...axisTitles);
   let fullHeight = height;
   if (showLegend) {
     const legend = drawLegend({
@@ -3501,19 +3734,6 @@ function renderTree(def, opts = {}) {
     if (legend.node) out.push(legend.node);
     fullHeight = height + legend.height + 10;
   }
-  const n2 = xCenters.length;
-  const step = n2 > 1 ? (xCenters[n2 - 1] - xCenters[0]) / (n2 - 1) : plot.width;
-  const slots = xCenters.map((center, i2) => {
-    const x2 = Math.max(center - step / 2, plot.left);
-    const right = Math.min(center + step / 2, plot.left + plot.width);
-    return {
-      label: chart.rows[i2].label,
-      x: x2,
-      width: right - x2,
-      top: plot.top,
-      bottom: plot.top + plot.height
-    };
-  });
   return { width, height: fullHeight, nodes: out, slots };
 }
 function renderChart(def, opts = {}) {

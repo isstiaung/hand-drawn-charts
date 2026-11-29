@@ -18,6 +18,8 @@ const chartTypeNames: Record<ChartType, string> = {
 
 interface Props {
   chartType: ChartType;
+  /** Bars on their side (never set for lines) */
+  horizontal: boolean;
   width: number;
   height: number;
   rows: DataRow[];
@@ -36,6 +38,7 @@ interface Props {
 
 function RoughChart({
   chartType,
+  horizontal,
   width,
   height,
   rows,
@@ -71,6 +74,7 @@ function RoughChart({
       rendered = renderTree(
         {
           chart: chartType,
+          horizontal,
           title,
           xLabel,
           yLabel,
@@ -111,6 +115,7 @@ function RoughChart({
     svg.dataset.state = fontLoaded ? "ready" : "draft";
   }, [
     chartType,
+    horizontal,
     width,
     height,
     rows,
@@ -133,7 +138,11 @@ function RoughChart({
       height={height + LEGEND_HEIGHT}
       role="group"
       data-machine="chart"
-      aria-label={`${chartTypeNames[chartType]}${title ? `: ${title}` : ""}`}
+      aria-label={`${horizontal ? "Horizontal " : ""}${
+        horizontal
+          ? chartTypeNames[chartType].toLowerCase()
+          : chartTypeNames[chartType]
+      }${title ? `: ${title}` : ""}`}
     />
   );
 }

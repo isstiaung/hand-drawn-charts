@@ -24,6 +24,17 @@ describe("blog figures", () => {
     });
   });
 
+  it("say horizontal only for bars that lie on their side", () => {
+    expect(toBlogFigure(defaultSnapshot)).not.toHaveProperty("horizontal");
+    expect(
+      toBlogFigure({ ...defaultSnapshot, horizontal: true }).horizontal
+    ).toBe(true);
+    // A line chart can't, whatever the toggle remembers
+    expect(
+      toBlogFigure({ ...defaultSnapshot, horizontal: true, chartType: "line" })
+    ).not.toHaveProperty("horizontal");
+  });
+
   it("are pretty-printed JSON ending in a newline, like a data file", () => {
     const json = blogFigureJson(defaultSnapshot);
     expect(JSON.parse(json).type).toBe("sketch");

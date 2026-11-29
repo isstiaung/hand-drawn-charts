@@ -22,6 +22,11 @@ export function clampValue(value: number): number {
   return Math.min(Math.max(value, -LIMITS.absValue), LIMITS.absValue);
 }
 
+/** Whether the chart's bars lie on their side; lines never do */
+export const isHorizontal = (
+  chart: Pick<ChartSnapshot, "horizontal" | "chartType">
+) => chart.horizontal && chart.chartType !== "line";
+
 export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
   const {
     title,
@@ -30,6 +35,7 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     seriesNames,
     rows,
     chartType,
+    horizontal,
     roughness,
     fillStyle,
     font,
@@ -42,6 +48,7 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     seriesNames,
     rows,
     chartType,
+    horizontal,
     roughness,
     fillStyle,
     font,
@@ -100,6 +107,10 @@ export function sanitizeSnapshot(
     chartType: CHART_TYPES.includes(raw.chartType as ChartType)
       ? (raw.chartType as ChartType)
       : fallback.chartType,
+    horizontal:
+      typeof raw.horizontal === "boolean"
+        ? raw.horizontal
+        : fallback.horizontal,
     roughness:
       typeof roughness === "number" && Number.isFinite(roughness)
         ? Math.min(Math.max(roughness, 0), 4)

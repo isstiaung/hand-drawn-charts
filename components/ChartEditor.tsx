@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { isHorizontal } from "@/lib/snapshot";
 import { useStorageStatus } from "@/lib/storage";
 import { useChartStore } from "@/lib/store";
 import ChartCanvas from "./ChartCanvas";
@@ -21,6 +22,15 @@ export default function ChartEditor() {
   const setTitle = useChartStore((s) => s.setTitle);
   const setXLabel = useChartStore((s) => s.setXLabel);
   const setYLabel = useChartStore((s) => s.setYLabel);
+  // Each box titles the axis on its side: with bars on their side the rows
+  // run down the left, so the left box names them (xLabel)
+  const horizontal = useChartStore(isHorizontal);
+  const left = horizontal
+    ? { value: xLabel, onChange: setXLabel }
+    : { value: yLabel, onChange: setYLabel };
+  const bottom = horizontal
+    ? { value: yLabel, onChange: setYLabel }
+    : { value: xLabel, onChange: setXLabel };
 
   useUndoShortcuts();
   const [sharedLink, dismissSharedLink, restoreMyChart] = useSharedChartLink();
@@ -131,8 +141,8 @@ export default function ChartEditor() {
           <div className="flex items-stretch gap-2">
             <div className="flex items-center justify-center w-8">
               <DebouncedInput
-                value={yLabel}
-                onChange={setYLabel}
+                value={left.value}
+                onChange={left.onChange}
                 placeholder="Y Axis"
                 aria-label="Y axis label"
                 className="input input-sm text-center origin-center -rotate-90 w-40"
@@ -143,8 +153,8 @@ export default function ChartEditor() {
             </div>
           </div>
           <DebouncedInput
-            value={xLabel}
-            onChange={setXLabel}
+            value={bottom.value}
+            onChange={bottom.onChange}
             placeholder="X Axis Label"
             aria-label="X axis label"
             className="input input-sm w-full text-center"

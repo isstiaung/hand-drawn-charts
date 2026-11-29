@@ -1,5 +1,6 @@
 import { CHART_DEF_VERSION, type ChartDef } from "./chart/def";
 import { slugify } from "./slug";
+import { isHorizontal } from "./snapshot";
 import type { ChartSnapshot } from "./types";
 
 /**
@@ -24,6 +25,8 @@ export function toBlogFigure(chart: ChartSnapshot): BlogFigure {
     v: CHART_DEF_VERSION,
     type: "sketch",
     chart: chart.chartType,
+    // Written only when it applies, so upright charts read as before
+    ...(isHorizontal(chart) ? { horizontal: true } : {}),
     title: chart.title,
     xLabel: chart.xLabel,
     yLabel: chart.yLabel,
