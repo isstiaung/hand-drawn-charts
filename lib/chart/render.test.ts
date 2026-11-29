@@ -653,3 +653,115 @@ describe("gaps, running totals, targets and log scales", () => {
     expect(body).toMatch(/class="sk-annot" font-size="9">Goal</);
   });
 });
+
+describe("notes", () => {
+  const annots = (body: string) =>
+    [...body.matchAll(/class="sk-annot"[^>]*>([^<]*)<\/text>/g)].map(
+      (m) => m[1]
+    );
+  const leaders = (body: string) =>
+    (body.match(/<path [^>]*class="sk-annot"/g) ?? []).length;
+
+  it("writes a note with an arrow to its point", () => {
+    const { body } = renderChart(
+      { ...def, notes: [{ row: 1, series: 1, text: "beat it" }] },
+      BLOG
+    );
+    expect(annots(body)).toEqual(["beat it"]);
+    // A curve and the two strokes of its arrowhead
+    expect(leaders(body)).toBe(3);
+  });
+
+  it("finds a row by its label, and points between rows at a fraction", () => {
+    const line: ChartDef = { ...def, chart: "line" };
+    expect(
+      annots(
+        renderChart({ ...line, notes: [{ row: "Q3", text: "here" }] }, BLOG)
+          .body
+      )
+    ).toEqual(["here"]);
+    expect(
+      annots(
+        renderChart(
+          { ...line, notes: [{ row: 1.5, value: 25, text: "cross" }] },
+          BLOG
+        ).body
+      )
+    ).toEqual(["cross"]);
+  });
+
+  it("is drawn on every chart kind, sideways too", () => {
+    for (const chart of ["grouped-bar", "stacked-bar", "line"] as const) {
+      for (const horizontal of chart === "line" ? [false] : [false, true]) {
+        const { body } = renderChart(
+          {
+            ...def,
+            chart,
+            horizontal,
+            notes: [{ row: 0, series: 1, text: "n" }],
+          },
+          BLOG
+        );
+        expect(annots(body), `${chart} ${horizontal}`).toEqual(["n"]);
+      }
+    }
+  });
+
+  it("leaves out a note pointing at an empty cell", () => {
+    const { body } = renderChart(
+      {
+        ...def,
+        rows: [{ label: "a", values: [null, 2] }],
+        notes: [{ row: 0, text: "nothing here" }],
+      },
+      BLOG
+    );
+    expect(annots(body)).toEqual([]);
+  });
+
+  it("stretches the axis to a note's own value", () => {
+    const { body } = renderChart(
+      { ...def, notes: [{ row: 0, value: 90, text: "way up" }] },
+      BLOG
+    );
+    expect(Math.max(...ticks(body).map(Number))).toBeGreaterThanOrEqual(90);
+  });
+
+  it("changes nothing else, and is deterministic", () => {
+    const plain = renderChart(def, BLOG).body;
+    const noted = renderChart(
+      { ...def, notes: [{ row: 0, text: "n" }] },
+      BLOG
+    ).body;
+    // Take away the note's text and strokes and the chart is untouched
+    const stripped = noted
+      .replace(/<text [^>]*class="sk-annot"[^>]*>[^<]*<\/text>/g, "")
+      .replace(/<g>(?:<path [^>]*class="sk-annot"[^>]*\/>)+<\/g>/g, "");
+    expect(stripped).toBe(plain);
+    expect(renderChart({ ...def, notes: [] }, BLOG).body).toBe(plain);
+    expect(
+      renderChart({ ...def, notes: [{ row: 0, text: "n" }] }, BLOG).body
+    ).toBe(noted);
+  });
+
+  it("refuses notes it can't place", () => {
+    const bad = [
+      { notes: "x" },
+      { notes: [{ text: "no row" }] },
+      { notes: [{ row: 9, text: "past the end" }] },
+      { notes: [{ row: -1, text: "before" }] },
+      { notes: [{ row: "Q9", text: "no such label" }] },
+      { notes: [{ row: 0, series: 2, text: "no such series" }] },
+      { notes: [{ row: 0, text: "  " }] },
+      { notes: [{ row: 0, value: "3", text: "x" }] },
+      { notes: Array.from({ length: 51 }, () => ({ row: 0, text: "x" })) },
+      { chart: "line", scale: "log", notes: [{ row: 0, value: 0, text: "x" }] },
+    ];
+    for (const extra of bad) {
+      expect(
+        () => renderChart({ ...def, ...extra } as ChartDef, BLOG),
+        JSON.stringify(extra).slice(0, 80)
+      ).toThrow(/Chart definition/);
+    }
+  });
+});

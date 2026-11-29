@@ -48,6 +48,7 @@ export default function ChartCanvas() {
   const cumulative = useChartStore((s) => s.cumulative);
   const target = useChartStore((s) => s.target);
   const logScale = useChartStore((s) => s.logScale);
+  const notes = useChartStore((s) => s.notes);
   const rows = useChartStore((s) => s.rows);
   const seriesNames = useChartStore((s) => s.seriesNames);
   const title = useChartStore((s) => s.title);
@@ -63,11 +64,12 @@ export default function ChartCanvas() {
         cumulative,
         target,
         logScale,
+        notes,
         chartType,
         horizontal,
         rows,
       }),
-    [cumulative, target, logScale, chartType, horizontal, rows]
+    [cumulative, target, logScale, notes, chartType, horizontal, rows]
   );
 
   // Tapping elsewhere or pressing Escape dismisses the tooltip

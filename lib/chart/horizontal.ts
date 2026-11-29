@@ -77,6 +77,8 @@ export function drawHorizontal(o: HorizontalOptions): {
     bottom: number;
   }[];
   axisTitles: SvgElement[];
+  /** Each row's centre, down the left */
+  centers: number[];
 } {
   const { chart, width, height, layout: L, sizes, sketch, text, out } = o;
   const { valueScale, ticks, formatTick } = o;
@@ -291,5 +293,5 @@ export function drawHorizontal(o: HorizontalOptions): {
     );
   }
 
-  return { plot, slots, axisTitles };
+  return { plot, slots, axisTitles, centers };
 }

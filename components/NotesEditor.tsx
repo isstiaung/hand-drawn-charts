@@ -1,0 +1,90 @@
+"use client";
+
+import { useChartStore } from "@/lib/store";
+import DebouncedInput from "./DebouncedInput";
+
+/**
+ * Hand-written notes on the chart, each with an arrow to one row's value
+ * (lib/chart/notes.ts places them clear of the marks).
+ */
+export default function NotesEditor() {
+  const notes = useChartStore((s) => s.notes);
+  const rows = useChartStore((s) => s.rows);
+  const seriesNames = useChartStore((s) => s.seriesNames);
+  const addNote = useChartStore((s) => s.addNote);
+  const updateNote = useChartStore((s) => s.updateNote);
+  const deleteNote = useChartStore((s) => s.deleteNote);
+
+  return (
+    <div className="flex flex-col gap-2">
+      <h2 className="text-sm font-bold">Notes</h2>
+      {notes.length === 0 && (
+        <p className="text-xs text-base-content/70">
+          Point at something with a hand-written note and an arrow.
+        </p>
+      )}
+      <ul className="flex flex-col gap-2">
+        {notes.map((note, i) => (
+          <li
+            key={i}
+            className="flex flex-col gap-1 border-b border-base-300 pb-2"
+          >
+            <div className="flex gap-1">
+              <select
+                aria-label={`Note ${i + 1} row`}
+                value={note.row}
+                onChange={(e) => updateNote(i, { row: Number(e.target.value) })}
+                className="select select-sm flex-1 min-w-0"
+              >
+                {rows.map((row, r) => (
+                  <option key={r} value={r}>
+                    {row.label || `Row ${r + 1}`}
+                  </option>
+                ))}
+              </select>
+              {seriesNames.length > 1 && (
+                <select
+                  aria-label={`Note ${i + 1} series`}
+                  value={note.series}
+                  onChange={(e) =>
+                    updateNote(i, { series: Number(e.target.value) })
+                  }
+                  className="select select-sm flex-1 min-w-0"
+                >
+                  {seriesNames.map((name, s) => (
+                    <option key={s} value={s}>
+                      {name || `Series ${s + 1}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <button
+                type="button"
+                onClick={() => deleteNote(i)}
+                aria-label={`Delete note ${i + 1}`}
+                className="btn btn-xs btn-ghost text-error"
+              >
+                ×
+              </button>
+            </div>
+            <DebouncedInput
+              value={note.text}
+              onChange={(text) => updateNote(i, { text })}
+              aria-label={`Note ${i + 1} text`}
+              placeholder="What to say"
+              className="input input-sm w-full"
+            />
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={addNote}
+        disabled={rows.length === 0}
+        className="btn btn-sm btn-outline"
+      >
+        + Add Note
+      </button>
+    </div>
+  );
+}

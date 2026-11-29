@@ -37,6 +37,17 @@ export interface ChartDef {
   target?: { value: number; label?: string; as?: "level" | "pace" };
   /** "log" spaces values by order of magnitude (line charts, values above 0) */
   scale?: "linear" | "log";
+  /**
+   * Hand-written notes, each with an arrow to a point: `row` is a row's
+   * index (a fraction falls between rows) or its label; the arrow points
+   * at that row's value for `series` (default 0), or at `value` if given.
+   */
+  notes?: {
+    row: number | string;
+    series?: number;
+    value?: number;
+    text: string;
+  }[];
   /** roughjs roughness, 0 to 4 */
   roughness?: number;
   fill?: FillStyle;
@@ -61,6 +72,8 @@ export interface Chart {
   cumulative: boolean;
   target: { value: number; label: string; as: "level" | "pace" } | null;
   scale: "linear" | "log";
+  /** Rows resolved to indexes; value null means "the series' own value" */
+  notes: { row: number; series: number; value: number | null; text: string }[];
   roughness: number;
   fill: FillStyle;
   seed: number;
@@ -76,6 +89,63 @@ const text = (value: unknown, field: string): string => {
   if (typeof value !== "string") fail(`"${field}" must be a string`);
   return value;
 };
+
+/** At most this many notes: past it a chart is all notes */
+export const MAX_NOTES = 50;
+
+function readNotes(
+  input: unknown,
+  rows: { label: string }[],
+  seriesCount: number
+): Chart["notes"] {
+  if (input === undefined) return [];
+  if (!Array.isArray(input)) fail('"notes" must be a list');
+  if (input.length > MAX_NOTES) fail(`"notes" has more than ${MAX_NOTES}`);
+  return input.map((note: unknown, i) => {
+    const name = `note ${i + 1}`;
+    if (!note || typeof note !== "object" || Array.isArray(note)) {
+      fail(`${name} isn't an object`);
+    }
+    const n = note as Record<string, unknown>;
+    let row: number;
+    if (typeof n.row === "string") {
+      row = rows.findIndex((r) => r.label === n.row);
+      if (row < 0) fail(`${name}: no row is labelled ${JSON.stringify(n.row)}`);
+    } else if (typeof n.row === "number" && Number.isFinite(n.row)) {
+      if (n.row < 0 || n.row > rows.length - 1) {
+        fail(`${name}: row ${n.row} is outside rows 0 to ${rows.length - 1}`);
+      }
+      row = n.row;
+    } else {
+      fail(`${name} needs a row: an index or a row's label`);
+    }
+    const series = n.series ?? 0;
+    if (
+      typeof series !== "number" ||
+      !Number.isInteger(series) ||
+      series < 0 ||
+      series >= seriesCount
+    ) {
+      fail(
+        `${name}: series must be a whole number from 0 to ${seriesCount - 1}`
+      );
+    }
+    let value: number | null = null;
+    if (n.value !== undefined) {
+      if (typeof n.value !== "number" || !Number.isFinite(n.value)) {
+        fail(`${name}: value must be a number`);
+      }
+      if (Math.abs(n.value) > MAX_VALUE)
+        fail(`${name}: value is beyond ±${MAX_VALUE}`);
+      value = n.value;
+    }
+    const text = n.text;
+    if (typeof text !== "string" || text.trim() === "") {
+      fail(`${name} needs some text`);
+    }
+    return { row, series, value, text };
+  });
+}
 
 /** Checks a definition (from JSON, so typed as unknown) and fills defaults; throws a clear Error on anything it can't draw. */
 export function readChartDef(input: unknown): Chart {
@@ -167,6 +237,8 @@ export function readChartDef(input: unknown): Chart {
     target = { value: t.value, label: text(t.label, "target.label"), as };
   }
 
+  const notes = readNotes(def.notes, rows, series.length);
+
   const scale = def.scale ?? "linear";
   if (scale !== "linear" && scale !== "log") {
     fail(`scale ${JSON.stringify(scale)} isn't "linear" or "log"`);
@@ -186,6 +258,11 @@ export function readChartDef(input: unknown): Chart {
     if (target && target.value <= 0) {
       fail('a "log" scale needs a target above 0');
     }
+    notes.forEach((note, i) => {
+      if (note.value !== null && note.value <= 0) {
+        fail(`a "log" scale needs note ${i + 1}'s value above 0`);
+      }
+    });
   }
 
   const roughness = def.roughness ?? 1.5;
@@ -208,6 +285,7 @@ export function readChartDef(input: unknown): Chart {
     cumulative,
     target,
     scale,
+    notes,
     roughness: Math.min(Math.max(roughness, 0), 4),
     fill: fill as FillStyle,
     seed,

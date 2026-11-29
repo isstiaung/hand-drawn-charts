@@ -11,6 +11,7 @@ import { line } from "./renderers/line";
 import { stackedBar } from "./renderers/stackedBar";
 import type { ChartRenderer, Plot, Spacing } from "./renderers/types";
 import { fittedDomain, paddedDomain, runningTotals } from "./scales";
+import { drawNotes } from "./notes";
 import { Sketch } from "./sketch";
 import { targetValues } from "./target";
 import { APP_FONT_SIZES, textMaker, type FontSizes } from "./text";
@@ -240,7 +241,11 @@ export function renderTree(
 
   const renderer = renderers[chart.chart];
   // The axis reaches the target too
-  const values = [...renderer.yValues(chart), ...targetValues(chart)];
+  const values = [
+    ...renderer.yValues(chart),
+    ...targetValues(chart),
+    ...chart.notes.flatMap((n) => (n.value === null ? [] : [n.value])),
+  ];
   const { yScale, yTicks, formatTick } =
     chart.scale === "log"
       ? logAxis(values, chart.unit)
@@ -358,10 +363,10 @@ export function renderTree(
       };
     });
 
-    return { slots, axisTitles };
+    return { slots, axisTitles, plot, centers: xCenters };
   };
 
-  const { slots, axisTitles } = chart.horizontal
+  const { slots, axisTitles, plot, centers } = chart.horizontal
     ? drawHorizontal({
         chart,
         width,
@@ -378,6 +383,20 @@ export function renderTree(
         hachureAngle,
       })
     : drawVertical();
+
+  // Notes go over the marks they point at
+  drawNotes({
+    chart,
+    sketch,
+    text,
+    out,
+    plot,
+    valueScale: yScale,
+    centers,
+    horizontal: chart.horizontal,
+    fontSize: sizes.annotation,
+    halo: palette === "app",
+  });
 
   if (showTitle) {
     out.push(

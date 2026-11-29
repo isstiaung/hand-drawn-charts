@@ -22,6 +22,7 @@ export const defaultSnapshot: ChartSnapshot = {
   cumulative: false,
   target: null,
   logScale: false,
+  notes: [],
   roughness: 1.5,
   fillStyle: "hachure",
   font: "shantell-sans",
@@ -58,7 +59,23 @@ export function editSignature(
     case "xLabel":
     case "yLabel":
     case "roughness":
+    // Typing a target's value or label, a keystroke at a time
+    case "target":
       return changed[0];
+    case "notes": {
+      // Typing one note's text; adding, removing or moving one stands alone
+      if (past.notes.length !== current.notes.length) return null;
+      const i = current.notes.findIndex(
+        (note, idx) => note !== past.notes[idx]
+      );
+      const [before, after] = [past.notes[i], current.notes[i]];
+      return before &&
+        after &&
+        before.row === after.row &&
+        before.series === after.series
+        ? `note:${i}`
+        : null;
+    }
     case "seriesNames": {
       if (past.seriesNames.length !== current.seriesNames.length) return null;
       const i = current.seriesNames.findIndex(
@@ -110,6 +127,20 @@ export const useChartStore = create<ChartStore>()(
           setCumulative: (cumulative) => set({ cumulative }),
           setTarget: (target) => set({ target }),
           setLogScale: (logScale) => set({ logScale }),
+          addNote: () =>
+            set((state) => ({
+              notes: [...state.notes, { row: 0, series: 0, text: "Look here" }],
+            })),
+          updateNote: (index, change) =>
+            set((state) => ({
+              notes: state.notes.map((note, i) =>
+                i === index ? { ...note, ...change } : note
+              ),
+            })),
+          deleteNote: (index) =>
+            set((state) => ({
+              notes: state.notes.filter((_, i) => i !== index),
+            })),
           setRoughness: (roughness) => set({ roughness }),
           setFillStyle: (fillStyle) => set({ fillStyle }),
           setFont: (font) => set({ font }),
@@ -155,6 +186,12 @@ export const useChartStore = create<ChartStore>()(
           deleteRow: (index) =>
             set((state) => ({
               rows: state.rows.filter((_, i) => i !== index),
+              // A note on the row goes with it; later rows' notes follow them
+              notes: state.notes
+                .filter((note) => note.row !== index)
+                .map((note) =>
+                  note.row > index ? { ...note, row: note.row - 1 } : note
+                ),
             })),
 
           addSeries: () =>
@@ -176,10 +213,19 @@ export const useChartStore = create<ChartStore>()(
                 ...row,
                 values: row.values.filter((_, i) => i !== index),
               })),
+              notes: state.notes
+                .filter((note) => note.series !== index)
+                .map((note) =>
+                  note.series > index
+                    ? { ...note, series: note.series - 1 }
+                    : note
+                ),
             })),
 
           importCsvData: (labels, seriesNames, data) =>
             replaceChart({
+              // New data: notes about the old rows wouldn't fit it
+              notes: [],
               seriesNames,
               rows: labels.map((label, i) => ({
                 label,

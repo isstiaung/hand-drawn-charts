@@ -21,7 +21,7 @@ interface Props {
   /** Bars on their side (never set for lines) */
   horizontal: boolean;
   /** Running total, target and log scale, as the definition takes them */
-  extras: Pick<ChartDef, "cumulative" | "target" | "scale">;
+  extras: Pick<ChartDef, "cumulative" | "target" | "scale" | "notes">;
   width: number;
   height: number;
   rows: DataRow[];

@@ -10,6 +10,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["**/*.test.ts"],
-    exclude: ["node_modules/**", ".next/**", ".open-next/**"],
+    // .claude/ holds agents' worktrees: other checkouts, with their own tests
+    exclude: ["node_modules/**", ".next/**", ".open-next/**", ".claude/**"],
   },
 });

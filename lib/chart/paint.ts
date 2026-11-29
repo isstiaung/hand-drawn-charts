@@ -19,6 +19,8 @@ export type Ink =
   | "paper"
   /** A target line: sk-target under "classes" */
   | "target"
+  /** A note's arrow: sk-annot under "classes", like its text */
+  | "annot"
   | `s${number}`;
 
 /**
@@ -47,6 +49,7 @@ const APP_INKS = {
   zero: "#555",
   paper: "white",
   target: "#444",
+  annot: "#222",
 };
 
 /** The "app" palette's font unless the fontFamily option names another */

@@ -222,3 +222,58 @@ describe("persistence", () => {
     expect(useChartStore.getState().rows).toEqual(defaultSnapshot.rows);
   });
 });
+
+describe("notes and targets in the store", () => {
+  beforeEach(() => {
+    useChartStore.getState().resetToDefaults();
+    clearHistory();
+  });
+
+  const notes = () => useChartStore.getState().notes;
+
+  it("keeps notes on their rows and series as others are deleted", () => {
+    const s = useChartStore.getState();
+    s.addNote();
+    s.addNote();
+    s.addNote();
+    s.updateNote(0, { row: 0, series: 0, text: "first row" });
+    s.updateNote(1, { row: 2, series: 1, text: "third row" });
+    s.updateNote(2, { row: 1, series: 1, text: "second row" });
+    s.deleteRow(1);
+    // The note on the deleted row goes; the one below moves up with its row
+    expect(notes().map((n) => [n.row, n.text])).toEqual([
+      [0, "first row"],
+      [1, "third row"],
+    ]);
+    s.deleteSeries(0);
+    expect(notes().map((n) => [n.series, n.text])).toEqual([[0, "third row"]]);
+  });
+
+  it("clears notes when new data is imported", () => {
+    useChartStore.getState().addNote();
+    useChartStore.getState().importCsvData(["a"], ["s"], [[1]]);
+    expect(notes()).toEqual([]);
+  });
+
+  it("undoes typing a note's text, or a target, as one step", () => {
+    const s = useChartStore.getState();
+    s.addNote();
+    for (const text of ["o", "oh", "oh no"]) s.updateNote(0, { text });
+    undo();
+    expect(notes()[0].text).toBe("Look here");
+    for (const value of [5, 52]) {
+      s.setTarget({ value, label: "", as: "level" });
+    }
+    undo();
+    expect(useChartStore.getState().target).toBeNull();
+  });
+
+  it("makes moving a note its own undo step", () => {
+    const s = useChartStore.getState();
+    s.addNote();
+    s.updateNote(0, { text: "here" });
+    s.updateNote(0, { row: 2 });
+    undo();
+    expect(notes()[0]).toMatchObject({ row: 0, text: "here" });
+  });
+});

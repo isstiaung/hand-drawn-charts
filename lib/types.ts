@@ -38,6 +38,13 @@ export interface ChartTarget {
   as: "level" | "pace";
 }
 
+/** A hand-written note with an arrow to a row's value (lib/chart/notes.ts) */
+export interface ChartNote {
+  row: number;
+  series: number;
+  text: string;
+}
+
 export interface ChartOptions {
   /** Bars on their side; line charts ignore it */
   horizontal: boolean;
@@ -46,6 +53,7 @@ export interface ChartOptions {
   target: ChartTarget | null;
   /** A log value axis; only line charts with values above 0 use it */
   logScale: boolean;
+  notes: ChartNote[];
   roughness: number;
   fillStyle: FillStyle;
   font: ChartFont;
@@ -79,6 +87,9 @@ export interface ChartStore extends ChartSnapshot {
   setCumulative: (cumulative: boolean) => void;
   setTarget: (target: ChartTarget | null) => void;
   setLogScale: (logScale: boolean) => void;
+  addNote: () => void;
+  updateNote: (index: number, change: Partial<ChartNote>) => void;
+  deleteNote: (index: number) => void;
   setRoughness: (roughness: number) => void;
   setFillStyle: (fillStyle: FillStyle) => void;
   setFont: (font: ChartFont) => void;
