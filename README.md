@@ -62,6 +62,9 @@ Every chart image on this page was drawn by the project's own renderer
 - My Charts keeps every chart in your browser, each saved as you go and
   named by its title. Open, duplicate or delete them; a shared link opens
   as a new one, so the chart you had is never replaced.
+- It lives only in this browser (Safari may clear a site's storage after a
+  week away), so Back Up All saves every chart to one backup file, and
+  Restore adds a backup's charts back, here or in another browser.
 
 **Getting it out**
 

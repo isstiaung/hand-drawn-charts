@@ -82,6 +82,7 @@ its element as `data-machine="<name>" data-state="<state>"`.
 | `chart` (the `<svg>`) | `empty`, `draft` (drawn before the font loaded), `ready` | `components/charts/RoughChart.tsx` |
 | `tooltip` (`#chart-container`) | `hidden`, `shown` (plus `data-via`: `pointer`, `touch`, `keyboard`) | `lib/machines/tooltip.ts` |
 | `import` | `idle`, `reading`, `imported`, `failed` | `lib/machines/importFlow.ts` |
+| `restore` (My Charts) | `idle`, `reading`, `restored`, `failed` | `lib/machines/restoreFlow.ts` |
 | `export` | `idle`, `exporting`, `failed` | `lib/machines/exportFlow.ts` |
 | `share` | `idle`, `preparing`, `copied`, `manual`, `failed` | `lib/machines/copyFlow.ts` |
 | `blog-figure` | same as `share` | `lib/machines/copyFlow.ts` |
@@ -120,7 +121,10 @@ and switching charts clears undo, so undo never crosses charts. A shared
 link opens as a new chart rather than replacing the open one (or reopens
 the one the same link made before). Nothing is ever deleted for the
 person: past 100 charts, New Chart and Duplicate stop until they delete
-one, and a shared link still opens.
+one, and a shared link still opens. The list lives only in this browser
+(Safari may clear a site's storage after a week away), so Back Up All
+writes a backup file and Restore adds one's charts back, never replacing
+any.
 
 ## Driving the app in a browser
 
@@ -129,7 +133,7 @@ Wait on states instead of sleeping:
 ```js
 await page.waitForSelector('[data-machine="app"][data-state="ready"]');
 await page.waitForSelector('svg[data-machine="chart"][data-state="ready"]');
-await page.setInputFiles('input[type="file"]', "data.csv");
+await page.setInputFiles('[data-machine="import"] input[type="file"]', "data.csv");
 await page.waitForSelector('[data-machine="import"][data-state="imported"]');
 ```
 

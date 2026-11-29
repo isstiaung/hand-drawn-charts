@@ -82,7 +82,7 @@ async function buildSvgMarkup(font: ChartFont): Promise<SvgMarkup> {
   return { markup: new XMLSerializer().serializeToString(clone), width, height };
 }
 
-function downloadFile(href: string, filename: string) {
+export function downloadFile(href: string, filename: string) {
   const link = document.createElement("a");
   link.download = filename;
   link.href = href;

@@ -1,15 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useReducer, useRef, useState } from "react";
+import { downloadFile } from "@/lib/export";
 import {
   MAX_CHARTS,
   deleteChart,
   duplicateChart,
   hasRoom,
+  backupJson,
   newChart,
   openChart,
+  restoreBackup,
   useLibrary,
 } from "@/lib/library";
+import {
+  restoreIdle,
+  restoreMessage,
+  restoreTransition,
+} from "@/lib/machines/restoreFlow";
 
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
@@ -26,19 +34,57 @@ function edited(at: number, now: number): string {
   return new Date(at).toLocaleDateString();
 }
 
+/** Downloads every chart as one backup file, named for today */
+function exportAll() {
+  const url = URL.createObjectURL(
+    new Blob([backupJson()], { type: "application/json" })
+  );
+  const day = new Date().toISOString().slice(0, 10);
+  downloadFile(url, `my-charts-${day}.json`);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 /** Every chart kept in this browser (lib/library.ts), newest first */
 export default function ChartLibrary() {
   const charts = useLibrary((s) => s.charts);
   const current = useLibrary((s) => s.current);
   // Delete asks once: the id waiting for "Yes", if any
   const [confirming, setConfirming] = useState<string | null>(null);
+  // Restoring a backup reads a file: lib/machines/restoreFlow.ts
+  const [restore, dispatch] = useReducer(restoreTransition, restoreIdle);
+  const latestRestore = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const message = restoreMessage(restore);
+  const onFile = async (file: File) => {
+    const id = ++latestRestore.current;
+    dispatch({ type: "START", id, file: file.name });
+    try {
+      const { added, already } = restoreBackup(await file.text());
+      dispatch({ type: "RESTORED", id, added, already });
+    } catch (err) {
+      dispatch({
+        type: "FAILED",
+        id,
+        message:
+          err instanceof Error ? err.message : "That backup couldn't be read.",
+      });
+    }
+  };
   const now = Date.now();
   const room = hasRoom(charts);
   const sorted = [...charts].sort((a, b) => b.updatedAt - a.updatedAt);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div
+      className="flex flex-col gap-2"
+      data-machine="restore"
+      data-state={restore.status}
+    >
       <h2 className="text-sm font-bold">My Charts</h2>
+      <p className="text-xs text-base-content/60">
+        Kept in this browser only. Back them up to keep them safe, or to move
+        them to another browser.
+      </p>
       <ul className="flex flex-col gap-1 max-h-72 overflow-y-auto">
         {sorted.map(({ id, chart, updatedAt }) => {
           const name = chart.title.trim() || "Untitled chart";
@@ -125,6 +171,55 @@ export default function ChartLibrary() {
       >
         + New Chart
       </button>
+      <div className="join w-full">
+        <button
+          type="button"
+          onClick={exportAll}
+          className="btn btn-sm btn-outline join-item flex-1"
+          title="Download every chart as one backup file"
+        >
+          Back Up All
+        </button>
+        <button
+          type="button"
+          onClick={() => fileInput.current?.click()}
+          aria-busy={restore.status === "reading"}
+          className="btn btn-sm btn-outline join-item flex-1"
+          title="Add the charts from a backup file; nothing here is replaced"
+        >
+          Restore…
+        </button>
+      </div>
+      <input
+        ref={fileInput}
+        type="file"
+        accept="application/json,.json"
+        aria-label="Restore a My Charts backup"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // Cleared, so choosing the same file again still fires
+          e.target.value = "";
+          if (file) onFile(file);
+        }}
+      />
+      {message && (
+        <div
+          role={restore.status === "failed" ? "alert" : "status"}
+          className={`text-xs flex items-start gap-2 ${restore.status === "failed" ? "text-error" : "text-base-content/70"}`}
+        >
+          <span className="flex-1">{message}</span>
+          {restore.status !== "reading" && (
+            <button
+              type="button"
+              onClick={() => dispatch({ type: "DISMISS" })}
+              className="underline cursor-pointer"
+            >
+              OK
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

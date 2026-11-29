@@ -8,6 +8,8 @@ import {
   newChart,
   openChart,
   openSharedChart,
+  restoreBackup,
+  backupJson,
   saveOpenChart,
   useLibrary,
 } from "./library";
@@ -139,5 +141,49 @@ describe("My Charts", () => {
     expect(titles()).toContain("Fine");
     expect(state().charts).toHaveLength(2);
     expect(open().chart.title).toBe(useChartStore.getState().title);
+  });
+});
+
+describe("backups", () => {
+  it("carry every chart to another browser and back", async () => {
+    await hydrateLibrary();
+    useChartStore.getState().setTitle("Keep me");
+    newChart({ ...defaultSnapshot, title: "And me" });
+    const file = backupJson();
+    // Another browser: an empty list
+    localStorage.clear();
+    useLibrary.setState({ charts: [], current: null });
+    useChartStore.getState().resetToDefaults();
+    useChartStore.setState({ libraryId: null });
+    await hydrateLibrary();
+    expect(restoreBackup(file)).toEqual({ added: 2, already: 0 });
+    expect(titles().sort()).toEqual(["And me", "Keep me", "Title"].sort());
+  });
+
+  it("never overwrites: a chart already here is skipped, a clashing id renamed", async () => {
+    await hydrateLibrary();
+    const file = backupJson();
+    expect(restoreBackup(file)).toEqual({ added: 0, already: 1 });
+    // Same id, different chart: kept as a chart of its own
+    const backup = JSON.parse(file);
+    backup.charts[0].chart.title = "Changed elsewhere";
+    expect(restoreBackup(JSON.stringify(backup))).toEqual({
+      added: 1,
+      already: 0,
+    });
+    const ids = state().charts.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(titles()).toContain("Changed elsewhere");
+  });
+
+  it("refuses a file that isn't a backup, or is from a newer version", async () => {
+    await hydrateLibrary();
+    expect(() => restoreBackup("not json")).toThrow(/isn't JSON/);
+    expect(() => restoreBackup(JSON.stringify({ charts: [] }))).toThrow(
+      /isn't a My Charts backup/
+    );
+    const newer = JSON.parse(backupJson());
+    newer.version = 2;
+    expect(() => restoreBackup(JSON.stringify(newer))).toThrow(/newer/);
   });
 });
