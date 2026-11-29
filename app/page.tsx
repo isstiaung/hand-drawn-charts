@@ -22,7 +22,15 @@ export default function Home() {
         data-machine="app"
         data-state="loading"
       >
-        <span className="loading loading-dots loading-lg" />
+        <span role="status" aria-label="Loading" className="flex gap-2">
+          {[0, 1, 2].map((i) => (
+            <span
+              key={i}
+              className="size-3 animate-bounce rounded-full bg-base-content/40"
+              style={{ animationDelay: `${i * 0.15}s` }}
+            />
+          ))}
+        </span>
       </div>
     );
   }

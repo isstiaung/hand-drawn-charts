@@ -1,5 +1,24 @@
 @import "tailwindcss";
-@plugin "daisyui";
+
+/* The interface's colours (they were daisyUI's light theme). Each becomes
+   a utility too: bg-base-200, text-base-content/60, border-primary, ... */
+@theme {
+  --color-base-100: oklch(100% 0 0);
+  --color-base-200: oklch(98% 0 0);
+  --color-base-300: oklch(95% 0 0);
+  --color-base-content: oklch(21% 0.006 285.885);
+  --color-primary: oklch(45% 0.24 277.023);
+  --color-primary-content: oklch(93% 0.034 272.788);
+  --color-secondary: oklch(65% 0.241 354.308);
+  --color-secondary-content: oklch(94% 0.028 342.258);
+  --color-info: oklch(74% 0.16 232.661);
+  --color-info-content: oklch(29% 0.066 243.157);
+  --color-success: oklch(76% 0.177 163.223);
+  --color-warning: oklch(82% 0.189 84.429);
+  --color-warning-content: oklch(41% 0.112 45.904);
+  --color-error: oklch(71% 0.194 13.428);
+  --color-error-content: oklch(27% 0.105 12.094);
+}
 
 @font-face {
   font-family: "xkcd";
@@ -9,10 +28,195 @@
   font-display: swap;
 }
 
+:root {
+  color-scheme: light;
+  background-color: var(--color-base-100);
+  color: var(--color-base-content);
+}
+
 body {
   font-family: "xkcd", cursive;
   margin: 0;
   min-height: 100vh;
+}
+
+/* The handful of components the editor uses, in the sizes daisyUI had:
+   controls 2.5rem tall, sm 2rem, xs 1.5rem */
+@layer components {
+  .btn {
+    @apply inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded border border-base-200 bg-base-200 px-4 text-sm font-semibold whitespace-nowrap text-base-content transition-colors select-none;
+  }
+  .btn:hover {
+    @apply border-base-300 bg-base-300;
+  }
+  .btn:focus-visible {
+    @apply outline-2 outline-offset-2 outline-base-content;
+  }
+  .btn:disabled {
+    @apply pointer-events-none border-transparent bg-base-content/10 text-base-content/30;
+  }
+  .btn-sm {
+    @apply h-8 px-3 text-xs;
+  }
+  .btn-xs {
+    @apply h-6 px-2 text-[0.6875rem];
+  }
+  .btn-primary {
+    @apply border-primary bg-primary text-primary-content;
+  }
+  .btn-primary:hover {
+    background-color: color-mix(in oklab, var(--color-primary) 90%, black);
+  }
+  .btn-secondary {
+    @apply border-secondary bg-secondary text-secondary-content;
+  }
+  .btn-secondary:hover {
+    background-color: color-mix(in oklab, var(--color-secondary) 90%, black);
+  }
+  .btn-outline {
+    @apply border-current bg-transparent;
+  }
+  .btn-outline:hover {
+    @apply border-base-content bg-base-content text-base-100;
+  }
+  .btn-outline.btn-warning {
+    @apply text-warning;
+  }
+  .btn-outline.btn-warning:hover {
+    @apply border-warning bg-warning text-warning-content;
+  }
+  .btn-ghost {
+    @apply border-transparent bg-transparent;
+  }
+  .btn-ghost:hover {
+    @apply border-transparent bg-base-200;
+  }
+
+  /* Buttons side by side (or stacked) that read as one control */
+  .join {
+    @apply flex;
+  }
+  .join-vertical {
+    @apply flex-col;
+  }
+  .join > .join-item {
+    @apply rounded-none;
+  }
+  .join > .join-item:first-child {
+    @apply rounded-l;
+  }
+  .join > .join-item:last-child {
+    @apply rounded-r;
+  }
+  .join > .join-item + .join-item {
+    @apply -ml-px;
+  }
+  .join-vertical > .join-item:first-child {
+    @apply rounded-l-none rounded-t;
+  }
+  .join-vertical > .join-item:last-child {
+    @apply rounded-r-none rounded-b;
+  }
+  .join-vertical > .join-item + .join-item {
+    @apply ml-0 -mt-px;
+  }
+
+  .card {
+    @apply flex flex-col rounded-lg;
+  }
+
+  .input,
+  .select,
+  .textarea {
+    @apply rounded border border-base-content/20 bg-base-100 text-sm text-base-content;
+  }
+  .input,
+  .select {
+    @apply h-10 px-3;
+  }
+  .textarea {
+    @apply px-3 py-2;
+  }
+  .input:focus,
+  .select:focus,
+  .textarea:focus {
+    @apply outline-2 outline-offset-2 outline-base-content/20;
+  }
+  .input-sm,
+  .select-sm,
+  .textarea-sm {
+    @apply text-xs;
+  }
+  .input-sm,
+  .select-sm {
+    @apply h-8;
+  }
+  .input-xs {
+    @apply h-6 px-2 text-[0.6875rem];
+  }
+  .input-ghost {
+    @apply border-transparent bg-transparent;
+  }
+  .input-ghost:focus {
+    @apply border-base-content/20 bg-base-100;
+  }
+
+  /* A 24px-tall slider, so it's a comfortable touch target */
+  .range {
+    @apply h-6 cursor-pointer accent-primary;
+  }
+
+  .table {
+    @apply w-full border-collapse text-left text-sm;
+  }
+  .table :where(th, td) {
+    @apply px-4 py-3 align-middle;
+  }
+  .table-xs :where(th, td) {
+    @apply px-2 py-1 text-xs;
+  }
+  .table thead th {
+    @apply font-semibold text-base-content/60;
+  }
+  .table tbody tr {
+    @apply border-t border-base-300;
+  }
+  .table-zebra tbody tr:nth-child(even) {
+    @apply bg-base-200;
+  }
+
+  /* Opens while focus is inside it, like daisyUI's */
+  .dropdown {
+    @apply relative;
+  }
+  .dropdown-content {
+    @apply invisible absolute top-full mt-1 opacity-0 transition-opacity;
+  }
+  .dropdown-end .dropdown-content {
+    @apply right-0;
+  }
+  .dropdown:focus-within .dropdown-content {
+    @apply visible opacity-100;
+  }
+  .menu {
+    @apply flex flex-col gap-0.5 text-sm;
+  }
+  .menu :where(li > button) {
+    @apply w-full cursor-pointer rounded px-3 py-1.5 text-left hover:bg-base-200 disabled:cursor-default disabled:opacity-50;
+  }
+
+  .alert {
+    @apply flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm;
+  }
+  .alert-info {
+    @apply bg-info text-info-content;
+  }
+  .alert-warning {
+    @apply bg-warning text-warning-content;
+  }
+  .alert-error {
+    @apply bg-error text-error-content;
+  }
 }
 
 /* Invisible per-row hover/focus targets drawn over the chart */

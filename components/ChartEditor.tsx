@@ -126,7 +126,7 @@ export default function ChartEditor() {
             onChange={setTitle}
             placeholder="Chart Title"
             aria-label="Chart title"
-            className="input input-bordered w-full text-center text-lg font-bold"
+            className="input w-full text-center text-lg font-bold"
           />
           <div className="flex items-stretch gap-2">
             <div className="flex items-center justify-center w-8">
@@ -135,7 +135,7 @@ export default function ChartEditor() {
                 onChange={setYLabel}
                 placeholder="Y Axis"
                 aria-label="Y axis label"
-                className="input input-bordered input-sm text-center origin-center -rotate-90 w-40"
+                className="input input-sm text-center origin-center -rotate-90 w-40"
               />
             </div>
             <div className="flex-1">
@@ -147,7 +147,7 @@ export default function ChartEditor() {
             onChange={setXLabel}
             placeholder="X Axis Label"
             aria-label="X axis label"
-            className="input input-bordered input-sm w-full text-center"
+            className="input input-sm w-full text-center"
           />
         </div>
 
