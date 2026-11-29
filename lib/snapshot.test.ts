@@ -228,3 +228,20 @@ describe("part charts", () => {
     ).toEqual({});
   });
 });
+
+describe("notes outside the chart", () => {
+  it("are dropped when a saved chart or link is read", () => {
+    const read = sanitizeSnapshot(
+      {
+        ...defaultSnapshot,
+        notes: [
+          { row: 1, series: 1, text: "fits" },
+          { row: 9, series: 0, text: "no such row" },
+          { row: 0, series: 7, text: "no such series" },
+        ],
+      },
+      defaultSnapshot
+    );
+    expect(read?.notes.map((n) => n.text)).toEqual(["fits"]);
+  });
+});

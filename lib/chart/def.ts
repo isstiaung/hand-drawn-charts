@@ -42,8 +42,9 @@ export function version2Features(def: {
   }
   if (def.horizontal === true) used.push('"horizontal"');
   if (def.cumulative === true) used.push('"cumulative"');
-  if (def.target !== undefined) used.push('"target"');
-  if (def.scale !== undefined && def.scale !== "linear") used.push('"scale"');
+  // null counts as not given, as version 1 readers always took it
+  if (def.target != null) used.push('"target"');
+  if (def.scale != null && def.scale !== "linear") used.push('"scale"');
   if (Array.isArray(def.notes) && def.notes.length > 0) used.push('"notes"');
   const rows = Array.isArray(def.rows) ? def.rows : [];
   if (
@@ -115,6 +116,9 @@ export interface ChartDef {
 /** Beyond this, padded axes overflow; the editor clamps to it too. */
 export const MAX_VALUE = 1e15;
 
+/** The smallest normal double; nearer 0 than this, axes can't be ticked */
+const MIN_NORMAL = 2.2250738585072014e-308;
+
 /** The smallest value a log axis takes: far smaller, its ends underflow */
 export const MIN_LOG_VALUE = 1e-300;
 
@@ -158,7 +162,7 @@ function readNotes(
   rows: { label: string }[],
   seriesCount: number
 ): Chart["notes"] {
-  if (input === undefined) return [];
+  if (input == null) return [];
   if (!Array.isArray(input)) fail('"notes" must be a list');
   if (input.length > MAX_NOTES) fail(`"notes" has more than ${MAX_NOTES}`);
   return input.map((note: unknown, i) => {
@@ -271,6 +275,15 @@ export function readChartDef(input: unknown): Chart {
       if (Math.abs(value) > MAX_VALUE) {
         fail(`${name}: value ${j + 1} is beyond ±${MAX_VALUE}`);
       }
+      // A line or timeline axis can't be ticked that close to 0 (d3 gives
+      // up), so such a value is drawn as 0; bars always drew it
+      if (
+        (chart === "line" || chart === "timeline") &&
+        value !== 0 &&
+        Math.abs(value) < MIN_NORMAL
+      ) {
+        return 0;
+      }
       return value;
     });
     if (r.track !== undefined && chart !== "timeline") {
@@ -287,7 +300,7 @@ export function readChartDef(input: unknown): Chart {
   }
 
   let target: Chart["target"] = null;
-  if (def.target !== undefined) {
+  if (def.target != null) {
     const t = def.target as Record<string, unknown> | null;
     if (!t || typeof t !== "object" || Array.isArray(t)) {
       fail('"target" must be an object with a value');
@@ -342,17 +355,9 @@ export function readChartDef(input: unknown): Chart {
     });
   }
 
-  // A whole's parts can't be negative, and have no axis to put options on
+  // A whole's parts have no axis to put options on. (A negative part is
+  // drawn as nothing, as a part of 0 is.)
   if (isPartChart(chart as ChartType)) {
-    rows.forEach((row, i) =>
-      row.values.forEach((value, j) => {
-        if (value !== null && value < 0) {
-          fail(
-            `a ${chart} needs parts of 0 or more, and row ${i + 1} value ${j + 1} is ${value}`
-          );
-        }
-      })
-    );
     for (const [field, set] of [
       ["horizontal", horizontal],
       ["cumulative", cumulative],

@@ -7,6 +7,7 @@ import {
   hydrateLibrary,
   newChart,
   openChart,
+  openSharedChart,
   saveOpenChart,
   useLibrary,
 } from "./library";
@@ -83,7 +84,7 @@ describe("My Charts", () => {
     expect(useChartStore.getState().title).toBe(defaultSnapshot.title);
   });
 
-  it("lets go of the chart edited longest ago past the limit", async () => {
+  it("never deletes a chart to make room: New and Duplicate stop at the limit", async () => {
     await hydrateLibrary();
     useLibrary.setState({
       charts: Array.from({ length: MAX_CHARTS }, (_, i) => ({
@@ -93,11 +94,24 @@ describe("My Charts", () => {
       })),
       current: "c0",
     });
-    newChart();
+    expect(newChart()).toBeUndefined();
+    duplicateChart("c0");
     expect(state().charts).toHaveLength(MAX_CHARTS);
-    // c0 is the oldest but it was open, so c1 goes
-    expect(state().charts.some((c) => c.id === "c0")).toBe(true);
-    expect(state().charts.some((c) => c.id === "c1")).toBe(false);
+    expect(state().current).toBe("c0");
+    // A shared link still opens, past the limit, and nothing is deleted
+    openSharedChart({ ...defaultSnapshot, title: "Shared" });
+    expect(state().charts).toHaveLength(MAX_CHARTS + 1);
+    expect(useChartStore.getState().title).toBe("Shared");
+  });
+
+  it("reopens the chart a share link made, rather than adding it again", async () => {
+    await hydrateLibrary();
+    const shared = { ...defaultSnapshot, title: "Shared" };
+    const before = openSharedChart(shared);
+    openChart(before!);
+    openSharedChart(shared);
+    expect(titles().filter((t) => t === "Shared")).toHaveLength(1);
+    expect(useChartStore.getState().title).toBe("Shared");
   });
 
   it("reads a damaged save leniently, dropping only what's broken", async () => {

@@ -5,6 +5,7 @@ import {
   blogFigureName,
   toBlogFigure,
 } from "./blogFigure";
+import { renderChart } from "./chart";
 import { defaultSnapshot } from "./store";
 
 describe("blog figures", () => {
@@ -44,6 +45,31 @@ describe("blog figures", () => {
       label: "a",
       values: [1, 2],
     });
+  });
+
+  it("always render, whatever the editor holds", () => {
+    // A negative part, and more notes than the renderer takes
+    const figures = [
+      toBlogFigure({
+        ...defaultSnapshot,
+        chartType: "donut",
+        rows: [
+          { label: "a", values: [-10, 20] },
+          { label: "b", values: [20, 30] },
+        ],
+      }),
+      toBlogFigure({
+        ...defaultSnapshot,
+        notes: Array.from({ length: 60 }, () => ({
+          row: 0,
+          series: 0,
+          text: "n",
+        })),
+      }),
+    ];
+    for (const figure of figures) {
+      expect(() => renderChart(figure, { palette: "classes" })).not.toThrow();
+    }
   });
 
   it("are pretty-printed JSON ending in a newline, like a data file", () => {

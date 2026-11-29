@@ -105,6 +105,26 @@ export function drawParts(o: PartsOptions): { slots: PartSlot[] } {
       const cell = size / 10;
       const gap = cell * 0.14;
       const left = cx - size / 2;
+      if (counts.every((c) => c === 0)) {
+        // Nothing to share out: the empty grid, as a donut's empty ring
+        const upper = cy - size / 2;
+        for (let n = 0; n < CELLS; n++) {
+          group.push(
+            sketch.rectangle(
+              `cell-${s}-${n}`,
+              left + (n % 10) * cell + gap / 2,
+              upper + Math.floor(n / 10) * cell + gap / 2,
+              cell - gap,
+              cell - gap,
+              {
+                stroke: "ink",
+                strokeWidth: 0.5,
+                roughness: chart.roughness * 0.4,
+              }
+            )
+          );
+        }
+      }
       const upper = cy - size / 2;
       let n = 0;
       counts.forEach((count, part) => {
@@ -132,8 +152,20 @@ export function drawParts(o: PartsOptions): { slots: PartSlot[] } {
         }
       });
     } else {
-      const total = values.reduce<number>((a, v) => a + (v ?? 0), 0);
-      const outer = (size / 2) * 0.78;
+      // A negative part is nothing, as in the waffle's cellCounts
+      const total = values.reduce<number>((a, v) => a + Math.max(0, v ?? 0), 0);
+      // Room for the share labels around the ring, inside its own column,
+      // so they meet neither the next donut nor the drawing's edge; when
+      // that would leave too small a ring, the labels go instead
+      const labelRoom = sizes.tick * 2.8;
+      const fits = Math.min(
+        columnWidth / 2 - labelRoom,
+        (bottom - top) / 2 - sizes.tick * 1.6
+      );
+      const labelled = fits >= (size / 2) * 0.45;
+      const outer = labelled
+        ? Math.min((size / 2) * 0.78, fits)
+        : (size / 2) * 0.9;
       const inner = outer * 0.55;
       if (total <= 0) {
         // Nothing to divide: just the empty ring
@@ -181,7 +213,7 @@ export function drawParts(o: PartsOptions): { slots: PartSlot[] } {
 
         // Its share, outside the rim, when there's room to read it
         const share = value / total;
-        if (share >= 0.03) {
+        if (labelled && share >= 0.03) {
           const mid = start + angle / 2;
           const r = outer + sizes.tick * 0.9;
           const cos = Math.cos(mid);

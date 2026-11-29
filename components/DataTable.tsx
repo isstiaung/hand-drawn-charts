@@ -37,8 +37,16 @@ function NumberCell({
       onFocus={() => {
         focused.current = true;
       }}
-      onBlur={() => {
+      onBlur={(e) => {
         focused.current = false;
+        const input = e.currentTarget;
+        // "-" then cleared reports "" both times, so no change fired: a
+        // cell left truly empty is a gap
+        if (input.value.trim() === "" && !input.validity.badInput) {
+          if (value !== null) onCommit(null);
+          setText("");
+          return;
+        }
         setText(show(value));
       }}
       onChange={(e) => {

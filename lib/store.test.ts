@@ -282,3 +282,45 @@ describe("notes and targets in the store", () => {
     expect(notes()[0]).toMatchObject({ row: 0, text: "here" });
   });
 });
+
+describe("fixes from the second review", () => {
+  beforeEach(() => {
+    useChartStore.getState().resetToDefaults();
+    clearHistory();
+  });
+  const past = () => useChartStore.temporal.getState().pastStates.length;
+  const future = () => useChartStore.temporal.getState().futureStates.length;
+
+  it("records no undo step for a write that changes nothing, and keeps redo", () => {
+    useChartStore.getState().setTarget(null);
+    expect(past()).toBe(0);
+    useChartStore.getState().setChartType("line");
+    undo();
+    expect(future()).toBe(1);
+    useChartStore.getState().setTarget(null);
+    expect(future()).toBe(1);
+  });
+
+  it("groups typing a target, but removing or reshaping it stands alone", () => {
+    const s = useChartStore.getState();
+    s.setTarget({ value: 5, label: "", as: "level" });
+    s.setTarget({ value: 52, label: "", as: "level" });
+    s.setTarget({ value: 52, label: "", as: "pace" });
+    s.setTarget(null);
+    undo();
+    expect(useChartStore.getState().target?.as).toBe("pace");
+    undo();
+    expect(useChartStore.getState().target).toEqual({
+      value: 52,
+      label: "",
+      as: "level",
+    });
+    undo();
+    expect(useChartStore.getState().target).toBeNull();
+  });
+
+  it("stops adding notes at the renderer's limit", () => {
+    for (let i = 0; i < 51; i++) useChartStore.getState().addNote();
+    expect(useChartStore.getState().notes).toHaveLength(50);
+  });
+});

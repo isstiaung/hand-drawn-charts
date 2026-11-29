@@ -1,4 +1,4 @@
-import { MIN_LOG_VALUE, type ChartDef } from "./chart/def";
+import { MAX_NOTES, MIN_LOG_VALUE, type ChartDef } from "./chart/def";
 import {
   CHART_FONTS,
   CHART_TYPES,
@@ -109,7 +109,7 @@ export function chartExtras(
       n.text.trim() !== ""
   );
   if (notes.length) {
-    extras.notes = notes.map(({ row, series, text }) => ({
+    extras.notes = notes.slice(0, MAX_NOTES).map(({ row, series, text }) => ({
       row,
       series,
       text,
@@ -180,9 +180,6 @@ function readTarget(value: unknown): ChartTarget | null {
   };
 }
 
-/** At most this many notes, as the renderer allows (lib/chart/def.ts) */
-const MAX_NOTES = 50;
-
 const index = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) && value >= 0
     ? value
@@ -249,7 +246,11 @@ export function sanitizeSnapshot(
     cumulative: bool(raw.cumulative, fallback.cumulative),
     target: raw.target === undefined ? fallback.target : readTarget(raw.target),
     logScale: bool(raw.logScale, fallback.logScale),
-    notes: raw.notes === undefined ? fallback.notes : readNotes(raw.notes),
+    // Notes for rows or series this chart doesn't have are dropped
+    notes: (raw.notes === undefined
+      ? fallback.notes
+      : readNotes(raw.notes)
+    ).filter((n) => n.row < rows.length && n.series < seriesNames.length),
     roughness:
       typeof roughness === "number" && Number.isFinite(roughness)
         ? Math.min(Math.max(roughness, 0), 4)
