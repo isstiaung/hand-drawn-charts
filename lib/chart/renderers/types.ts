@@ -38,6 +38,8 @@ export interface RenderContext {
   text: MakeText;
   sizes: FontSizes;
   spacing: Spacing;
+  /** Writes a number into a string attribute at the output's precision */
+  num: (value: number) => string;
   /** Series that share a colour get their hatching turned (paint.ts) */
   hachureAngle: (series: number) => number;
 }

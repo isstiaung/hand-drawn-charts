@@ -31,6 +31,9 @@ export interface ChartDef {
   unit?: string;
 }
 
+/** Beyond this, padded axes overflow; the editor clamps to it too. */
+export const MAX_VALUE = 1e15;
+
 /** A validated definition, with every default filled in. */
 export interface Chart {
   chart: ChartType;
@@ -102,6 +105,9 @@ export function readChartDef(input: unknown): Chart {
     const values = r.values.map((value: unknown, j) => {
       if (typeof value !== "number" || !Number.isFinite(value)) {
         fail(`${name}: value ${j + 1} isn't a number`);
+      }
+      if (Math.abs(value) > MAX_VALUE) {
+        fail(`${name}: value ${j + 1} is beyond ±${MAX_VALUE}`);
       }
       return value;
     });

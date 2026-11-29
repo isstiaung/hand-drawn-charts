@@ -27,8 +27,17 @@ const ESCAPES: Record<string, string> = {
   "'": "&#39;",
 };
 
+// XML 1.0 can't carry these: most control characters, U+FFFE/U+FFFF, and
+// lone surrogates. They're dropped (a lone surrogate becomes U+FFFD).
+const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+
 export function escapeXml(text: string): string {
-  return text.replace(/[&<>"']/g, (c) => ESCAPES[c]);
+  return text
+    .replace(NOT_XML, "")
+    .replace(LONE_SURROGATE, "\uFFFD")
+    .replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }
 
 /** A number with at most `precision` decimals, trailing zeros dropped. */

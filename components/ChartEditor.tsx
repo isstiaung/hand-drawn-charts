@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useStorageStatus } from "@/lib/storage";
-import { undo, useChartStore } from "@/lib/store";
+import { useChartStore } from "@/lib/store";
 import ChartCanvas from "./ChartCanvas";
 import ChartTypeSelector from "./ChartTypeSelector";
 import ChartOptionsPanel from "./ChartOptionsPanel";
@@ -23,7 +23,7 @@ export default function ChartEditor() {
   const setYLabel = useChartStore((s) => s.setYLabel);
 
   useUndoShortcuts();
-  const [sharedLink, dismissSharedLink] = useSharedChartLink();
+  const [sharedLink, dismissSharedLink, restoreMyChart] = useSharedChartLink();
   const storage = useStorageStatus((s) => s.status);
   const [storageNoticeDismissed, setStorageNoticeDismissed] = useState(false);
 
@@ -57,7 +57,7 @@ export default function ChartEditor() {
             {sharedLink.status === "opening"
               ? "Opening the shared chart…"
               : sharedLink.status === "opened"
-                ? "You're viewing a shared chart. It replaced the chart you had open; undo to get yours back."
+                ? "You're viewing a shared chart. It replaced the chart you had open."
                 : "That share link couldn't be read. It may be incomplete."}
           </span>
           <div className="flex gap-2">
@@ -65,12 +65,9 @@ export default function ChartEditor() {
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => {
-                  undo();
-                  dismissSharedLink();
-                }}
+                onClick={restoreMyChart}
               >
-                Undo
+                Restore My Chart
               </button>
             )}
             {sharedLink.status !== "opening" && (

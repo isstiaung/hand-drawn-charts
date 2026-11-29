@@ -20,7 +20,7 @@ export function xLabelLayout(
   charWidth: number
 ): XLabelLayout {
   const maxChars = Math.min(
-    labels.reduce((longest, l) => Math.max(longest, l.length), 0),
+    labels.reduce((longest, l) => Math.max(longest, Array.from(l).length), 0),
     MAX_LABEL_CHARS
   );
   const estWidth = maxChars * charWidth;
@@ -69,11 +69,12 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
 
   // X axis ticks and labels
   xCenters.forEach((x, i) => {
-    const label = chart.rows[i].label;
+    // By code point, so an emoji is never cut in half
+    const chars = Array.from(chart.rows[i].label);
     const display =
-      label.length > MAX_LABEL_CHARS
-        ? `${label.slice(0, MAX_LABEL_CHARS - 1)}…`
-        : label;
+      chars.length > MAX_LABEL_CHARS
+        ? `${chars.slice(0, MAX_LABEL_CHARS - 1).join("")}…`
+        : chars.join("");
 
     const labelY =
       bottom +
@@ -87,7 +88,9 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
           "text-anchor": ctx.rotateXLabels ? "end" : "middle",
         },
         display,
-        ctx.rotateXLabels ? { transform: `rotate(-30 ${x} ${labelY})` } : {}
+        ctx.rotateXLabels
+          ? { transform: `rotate(-30 ${ctx.num(x)} ${ctx.num(labelY)})` }
+          : {}
       )
     );
 

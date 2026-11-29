@@ -101,7 +101,7 @@ export default function ChartCanvas() {
       {tooltip && (
         <div
           role="tooltip"
-          className="absolute pointer-events-none bg-white border-2 border-black rounded-lg px-3 py-2 shadow-lg z-10 max-w-64"
+          className="absolute pointer-events-none bg-white border-2 border-black rounded-lg px-3 py-2 shadow-lg z-10 max-w-[min(16rem,calc(50%_-_12px))]"
           style={{
             left: tooltip.x + (flipX ? -12 : 12),
             top: tooltip.y + (flipY ? -12 : 12),

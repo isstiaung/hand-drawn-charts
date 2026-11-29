@@ -19,6 +19,7 @@ interface LegendOptions {
   fillStyle: FillStyle;
   roughness: number;
   hachureAngle: (series: number) => number;
+  num: (value: number) => string;
 }
 
 /** Height reserved for a single-row legend below the chart */
@@ -41,6 +42,7 @@ export function drawLegend({
   fillStyle,
   roughness,
   hachureAngle,
+  num,
 }: LegendOptions): { node: SvgElement | null; height: number } {
   if (labels.length === 0) return { node: null, height: 0 };
 
@@ -68,7 +70,7 @@ export function drawLegend({
     rows.length * BOX_SIZE + (rows.length - 1) * ROW_GAP + PADDING * 2;
 
   const left = x - bgWidth / 2;
-  const g = el("g", { transform: `translate(${left}, ${y})` });
+  const g = el("g", { transform: `translate(${num(left)}, ${num(y)})` });
 
   g.children.push(
     sketch.rectangle("legend", 0, 0, bgWidth, bgHeight, {

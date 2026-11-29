@@ -1297,7 +1297,7 @@ function linear2() {
 var MAX_LABEL_CHARS = 16;
 function xLabelLayout(labels, plotWidth, charWidth) {
   const maxChars = Math.min(
-    labels.reduce((longest, l2) => Math.max(longest, l2.length), 0),
+    labels.reduce((longest, l2) => Math.max(longest, Array.from(l2).length), 0),
     MAX_LABEL_CHARS
   );
   const estWidth = maxChars * charWidth;
@@ -1335,8 +1335,8 @@ function drawAxes(ctx, xCenters) {
     );
   }
   xCenters.forEach((x2, i2) => {
-    const label = chart.rows[i2].label;
-    const display = label.length > MAX_LABEL_CHARS ? `${label.slice(0, MAX_LABEL_CHARS - 1)}\u2026` : label;
+    const chars = Array.from(chart.rows[i2].label);
+    const display = chars.length > MAX_LABEL_CHARS ? `${chars.slice(0, MAX_LABEL_CHARS - 1).join("")}\u2026` : chars.join("");
     const labelY = bottom + (ctx.rotateXLabels ? spacing.categoryGapRotated : spacing.categoryGap);
     out.push(
       ctx.text(
@@ -1347,7 +1347,7 @@ function drawAxes(ctx, xCenters) {
           "text-anchor": ctx.rotateXLabels ? "end" : "middle"
         },
         display,
-        ctx.rotateXLabels ? { transform: `rotate(-30 ${x2} ${labelY})` } : {}
+        ctx.rotateXLabels ? { transform: `rotate(-30 ${ctx.num(x2)} ${ctx.num(labelY)})` } : {}
       )
     );
     out.push(
@@ -1395,6 +1395,7 @@ var FILL_STYLES = [
 
 // lib/chart/def.ts
 var CHART_DEF_VERSION = 1;
+var MAX_VALUE = 1e15;
 function fail(message) {
   throw new Error(`Chart definition: ${message}`);
 }
@@ -1446,6 +1447,9 @@ function readChartDef(input) {
       if (typeof value !== "number" || !Number.isFinite(value)) {
         fail(`${name}: value ${j2 + 1} isn't a number`);
       }
+      if (Math.abs(value) > MAX_VALUE) {
+        fail(`${name}: value ${j2 + 1} is beyond \xB1${MAX_VALUE}`);
+      }
       return value;
     });
     return { label, values };
@@ -1479,6 +1483,12 @@ function tidy(label) {
 function tickFormatter(scale, count, unit2 = "") {
   const [lo, hi] = scale.domain();
   const max2 = Math.max(Math.abs(lo), Math.abs(hi));
+  const tickValues = scale.ticks(count);
+  const tickStep2 = tickValues.length > 1 ? Math.abs(tickValues[1] - tickValues[0]) : max2;
+  if (tickStep2 > 0 && tickStep2 < 1e-15) {
+    const exponent = format(".3~e");
+    return (value) => tidy(exponent(value)) + unit2;
+  }
   if (max2 < 1e4) {
     const plain = scale.tickFormat(count, ",~f");
     return (value) => tidy(plain(value)) + unit2;
@@ -1531,8 +1541,10 @@ var ESCAPES = {
   '"': "&quot;",
   "'": "&#39;"
 };
+var NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+var LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 function escapeXml(text2) {
-  return text2.replace(/[&<>"']/g, (c2) => ESCAPES[c2]);
+  return text2.replace(NOT_XML, "").replace(LONE_SURROGATE, "\uFFFD").replace(/[&<>"']/g, (c2) => ESCAPES[c2]);
 }
 function formatNumber(value, precision) {
   if (precision === void 0) return String(value);
@@ -1566,7 +1578,8 @@ function drawLegend({
   maxWidth,
   fillStyle,
   roughness,
-  hachureAngle
+  hachureAngle,
+  num
 }) {
   if (labels.length === 0) return { node: null, height: 0 };
   const itemWidths = labelWidths.map((width) => BOX_SIZE + 6 + width);
@@ -1587,7 +1600,7 @@ function drawLegend({
   const bgWidth = Math.max(...rowWidths) + PADDING * 2;
   const bgHeight = rows.length * BOX_SIZE + (rows.length - 1) * ROW_GAP + PADDING * 2;
   const left = x2 - bgWidth / 2;
-  const g2 = el("g", { transform: `translate(${left}, ${y2})` });
+  const g2 = el("g", { transform: `translate(${num(left)}, ${num(y2)})` });
   g2.children.push(
     sketch.rectangle("legend", 0, 0, bgWidth, bgHeight, {
       fill: "paper",
@@ -2940,7 +2953,7 @@ var renderers = {
   line
 };
 var Y_TICK_COUNT = 5;
-function layoutFor(sizes, title) {
+function layoutFor(sizes, bands) {
   const categoryGap = sizes.category + 11;
   const spacing = {
     categoryGap,
@@ -2950,37 +2963,88 @@ function layoutFor(sizes, title) {
   };
   return {
     spacing,
-    top: title ? sizes.title * 3 : sizes.tick,
-    bottom: categoryGap + Math.round(sizes.axisTitle * 35 / 16),
+    // A band is only kept for text that's there
+    top: bands.title ? sizes.title * 3 : sizes.tick,
+    bottom: categoryGap + (bands.xTitle ? Math.round(sizes.axisTitle * 35 / 16) : Math.round(sizes.category * 0.6)),
     right: Math.round(sizes.tick * 30 / 14),
-    minLeft: sizes.tick * 5,
+    minLeft: bands.yTitle ? sizes.tick * 5 : 0,
     /** Room left of the tick labels for the rotated y axis title */
-    yTitleSpace: sizes.axisTitle * 2,
+    yTitleSpace: bands.yTitle ? sizes.axisTitle * 2 : 4,
     yTitleBaseline: Math.round(sizes.axisTitle * 1.25),
     xTitleLift: Math.round(sizes.axisTitle * 10 / 16),
     titleBaseline: sizes.title * 1.5
   };
 }
+function readOptions(opts) {
+  const positive = (value, name) => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      throw new RangeError(
+        `Chart: ${name} must be a positive number, not ${String(value)}`
+      );
+    }
+    return value;
+  };
+  const palette = opts.palette ?? "app";
+  if (palette !== "app" && palette !== "classes") {
+    throw new TypeError(
+      `Chart: palette must be "app" or "classes", not ${JSON.stringify(palette)}`
+    );
+  }
+  const precision = opts.precision;
+  if (precision !== void 0 && !(Number.isInteger(precision) && precision >= 0 && precision <= 20)) {
+    throw new RangeError(
+      `Chart: precision must be a whole number from 0 to 20, not ${String(precision)}`
+    );
+  }
+  const sizes = { ...APP_FONT_SIZES };
+  for (const [role, size] of Object.entries(opts.fontSize ?? {})) {
+    if (size === void 0) continue;
+    if (!(role in sizes)) {
+      throw new TypeError(`Chart: fontSize has no "${role}"`);
+    }
+    sizes[role] = positive(size, `fontSize.${role}`);
+  }
+  return {
+    width: positive(opts.width ?? 480, "width"),
+    height: positive(opts.height ?? 280, "height"),
+    palette,
+    charWidth: positive(opts.charWidth ?? 0.6, "charWidth"),
+    sizes,
+    precision
+  };
+}
 function renderTree(def, opts = {}) {
   const chart = readChartDef(def);
-  const width = opts.width ?? 480;
-  const height = opts.height ?? 280;
-  if (!(width > 0 && height > 0)) {
-    throw new RangeError(`Chart: size ${width} \xD7 ${height} isn't drawable`);
-  }
-  const palette = opts.palette ?? "app";
-  const showTitle = opts.title ?? true;
+  const { width, height, palette, charWidth, sizes, precision } = readOptions(opts);
+  const showTitle = (opts.title ?? true) && chart.title !== "";
   const showLegend = opts.legend ?? true;
-  const charWidth = opts.charWidth ?? 0.6;
-  const sizes = { ...APP_FONT_SIZES, ...opts.fontSize };
-  const measure = opts.measureText ?? ((texts, size) => texts.map((t2) => t2.length * size * charWidth));
-  const L2 = layoutFor(sizes, showTitle);
+  const estimate = (texts, size) => texts.map((t2) => Array.from(t2).length * size * charWidth);
+  const measure = (texts, size) => {
+    const widths = opts.measureText?.(texts, size) ?? estimate(texts, size);
+    return widths.map(
+      (w2, i2) => Number.isFinite(w2) ? w2 : estimate([texts[i2]], size)[0]
+    );
+  };
+  const L2 = layoutFor(sizes, {
+    title: showTitle,
+    xTitle: chart.xLabel !== "",
+    yTitle: chart.yLabel !== ""
+  });
+  const num = (value) => formatNumber(value, precision);
   const renderer = renderers[chart.chart];
   const values = renderer.yValues(chart);
   const yScale = linear2().domain(
     renderer.zeroBaseline ? paddedDomain(values) : fittedDomain(values)
   );
-  if (!renderer.zeroBaseline) yScale.nice(Y_TICK_COUNT);
+  if (!renderer.zeroBaseline) {
+    yScale.nice(Y_TICK_COUNT);
+  } else if (yScale.domain()[0] < 0) {
+    const [lo, hi] = yScale.domain();
+    yScale.domain([
+      Math.min(lo, yScale.copy().nice(Y_TICK_COUNT).domain()[0]),
+      hi
+    ]);
+  }
   const yTicks = yScale.ticks(Y_TICK_COUNT);
   const formatTick = tickFormatter(yScale, Y_TICK_COUNT, chart.unit);
   const tickLabelWidth = Math.max(
@@ -3003,13 +3067,13 @@ function renderTree(def, opts = {}) {
     width: plotWidth,
     height: height - L2.top - L2.bottom - labelLayout.extraHeight
   };
-  if (plot.width <= 0 || plot.height <= 0) {
+  if (!(plot.width > 0 && plot.height > 0)) {
     throw new RangeError(`Chart: ${width} \xD7 ${height} leaves no room to plot`);
   }
   yScale.range([plot.top + plot.height, plot.top]);
   const colors = seriesColors(palette);
   const hachureAngle = (series) => -41 + 60 * Math.floor(series / colors);
-  const sketch = new Sketch(chart.seed, palette, opts.precision);
+  const sketch = new Sketch(chart.seed, palette, precision);
   const text2 = textMaker(palette, sizes);
   const out = [];
   const xCenters = renderer.draw({
@@ -3021,6 +3085,7 @@ function renderTree(def, opts = {}) {
     yTicks,
     formatTick,
     rotateXLabels: labelLayout.rotate,
+    num,
     text: text2,
     sizes,
     spacing: L2.spacing,
@@ -3036,23 +3101,29 @@ function renderTree(def, opts = {}) {
       )
     );
   }
-  out.push(
-    text2(
-      "axisTitle",
-      { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
-      chart.xLabel
-    ),
-    text2(
-      "axisTitle",
-      {
-        transform: "rotate(-90)",
-        x: -(height / 2),
-        y: L2.yTitleBaseline,
-        "text-anchor": "middle"
-      },
-      chart.yLabel
-    )
-  );
+  if (chart.xLabel) {
+    out.push(
+      text2(
+        "axisTitle",
+        { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
+        chart.xLabel
+      )
+    );
+  }
+  if (chart.yLabel) {
+    out.push(
+      text2(
+        "axisTitle",
+        {
+          transform: "rotate(-90)",
+          x: -(height / 2),
+          y: L2.yTitleBaseline,
+          "text-anchor": "middle"
+        },
+        chart.yLabel
+      )
+    );
+  }
   let fullHeight = height;
   if (showLegend) {
     const legend = drawLegend({
@@ -3065,7 +3136,8 @@ function renderTree(def, opts = {}) {
       maxWidth: width - 20,
       fillStyle: chart.fill,
       roughness: chart.roughness,
-      hachureAngle
+      hachureAngle,
+      num
     });
     if (legend.node) out.push(legend.node);
     fullHeight = height + legend.height + 10;
@@ -3090,7 +3162,7 @@ function renderChart(def, opts = {}) {
   const tree = renderTree(def, { ...opts, precision });
   const round = (value) => Number(formatNumber(value, precision));
   return {
-    width: tree.width,
+    width: round(tree.width),
     height: round(tree.height),
     body: toMarkup(tree.nodes, precision),
     slots: tree.slots.map((slot) => ({

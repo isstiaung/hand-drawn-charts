@@ -71,7 +71,10 @@ export interface RenderResult {
  * exactly the numbers it always used: a 60px top with a title, a 60px
  * bottom, a 70px minimum left, ticks 10px off the axis.
  */
-function layoutFor(sizes: FontSizes, title: boolean) {
+function layoutFor(
+  sizes: FontSizes,
+  bands: { title: boolean; xTitle: boolean; yTitle: boolean }
+) {
   const categoryGap = sizes.category + 11;
   const spacing: Spacing = {
     categoryGap,
@@ -81,50 +84,114 @@ function layoutFor(sizes: FontSizes, title: boolean) {
   };
   return {
     spacing,
-    top: title ? sizes.title * 3 : sizes.tick,
-    bottom: categoryGap + Math.round((sizes.axisTitle * 35) / 16),
+    // A band is only kept for text that's there
+    top: bands.title ? sizes.title * 3 : sizes.tick,
+    bottom:
+      categoryGap +
+      (bands.xTitle
+        ? Math.round((sizes.axisTitle * 35) / 16)
+        : Math.round(sizes.category * 0.6)),
     right: Math.round((sizes.tick * 30) / 14),
-    minLeft: sizes.tick * 5,
+    minLeft: bands.yTitle ? sizes.tick * 5 : 0,
     /** Room left of the tick labels for the rotated y axis title */
-    yTitleSpace: sizes.axisTitle * 2,
+    yTitleSpace: bands.yTitle ? sizes.axisTitle * 2 : 4,
     yTitleBaseline: Math.round(sizes.axisTitle * 1.25),
     xTitleLift: Math.round((sizes.axisTitle * 10) / 16),
     titleBaseline: sizes.title * 1.5,
   };
 }
 
+function readOptions(opts: RenderOptions) {
+  const positive = (value: unknown, name: string) => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      throw new RangeError(
+        `Chart: ${name} must be a positive number, not ${String(value)}`
+      );
+    }
+    return value;
+  };
+  const palette = opts.palette ?? "app";
+  if (palette !== "app" && palette !== "classes") {
+    throw new TypeError(
+      `Chart: palette must be "app" or "classes", not ${JSON.stringify(palette)}`
+    );
+  }
+  const precision = opts.precision;
+  if (
+    precision !== undefined &&
+    !(Number.isInteger(precision) && precision >= 0 && precision <= 20)
+  ) {
+    throw new RangeError(
+      `Chart: precision must be a whole number from 0 to 20, not ${String(precision)}`
+    );
+  }
+  // An explicit undefined keeps the default rather than erasing it
+  const sizes = { ...APP_FONT_SIZES };
+  for (const [role, size] of Object.entries(opts.fontSize ?? {})) {
+    if (size === undefined) continue;
+    if (!(role in sizes)) {
+      throw new TypeError(`Chart: fontSize has no "${role}"`);
+    }
+    sizes[role as keyof FontSizes] = positive(size, `fontSize.${role}`);
+  }
+  return {
+    width: positive(opts.width ?? 480, "width"),
+    height: positive(opts.height ?? 280, "height"),
+    palette,
+    charWidth: positive(opts.charWidth ?? 0.6, "charWidth"),
+    sizes,
+    precision,
+  };
+}
+
 /**
  * Draws a chart definition as a tree of SVG elements, plus a slot per row.
- * Throws an Error for a definition it can't draw (def.ts), and a RangeError
- * when the size leaves no room for the plot.
+ * Throws an Error for a definition it can't draw (def.ts), a RangeError or
+ * TypeError for options it can't use, and a RangeError when the size leaves
+ * no room for the plot. It never hands roughjs a NaN or an infinity.
  */
 export function renderTree(
   def: unknown,
   opts: RenderOptions = {}
 ): RenderedTree {
   const chart = readChartDef(def);
-  const width = opts.width ?? 480;
-  const height = opts.height ?? 280;
-  if (!(width > 0 && height > 0)) {
-    throw new RangeError(`Chart: size ${width} × ${height} isn't drawable`);
-  }
-  const palette = opts.palette ?? "app";
-  const showTitle = opts.title ?? true;
+  const { width, height, palette, charWidth, sizes, precision } =
+    readOptions(opts);
+  const showTitle = (opts.title ?? true) && chart.title !== "";
   const showLegend = opts.legend ?? true;
-  const charWidth = opts.charWidth ?? 0.6;
-  const sizes: FontSizes = { ...APP_FONT_SIZES, ...opts.fontSize };
-  const measure =
-    opts.measureText ??
-    ((texts: string[], size: number) =>
-      texts.map((t) => t.length * size * charWidth));
-  const L = layoutFor(sizes, showTitle);
+  const estimate = (texts: string[], size: number) =>
+    texts.map((t) => Array.from(t).length * size * charWidth);
+  const measure = (texts: string[], size: number) => {
+    const widths = opts.measureText?.(texts, size) ?? estimate(texts, size);
+    // A measurer that can't measure (not rendered yet) falls back to the estimate
+    return widths.map((w, i) =>
+      Number.isFinite(w) ? w : estimate([texts[i]], size)[0]
+    );
+  };
+  const L = layoutFor(sizes, {
+    title: showTitle,
+    xTitle: chart.xLabel !== "",
+    yTitle: chart.yLabel !== "",
+  });
+  const num = (value: number) => formatNumber(value, precision);
 
   const renderer = renderers[chart.chart];
   const values = renderer.yValues(chart);
   const yScale = scaleLinear().domain(
     renderer.zeroBaseline ? paddedDomain(values) : fittedDomain(values)
   );
-  if (!renderer.zeroBaseline) yScale.nice(Y_TICK_COUNT);
+  if (!renderer.zeroBaseline) {
+    yScale.nice(Y_TICK_COUNT);
+  } else if (yScale.domain()[0] < 0) {
+    // A bar axis ends at the data's padded reach, which can leave the part
+    // below zero without a tick label; round that end out to the next tick.
+    // The top stays put, so all-positive charts are unchanged.
+    const [lo, hi] = yScale.domain();
+    yScale.domain([
+      Math.min(lo, yScale.copy().nice(Y_TICK_COUNT).domain()[0]),
+      hi,
+    ]);
+  }
   const yTicks = yScale.ticks(Y_TICK_COUNT);
   const formatTick = tickFormatter(yScale, Y_TICK_COUNT, chart.unit);
 
@@ -151,7 +218,8 @@ export function renderTree(
     width: plotWidth,
     height: height - L.top - L.bottom - labelLayout.extraHeight,
   };
-  if (plot.width <= 0 || plot.height <= 0) {
+  // Written so NaN fails too
+  if (!(plot.width > 0 && plot.height > 0)) {
     throw new RangeError(`Chart: ${width} × ${height} leaves no room to plot`);
   }
   yScale.range([plot.top + plot.height, plot.top]);
@@ -160,7 +228,7 @@ export function renderTree(
   const colors = seriesColors(palette);
   const hachureAngle = (series: number) =>
     -41 + 60 * Math.floor(series / colors);
-  const sketch = new Sketch(chart.seed, palette, opts.precision);
+  const sketch = new Sketch(chart.seed, palette, precision);
   const text = textMaker(palette, sizes);
   const out: SvgElement[] = [];
 
@@ -173,6 +241,7 @@ export function renderTree(
     yTicks,
     formatTick,
     rotateXLabels: labelLayout.rotate,
+    num,
     text,
     sizes,
     spacing: L.spacing,
@@ -189,23 +258,29 @@ export function renderTree(
       )
     );
   }
-  out.push(
-    text(
-      "axisTitle",
-      { x: width / 2, y: height - L.xTitleLift, "text-anchor": "middle" },
-      chart.xLabel
-    ),
-    text(
-      "axisTitle",
-      {
-        transform: "rotate(-90)",
-        x: -(height / 2),
-        y: L.yTitleBaseline,
-        "text-anchor": "middle",
-      },
-      chart.yLabel
-    )
-  );
+  if (chart.xLabel) {
+    out.push(
+      text(
+        "axisTitle",
+        { x: width / 2, y: height - L.xTitleLift, "text-anchor": "middle" },
+        chart.xLabel
+      )
+    );
+  }
+  if (chart.yLabel) {
+    out.push(
+      text(
+        "axisTitle",
+        {
+          transform: "rotate(-90)",
+          x: -(height / 2),
+          y: L.yTitleBaseline,
+          "text-anchor": "middle",
+        },
+        chart.yLabel
+      )
+    );
+  }
 
   let fullHeight = height;
   if (showLegend) {
@@ -220,6 +295,7 @@ export function renderTree(
       fillStyle: chart.fill,
       roughness: chart.roughness,
       hachureAngle,
+      num,
     });
     if (legend.node) out.push(legend.node);
     // The legend wraps to as many rows as it needs, below the chart
@@ -259,7 +335,7 @@ export function renderChart(
   const tree = renderTree(def, { ...opts, precision });
   const round = (value: number) => Number(formatNumber(value, precision));
   return {
-    width: tree.width,
+    width: round(tree.width),
     height: round(tree.height),
     body: toMarkup(tree.nodes, precision),
     slots: tree.slots.map((slot) => ({

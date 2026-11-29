@@ -11,7 +11,9 @@ import {
   sharedLinkTransition,
 } from "@/lib/machines/sharedLink";
 import { decodeChart, readSharedChartParam } from "@/lib/share";
+import { pickSnapshot } from "@/lib/snapshot";
 import { defaultSnapshot, redo, undo, useChartStore } from "@/lib/store";
+import type { ChartSnapshot } from "@/lib/types";
 
 const NON_TEXT_INPUTS = ["range", "checkbox", "radio", "button", "file"];
 
@@ -120,11 +122,14 @@ export function useCopyFlow<T>({
  * Opens a chart from a share link (#chart=...) on load or when the hash
  * changes (lib/machines/sharedLink.ts). Loading is a regular, undoable edit;
  * a link that finishes decoding after a newer one started is dropped.
+ * `restore` brings back the chart the link replaced, however much was
+ * edited since (undo would only step back one edit).
  */
 export function useSharedChartLink() {
   const loadSnapshot = useChartStore((s) => s.loadSnapshot);
   const [state, dispatch] = useReducer(sharedLinkTransition, sharedLinkIdle);
   const latest = useRef(0);
+  const replaced = useRef<ChartSnapshot | null>(null);
 
   useEffect(() => {
     const open = async () => {
@@ -140,7 +145,10 @@ export function useSharedChartLink() {
       dispatch({ type: "OPEN" });
       const snapshot = await decodeChart(encoded, defaultSnapshot);
       if (id !== latest.current) return;
-      if (snapshot) loadSnapshot(snapshot);
+      if (snapshot) {
+        replaced.current = pickSnapshot(useChartStore.getState());
+        loadSnapshot(snapshot);
+      }
       dispatch({ type: snapshot ? "OPENED" : "BROKEN" });
     };
     open();
@@ -149,5 +157,10 @@ export function useSharedChartLink() {
   }, [loadSnapshot]);
 
   const dismiss = useCallback(() => dispatch({ type: "DISMISS" }), []);
-  return [state, dismiss] as const;
+  const restore = useCallback(() => {
+    // Itself an undoable edit, so the shared chart is one undo away
+    if (replaced.current) loadSnapshot(replaced.current);
+    dispatch({ type: "DISMISS" });
+  }, [loadSnapshot]);
+  return [state, dismiss, restore] as const;
 }

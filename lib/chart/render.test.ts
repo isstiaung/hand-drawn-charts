@@ -197,3 +197,136 @@ describe("renderChart", () => {
     }
   });
 });
+
+describe("after the adversarial pass", () => {
+  const money: ChartDef = {
+    ...def,
+    rows: [
+      { label: "North", values: [1500000, 900000] },
+      { label: "East", values: [800000, -400000] },
+    ],
+  };
+
+  it("labels the part of a bar axis below zero", () => {
+    expect(ticks(renderChart(money, BLOG).body)).toEqual([
+      "-500K",
+      "0",
+      "500K",
+      "1M",
+      "1.5M",
+    ]);
+    const stacked = ticks(
+      renderChart({ ...money, chart: "stacked-bar" }, BLOG).body
+    );
+    expect(stacked[0]).toBe("-500K");
+    expect(stacked.at(-1)).toBe("2.5M");
+  });
+
+  it("only keeps a title band for text that's there", () => {
+    const sizes = { tick: 13, category: 14, axisTitle: 16 };
+    const opts = { ...BLOG, fontSize: sizes };
+    const labelled = renderChart(def, opts);
+    const bare = renderChart({ ...def, xLabel: "", yLabel: "" }, opts);
+    expect(bare.body).not.toContain("sk-axis-title");
+    // The plot grows into the freed bands: lower at the bottom, wider at the left
+    expect(bare.slots[0].bottom).toBeGreaterThan(labelled.slots[0].bottom + 20);
+    expect(bare.slots[0].x).toBeLessThan(labelled.slots[0].x);
+    // The blog's phone sizes are used exactly
+    expect(labelled.body).toMatch(/class="fig-axis" font-size="13"/);
+    expect(labelled.body).toMatch(/class="sk-cat" font-size="14"/);
+    expect(labelled.body).toMatch(/class="sk-axis-title" font-size="16"/);
+    const untitled = renderChart(
+      { ...def, title: "" },
+      { ...opts, title: true }
+    );
+    expect(untitled.slots[0].top).toBe(13);
+  });
+
+  it("refuses options that would hang roughjs, with an error to catch", () => {
+    expect(
+      renderChart(def, { ...BLOG, fontSize: { tick: undefined } }).body
+    ).toBe(renderChart(def, { ...BLOG, fontSize: {} }).body);
+    const bad: RenderOptions[] = [
+      { fontSize: { tick: NaN } },
+      { charWidth: NaN },
+      { width: Infinity },
+      { height: -1 },
+      { width: "480" as unknown as number },
+      { precision: -1 },
+      { precision: 1.5 },
+    ];
+    for (const opts of bad) {
+      expect(() => renderChart(def, opts), JSON.stringify(opts)).toThrow(
+        RangeError
+      );
+    }
+    expect(() =>
+      renderChart(def, { palette: "nope" as unknown as "app" })
+    ).toThrow(/palette/);
+    expect(() =>
+      renderChart(def, {
+        fontSize: { tik: 3 } as unknown as RenderOptions["fontSize"],
+      })
+    ).toThrow(/tik/);
+  });
+
+  it("falls back to estimates when a measurer returns NaN", () => {
+    const { body } = renderChart(def, {
+      ...BLOG,
+      measureText: (texts) => texts.map(() => NaN),
+    });
+    expect(body).not.toContain("NaN");
+  });
+
+  it("writes numbers inside transforms at the output precision", () => {
+    const crowded: ChartDef = {
+      ...def,
+      rows: Array.from({ length: 13 }, (_, i) => ({
+        label: `A rather long label ${i}`,
+        values: [i, i + 1],
+      })),
+    };
+    const { body, width } = renderChart(crowded, {
+      ...BLOG,
+      width: 457,
+      legend: true,
+    });
+    const numbers = [...body.matchAll(/transform="[^"]*"/g)].flatMap((m) =>
+      m[0].match(/-?\d+(\.\d+)?/g)
+    );
+    expect(numbers.length).toBeGreaterThan(0);
+    for (const n of numbers)
+      expect(n!.split(".")[1]?.length ?? 0).toBeLessThanOrEqual(2);
+    expect(width).toBe(457);
+  });
+
+  it("never splits an emoji, and drops characters XML can't carry", () => {
+    const { body } = renderChart(
+      {
+        ...def,
+        title: "a\u0000b\u000cc\u001b",
+        rows: [{ label: "abcdefghijklmn😀😀😀", values: [1, 2] }],
+      },
+      { ...BLOG, title: true }
+    );
+    expect(body).toContain(">abcdefghijklmn😀…<");
+    expect(body).toContain(">abc<");
+    expect(body).not.toMatch(
+      /[\u0000-\u0008\u000B\u000C\u000E-\u001F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    );
+  });
+
+  it("rejects magnitudes it can't scale, and writes tiny ticks as exponents", () => {
+    expect(() =>
+      renderChart({ ...def, rows: [{ label: "x", values: [1e16, 1] }] }, BLOG)
+    ).toThrow(/beyond/);
+    const tiny = ticks(
+      renderChart(
+        { ...def, rows: [{ label: "x", values: [1e-21, 3e-21] }] },
+        BLOG
+      ).body
+    );
+    expect(new Set(tiny).size).toBe(tiny.length);
+    expect(tiny).toContain("1e-21");
+  });
+});
