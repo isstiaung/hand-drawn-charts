@@ -1,19 +1,19 @@
+import type { Slot } from "@/lib/chart";
+import { formatValue } from "@/lib/chart/format";
+import { APP_SERIES_COLORS } from "@/lib/chart/paint";
+import type { TooltipEvent } from "@/lib/machines/tooltip";
 import type { DataRow, TooltipData } from "@/lib/types";
-import type { Plot } from "../renderers/types";
-import { seriesColor } from "./colors";
 import { EXPORT_EXCLUDE_ATTR } from "./config";
-import { formatValue } from "./format";
 import { svgNode } from "./svg";
 
 interface RowTargetOptions {
   svg: SVGSVGElement;
-  plot: Plot;
-  /** X center of each row, as returned by the renderer */
-  xCenters: number[];
+  /** One column per row, from the renderer */
+  slots: Slot[];
   rows: DataRow[];
   seriesNames: string[];
-  onShowTooltip: (data: TooltipData) => void;
-  onHideTooltip: () => void;
+  /** Raw pointer/focus events; lib/machines/tooltip.ts decides what they do */
+  onTooltip: (event: TooltipEvent) => void;
 }
 
 /**
@@ -23,33 +23,25 @@ interface RowTargetOptions {
  */
 export function addRowTargets({
   svg,
-  plot,
-  xCenters,
+  slots,
   rows,
   seriesNames,
-  onShowTooltip,
-  onHideTooltip,
+  onTooltip,
 }: RowTargetOptions) {
   const layer = svgNode("g", { [EXPORT_EXCLUDE_ATTR]: "" });
-  const n = xCenters.length;
-  // Rows are evenly spaced in every chart type
-  const step = n > 1 ? (xCenters[n - 1] - xCenters[0]) / (n - 1) : plot.width;
-
-  xCenters.forEach((center, i) => {
+  slots.forEach((slot, i) => {
     const row = rows[i];
     const items = row.values.map((value, s) => ({
-      color: seriesColor(s),
+      color: APP_SERIES_COLORS[s % APP_SERIES_COLORS.length],
       name: seriesNames[s] ?? `Series ${s + 1}`,
       value,
     }));
-    const left = Math.max(center - step / 2, plot.left);
-    const right = Math.min(center + step / 2, plot.left + plot.width);
-
+    const height = slot.bottom - slot.top;
     const target = svgNode("rect", {
-      x: left,
-      y: plot.top,
-      width: right - left,
-      height: plot.height,
+      x: slot.x,
+      y: slot.top,
+      width: slot.width,
+      height,
       fill: "transparent",
       class: "row-target",
       tabindex: 0,
@@ -59,27 +51,36 @@ export function addRowTargets({
         .join(", ")}`,
     });
 
-    const show = (x: number, y: number) =>
-      onShowTooltip({ x, y, label: row.label, items });
-    const showAtPointer = (e: PointerEvent) => {
+    const tip = (x: number, y: number): TooltipData => ({
+      x,
+      y,
+      label: row.label,
+      items,
+    });
+    const pointer = (e: PointerEvent) => {
       const box = svg.getBoundingClientRect();
-      show(e.clientX - box.left, e.clientY - box.top);
+      onTooltip({
+        type: "POINTER",
+        pointerType: e.pointerType,
+        tip: tip(e.clientX - box.left, e.clientY - box.top),
+      });
     };
 
-    target.addEventListener("pointerenter", showAtPointer);
-    target.addEventListener("pointermove", showAtPointer);
-    // A touch pointer "leaves" as soon as the finger lifts; keep the tooltip
-    // up until the next tap elsewhere instead
-    target.addEventListener("pointerleave", (e) => {
-      if (e.pointerType !== "touch") onHideTooltip();
-    });
+    target.addEventListener("pointerenter", pointer);
+    target.addEventListener("pointermove", pointer);
+    target.addEventListener("pointerleave", (e) =>
+      onTooltip({ type: "LEAVE", pointerType: e.pointerType })
+    );
     target.addEventListener("focus", () => {
       // Clicks focus too; only keyboard focus anchors the tooltip to the row
       if (target.matches(":focus-visible")) {
-        show(center, plot.top + plot.height / 3);
+        onTooltip({
+          type: "FOCUS",
+          tip: tip(slot.x + slot.width / 2, slot.top + height / 3),
+        });
       }
     });
-    target.addEventListener("blur", onHideTooltip);
+    target.addEventListener("blur", () => onTooltip({ type: "BLUR" }));
 
     layer.appendChild(target);
   });

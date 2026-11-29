@@ -1,23 +1,23 @@
 import { scaleBand } from "d3-scale";
-import { seriesColor } from "../shared/colors";
-import { drawAxes } from "../shared/drawAxis";
+import { drawAxes } from "../axes";
+import { seriesInk } from "../paint";
 import type { ChartRenderer } from "./types";
 
 export const groupedBar: ChartRenderer = {
-  yValues: (rows) => rows.flatMap((r) => r.values),
+  yValues: (chart) => chart.rows.flatMap((r) => r.values),
   zeroBaseline: true,
 
   draw(ctx) {
-    const { sketch, root, plot, rows, seriesNames, yScale } = ctx;
+    const { sketch, out, plot, chart, yScale } = ctx;
 
     // Index-based domain so duplicate row labels each get their own band
-    const indices = rows.map((_, i) => String(i));
+    const indices = chart.rows.map((_, i) => String(i));
     const xScale = scaleBand()
       .domain(indices)
       .range([plot.left, plot.left + plot.width])
       .padding(0.3);
     const xSub = scaleBand()
-      .domain(seriesNames.map((_, i) => String(i)))
+      .domain(chart.series.map((_, i) => String(i)))
       .range([0, xScale.bandwidth()])
       .padding(0.05);
 
@@ -27,7 +27,7 @@ export const groupedBar: ChartRenderer = {
     drawAxes(ctx, xCenters);
 
     const y0 = yScale(0);
-    rows.forEach((row, rowIdx) => {
+    chart.rows.forEach((row, rowIdx) => {
       const x0 = xScale(String(rowIdx));
       if (x0 === undefined) return;
 
@@ -35,7 +35,7 @@ export const groupedBar: ChartRenderer = {
         const barHeight = Math.abs(yScale(value) - y0);
         if (barHeight <= 0) return;
 
-        root.appendChild(
+        out.push(
           sketch.rectangle(
             `bar-${rowIdx}-${seriesIdx}`,
             x0 + (xSub(String(seriesIdx)) ?? 0),
@@ -43,11 +43,12 @@ export const groupedBar: ChartRenderer = {
             xSub.bandwidth(),
             barHeight,
             {
-              fill: seriesColor(seriesIdx),
-              fillStyle: ctx.fillStyle,
-              roughness: ctx.roughness,
-              stroke: "black",
+              fill: seriesInk(seriesIdx),
+              fillStyle: chart.fill,
+              roughness: chart.roughness,
+              stroke: "ink",
               strokeWidth: 1.5,
+              hachureAngle: ctx.hachureAngle(seriesIdx),
             }
           )
         );

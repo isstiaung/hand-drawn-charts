@@ -1,6 +1,8 @@
 "use client";
 
-import { undo, useChartStore } from "@/lib/store";
+import { useState } from "react";
+import { useStorageStatus } from "@/lib/storage";
+import { useChartStore } from "@/lib/store";
 import ChartCanvas from "./ChartCanvas";
 import ChartTypeSelector from "./ChartTypeSelector";
 import ChartOptionsPanel from "./ChartOptionsPanel";
@@ -8,6 +10,7 @@ import DataTable from "./DataTable";
 import CsvImport from "./CsvImport";
 import ExportButton from "./ExportButton";
 import ShareButton from "./ShareButton";
+import CopyForBlogButton from "./CopyForBlogButton";
 import DebouncedInput from "./DebouncedInput";
 import { useSharedChartLink, useUndoShortcuts } from "./hooks";
 
@@ -20,10 +23,17 @@ export default function ChartEditor() {
   const setYLabel = useChartStore((s) => s.setYLabel);
 
   useUndoShortcuts();
-  const [sharedLink, dismissSharedLink] = useSharedChartLink();
+  const [sharedLink, dismissSharedLink, restoreMyChart] = useSharedChartLink();
+  const storage = useStorageStatus((s) => s.status);
+  const [storageNoticeDismissed, setStorageNoticeDismissed] = useState(false);
 
   return (
-    <div className="min-h-screen bg-base-200 p-4">
+    <div
+      className="min-h-screen bg-base-200 p-4"
+      data-machine="app"
+      data-state="ready"
+      data-storage={storage}
+    >
       <header className="text-center mb-4 max-w-7xl mx-auto">
         <div className="flex items-center justify-center gap-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -36,37 +46,60 @@ export default function ChartEditor() {
         </p>
       </header>
 
-      {sharedLink && (
+      {sharedLink.status !== "idle" && (
         <div
           role="status"
-          className={`alert ${sharedLink === "loaded" ? "alert-info" : "alert-error"} max-w-7xl mx-auto mb-4`}
+          data-machine="shared-link"
+          data-state={sharedLink.status}
+          className={`alert ${sharedLink.status === "broken" ? "alert-error" : "alert-info"} max-w-7xl mx-auto mb-4`}
         >
           <span>
-            {sharedLink === "loaded"
-              ? "You're viewing a shared chart. It replaced the chart you had open; undo to get yours back."
-              : "That share link couldn't be read. It may be incomplete."}
+            {sharedLink.status === "opening"
+              ? "Opening the shared chart…"
+              : sharedLink.status === "opened"
+                ? "You're viewing a shared chart. It replaced the chart you had open."
+                : "That share link couldn't be read. It may be incomplete."}
           </span>
           <div className="flex gap-2">
-            {sharedLink === "loaded" && (
+            {sharedLink.status === "opened" && (
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => {
-                  undo();
-                  dismissSharedLink();
-                }}
+                onClick={restoreMyChart}
               >
-                Undo
+                Restore My Chart
               </button>
             )}
-            <button
-              type="button"
-              className="btn btn-sm btn-ghost"
-              onClick={dismissSharedLink}
-            >
-              Dismiss
-            </button>
+            {sharedLink.status !== "opening" && (
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={dismissSharedLink}
+              >
+                Dismiss
+              </button>
+            )}
           </div>
+        </div>
+      )}
+
+      {storage === "unsaved" && !storageNoticeDismissed && (
+        <div
+          role="status"
+          className="alert alert-warning max-w-7xl mx-auto mb-4"
+        >
+          <span>
+            This browser isn&apos;t letting the site save, so your chart will be
+            gone when you close the tab. Export it or copy a share link to keep
+            it.
+          </span>
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => setStorageNoticeDismissed(true)}
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -82,6 +115,7 @@ export default function ChartEditor() {
           <div className="card bg-base-100 shadow-sm p-4 flex flex-col gap-2">
             <ExportButton />
             <ShareButton />
+            <CopyForBlogButton />
           </div>
         </div>
 

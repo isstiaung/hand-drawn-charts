@@ -1,0 +1,332 @@
+import { describe, it, expect } from "vitest";
+import { renderChart, type RenderOptions } from "./render";
+import type { ChartDef } from "./def";
+
+// How the blog calls it: its own CSS, its own title and key in HTML
+const BLOG: RenderOptions = {
+  palette: "classes",
+  title: false,
+  legend: false,
+  fontSize: { tick: 10, category: 11, axisTitle: 13 },
+};
+
+const def: ChartDef = {
+  v: 1,
+  type: "sketch",
+  chart: "grouped-bar",
+  title: "Plan vs reality",
+  xLabel: "Quarter",
+  yLabel: "Goals done",
+  series: ["Plan", "Reality"],
+  rows: [
+    { label: "Q1", values: [10, 8] },
+    { label: "Q2", values: [20, 23] },
+    { label: "Q3", values: [30, 26] },
+  ],
+  roughness: 1.5,
+  fill: "hachure",
+  seed: 7,
+};
+
+const ticks = (body: string) =>
+  [...body.matchAll(/class="fig-axis"[^>]*>([^<]*)</g)].map((m) => m[1]);
+
+describe("renderChart", () => {
+  it("renders with no DOM", () => {
+    expect(typeof document).toBe("undefined");
+    const { width, height, body } = renderChart(def, BLOG);
+    expect([width, height]).toEqual([480, 280]);
+    expect(body).toContain("<path");
+    expect(body.startsWith("<svg")).toBe(false);
+  });
+
+  it("gives byte-identical output for the same input", () => {
+    for (const chart of ["grouped-bar", "stacked-bar", "line"] as const) {
+      const d = { ...def, chart };
+      expect(renderChart(d, BLOG).body).toBe(renderChart(d, BLOG).body);
+    }
+    // Dots are the fill roughjs scatters with Math.random
+    const dots = { ...def, fill: "dots" as const };
+    expect(renderChart(dots, BLOG).body).toBe(renderChart(dots, BLOG).body);
+    expect(renderChart({ ...def, seed: 8 }, BLOG).body).not.toBe(
+      renderChart(def, BLOG).body
+    );
+  });
+
+  it("escapes every piece of user text", () => {
+    const evil = '<script>alert("x")</script>&\'';
+    const { body } = renderChart(
+      {
+        ...def,
+        title: evil,
+        xLabel: evil,
+        yLabel: evil,
+        series: [evil, "b"],
+        rows: [{ label: evil, values: [1, 2] }],
+      },
+      { ...BLOG, title: true, legend: true }
+    );
+    expect(body).not.toContain("<script");
+    expect(body).toContain(
+      "&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;&#39;"
+    );
+  });
+
+  it("returns one slot per row, left to right inside the drawing", () => {
+    const { slots, width } = renderChart(def, BLOG);
+    expect(slots.map((s) => s.label)).toEqual(["Q1", "Q2", "Q3"]);
+    for (const [i, s] of slots.entries()) {
+      expect(s.width).toBeGreaterThan(0);
+      expect(s.bottom).toBeGreaterThan(s.top);
+      expect(s.x + s.width).toBeLessThanOrEqual(width);
+      if (i > 0) expect(s.x).toBeGreaterThanOrEqual(slots[i - 1].x);
+    }
+  });
+
+  it("paints only with currentColor and classes under the classes palette", () => {
+    const { body } = renderChart(
+      {
+        ...def,
+        series: ["a", "b", "c", "d", "e"],
+        rows: [{ label: "x", values: [1, 2, 3, 4, 5] }],
+      },
+      { ...BLOG, legend: true }
+    );
+    expect(body).not.toMatch(/#[0-9a-f]{3,6}\b|black|white|font-family/i);
+    expect(body).not.toMatch(/(stroke|fill)="(?!currentColor|none")/);
+    for (const name of [
+      "sk-ink",
+      "sk-grid",
+      "sk-c0",
+      "sk-c3",
+      "fig-axis",
+      "sk-cat",
+      "sk-axis-title",
+    ]) {
+      expect(body).toContain(`class="${name}"`);
+    }
+    // A fifth series reuses the first colour
+    expect(body).not.toContain("sk-c4");
+  });
+
+  it("marks the zero line when values cross zero", () => {
+    const { body } = renderChart(
+      { ...def, rows: [{ label: "a", values: [5, -3] }] },
+      BLOG
+    );
+    expect(body).toContain('class="sk-zero"');
+  });
+
+  it("keeps the app's look under the app palette", () => {
+    const { body, height } = renderChart(def);
+    expect(body).toContain('font-family="xkcd, cursive"');
+    expect(body).toContain('stroke="#dd4528"');
+    expect(body).toContain(">Plan vs reality<");
+    // The legend hangs below the given height
+    expect(height).toBeGreaterThan(280);
+  });
+
+  it("sizes text as asked, and leaves out the title and key when asked", () => {
+    const { body, height } = renderChart(def, BLOG);
+    expect(body).toMatch(/class="fig-axis" font-size="10"/);
+    expect(body).toMatch(/class="sk-cat" font-size="11"/);
+    expect(body).not.toContain("sk-title");
+    expect(body).not.toContain("sk-key");
+    expect(height).toBe(280);
+  });
+
+  it("stands bars on zero and lets a line keep its own range", () => {
+    const visits: ChartDef = {
+      ...def,
+      series: ["Visits"],
+      rows: [980, 995, 1000].map((v, i) => ({ label: `M${i}`, values: [v] })),
+    };
+    expect(ticks(renderChart(visits, BLOG).body)[0]).toBe("0");
+    expect(
+      ticks(renderChart({ ...visits, chart: "line" }, BLOG).body)[0]
+    ).not.toBe("0");
+  });
+
+  it("abbreviates big ticks, then adds the unit", () => {
+    const money: ChartDef = {
+      ...def,
+      unit: " km",
+      rows: [
+        { label: "North", values: [1500000, 900000] },
+        { label: "East", values: [800000, 400000] },
+      ],
+    };
+    expect(ticks(renderChart(money, BLOG).body)).toEqual([
+      "0 km",
+      "500K km",
+      "1M km",
+      "1.5M km",
+    ]);
+  });
+
+  it("reads a definition with no version as version 1, and refuses others", () => {
+    const unversioned: Partial<ChartDef> = { ...def };
+    delete unversioned.v;
+    expect(renderChart(unversioned, BLOG).body).toBe(
+      renderChart(def, BLOG).body
+    );
+    expect(() => renderChart({ ...def, v: 2 }, BLOG)).toThrow(/version 2/);
+  });
+
+  it("throws a clear error for anything it can't draw", () => {
+    expect(() => renderChart({ ...def, chart: "pie" }, BLOG)).toThrow(
+      /chart "pie"/
+    );
+    expect(() => renderChart({ ...def, rows: [] }, BLOG)).toThrow(
+      /at least one row/
+    );
+    expect(() =>
+      renderChart({ ...def, rows: [{ label: "Q1", values: ["10", 8] }] }, BLOG)
+    ).toThrow(/row 1 \("Q1"\): value 1 isn't a number/);
+    expect(() =>
+      renderChart({ ...def, rows: [{ label: "Q1", values: [1] }] }, BLOG)
+    ).toThrow(/needs 2 values/);
+    expect(() => renderChart(def, { ...BLOG, width: 40, height: 40 })).toThrow(
+      RangeError
+    );
+  });
+
+  it("draws the same charts as last time", () => {
+    for (const chart of ["grouped-bar", "stacked-bar", "line"] as const) {
+      expect(renderChart({ ...def, chart }, BLOG).body).toMatchSnapshot(chart);
+    }
+  });
+});
+
+describe("after the adversarial pass", () => {
+  const money: ChartDef = {
+    ...def,
+    rows: [
+      { label: "North", values: [1500000, 900000] },
+      { label: "East", values: [800000, -400000] },
+    ],
+  };
+
+  it("labels the part of a bar axis below zero", () => {
+    expect(ticks(renderChart(money, BLOG).body)).toEqual([
+      "-500K",
+      "0",
+      "500K",
+      "1M",
+      "1.5M",
+    ]);
+    const stacked = ticks(
+      renderChart({ ...money, chart: "stacked-bar" }, BLOG).body
+    );
+    expect(stacked[0]).toBe("-500K");
+    expect(stacked.at(-1)).toBe("2.5M");
+  });
+
+  it("only keeps a title band for text that's there", () => {
+    const sizes = { tick: 13, category: 14, axisTitle: 16 };
+    const opts = { ...BLOG, fontSize: sizes };
+    const labelled = renderChart(def, opts);
+    const bare = renderChart({ ...def, xLabel: "", yLabel: "" }, opts);
+    expect(bare.body).not.toContain("sk-axis-title");
+    // The plot grows into the freed bands: lower at the bottom, wider at the left
+    expect(bare.slots[0].bottom).toBeGreaterThan(labelled.slots[0].bottom + 20);
+    expect(bare.slots[0].x).toBeLessThan(labelled.slots[0].x);
+    // The blog's phone sizes are used exactly
+    expect(labelled.body).toMatch(/class="fig-axis" font-size="13"/);
+    expect(labelled.body).toMatch(/class="sk-cat" font-size="14"/);
+    expect(labelled.body).toMatch(/class="sk-axis-title" font-size="16"/);
+    const untitled = renderChart(
+      { ...def, title: "" },
+      { ...opts, title: true }
+    );
+    expect(untitled.slots[0].top).toBe(13);
+  });
+
+  it("refuses options that would hang roughjs, with an error to catch", () => {
+    expect(
+      renderChart(def, { ...BLOG, fontSize: { tick: undefined } }).body
+    ).toBe(renderChart(def, { ...BLOG, fontSize: {} }).body);
+    const bad: RenderOptions[] = [
+      { fontSize: { tick: NaN } },
+      { charWidth: NaN },
+      { width: Infinity },
+      { height: -1 },
+      { width: "480" as unknown as number },
+      { precision: -1 },
+      { precision: 1.5 },
+    ];
+    for (const opts of bad) {
+      expect(() => renderChart(def, opts), JSON.stringify(opts)).toThrow(
+        RangeError
+      );
+    }
+    expect(() =>
+      renderChart(def, { palette: "nope" as unknown as "app" })
+    ).toThrow(/palette/);
+    expect(() =>
+      renderChart(def, {
+        fontSize: { tik: 3 } as unknown as RenderOptions["fontSize"],
+      })
+    ).toThrow(/tik/);
+  });
+
+  it("falls back to estimates when a measurer returns NaN", () => {
+    const { body } = renderChart(def, {
+      ...BLOG,
+      measureText: (texts) => texts.map(() => NaN),
+    });
+    expect(body).not.toContain("NaN");
+  });
+
+  it("writes numbers inside transforms at the output precision", () => {
+    const crowded: ChartDef = {
+      ...def,
+      rows: Array.from({ length: 13 }, (_, i) => ({
+        label: `A rather long label ${i}`,
+        values: [i, i + 1],
+      })),
+    };
+    const { body, width } = renderChart(crowded, {
+      ...BLOG,
+      width: 457,
+      legend: true,
+    });
+    const numbers = [...body.matchAll(/transform="[^"]*"/g)].flatMap((m) =>
+      m[0].match(/-?\d+(\.\d+)?/g)
+    );
+    expect(numbers.length).toBeGreaterThan(0);
+    for (const n of numbers)
+      expect(n!.split(".")[1]?.length ?? 0).toBeLessThanOrEqual(2);
+    expect(width).toBe(457);
+  });
+
+  it("never splits an emoji, and drops characters XML can't carry", () => {
+    const { body } = renderChart(
+      {
+        ...def,
+        title: "a\u0000b\u000cc\u001b",
+        rows: [{ label: "abcdefghijklmn😀😀😀", values: [1, 2] }],
+      },
+      { ...BLOG, title: true }
+    );
+    expect(body).toContain(">abcdefghijklmn😀…<");
+    expect(body).toContain(">abc<");
+    expect(body).not.toMatch(
+      /[\u0000-\u0008\u000B\u000C\u000E-\u001F]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/
+    );
+  });
+
+  it("rejects magnitudes it can't scale, and writes tiny ticks as exponents", () => {
+    expect(() =>
+      renderChart({ ...def, rows: [{ label: "x", values: [1e16, 1] }] }, BLOG)
+    ).toThrow(/beyond/);
+    const tiny = ticks(
+      renderChart(
+        { ...def, rows: [{ label: "x", values: [1e-21, 3e-21] }] },
+        BLOG
+      ).body
+    );
+    expect(new Set(tiny).size).toBe(tiny.length);
+    expect(tiny).toContain("1e-21");
+  });
+});

@@ -57,7 +57,7 @@ export default function ChartOptionsPanel() {
       </div>
 
       <div>
-        <label htmlFor={roughnessId} className="text-sm font-bold">
+        <label htmlFor={roughnessId} className="block text-sm font-bold">
           Roughness: {roughness.toFixed(1)}
         </label>
         <input
@@ -68,7 +68,7 @@ export default function ChartOptionsPanel() {
           step="0.1"
           value={roughness}
           onChange={(e) => setRoughness(parseFloat(e.target.value))}
-          className="range range-xs range-primary"
+          className="range range-primary w-full"
         />
       </div>
 

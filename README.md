@@ -12,6 +12,7 @@ client-side — there is no backend, and your data never leaves the browser.
 - **Live editing**: Edit data, labels, and titles directly on the page
 - **Undo/redo**: Buttons or Cmd/Ctrl+Z and Shift+Cmd/Ctrl+Z; typing in one field counts as one step
 - **Share links**: Copy a link that carries the whole chart in the URL fragment, so the data never touches a server
+- **Copy for blog**: Copies the chart as a JSON `sketch` figure definition, which an Astro blog's figure pipeline (as on [isstiaung.me](https://isstiaung.me)) draws at build time in the blog's own colours and fonts
 - **Hand-drawn style**: Configurable roughness, fill styles, and re-rollable stroke randomness (seeded per shape, so charts don't wiggle while you edit)
 - **Negative values**: Diverging bars/stacks with a zero line
 - **Readable axes**: Large values abbreviate (`1.5M`) and the margin grows to fit tick labels
@@ -37,6 +38,7 @@ Open [http://localhost:3000](http://localhost:3000).
 - `npm run typecheck` - TypeScript type check
 - `npm test` - Run unit tests (Vitest)
 - `npm run generate-icons` - Regenerate logo/favicon/OG assets from `scripts/generate-icons.mjs`
+- `npm run build:renderer` - Rebuild `lib-dist/render-chart.mjs` after changing `lib/chart` (a test fails while it's stale)
 - `npm run preview` - Build and serve `out/` locally through Wrangler, as Cloudflare would
 
 ## Configuration
@@ -81,18 +83,29 @@ Any static host works too: upload `out/` to Netlify, GitHub Pages, S3, etc.
 
 ## Architecture
 
-All three chart types render through a single `RoughChart` component
-(`components/charts/RoughChart.tsx`) that owns the SVG lifecycle, y scale and
-layout, title/axis chrome, legend, and the focusable per-row hover targets.
-Each chart type contributes only its y extent and mark-drawing logic in
-`components/charts/renderers/`. Shapes are drawn through `Sketch`
-(`components/charts/shared/sketch.ts`), which gives every shape its own stable
-roughjs seed. Shared pure math (domains, stacking, tick formatting) lives in
-`components/charts/shared/` and is unit tested.
+Charts are drawn by one renderer, `lib/chart`, with no DOM: a chart
+definition goes in (`lib/chart/def.ts`, the same JSON "Copy for Blog"
+writes) and a tree of SVG elements comes out, plus one slot per row. Each
+chart type contributes its y extent and marks (`lib/chart/renderers/`);
+shapes go through `Sketch`, which gives every shape its own stable roughjs
+seed. The editor turns the tree into DOM nodes (`components/charts/RoughChart.tsx`)
+and lays focusable hover targets over the slots.
+
+`renderChart(def, opts)` returns the same drawing as markup, and
+`npm run build:renderer` bundles it with roughjs and d3 into
+`lib-dist/render-chart.mjs`: one committed file that runs in plain Node with
+nothing installed. isstiaung.me vendors it to draw `sketch` figures at build
+time in its own colours (`palette: "classes"`) and fonts.
 
 State lives in a Zustand store (`lib/store.ts`) with LocalStorage persistence
 and zundo undo history. Anything loaded from outside — saved sessions and share
 links — passes through `sanitizeSnapshot` (`lib/snapshot.ts`) first.
+
+Multi-step UI flows (importing, exporting, copying links, opening a shared
+link, the tooltip, undo grouping) are explicit state machines in
+`lib/machines/`: pure, unit-tested transition functions, with each one's
+current state exposed on the page as `data-machine`/`data-state` so tests and
+agents can wait on it. [AGENTS.md](AGENTS.md) lists them and the conventions.
 
 ## License
 

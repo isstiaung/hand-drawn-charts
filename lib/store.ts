@@ -1,7 +1,9 @@
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { createJSONStorage, persist } from "zustand/middleware";
 import { temporal } from "zundo";
+import { groupEdit, type EditGroup } from "./machines/editGroups";
 import { clampValue, pickSnapshot, sanitizeSnapshot } from "./snapshot";
+import { chartStorage } from "./storage";
 import type { ChartSnapshot, ChartStore } from "./types";
 
 export const defaultSnapshot: ChartSnapshot = {
@@ -75,7 +77,7 @@ export function editSignature(
   }
 }
 
-let lastEdit: { signature: string; at: number } | null = null;
+let editGroup: EditGroup = null;
 /** Set while an action replaces the chart wholesale, so it never merges */
 let replacingChart = false;
 
@@ -187,14 +189,15 @@ export const useChartStore = create<ChartStore>()(
           const signature = replacingChart
             ? null
             : editSignature(pastState as ChartSnapshot, currentState);
-          const now = Date.now();
-          const merge =
-            signature !== null &&
-            lastEdit?.signature === signature &&
-            now - lastEdit.at < EDIT_MERGE_WINDOW_MS;
-          lastEdit = signature ? { signature, at: now } : null;
+          const next = groupEdit(
+            editGroup,
+            signature,
+            Date.now(),
+            EDIT_MERGE_WINDOW_MS
+          );
+          editGroup = next.group;
           // zundo types handleSet as setState, but calls it with all four args
-          if (!merge) {
+          if (next.record) {
             (handleSet as (...args: unknown[]) => void)(
               pastState,
               replace,
@@ -209,6 +212,7 @@ export const useChartStore = create<ChartStore>()(
       name: "hand-drawn-charts-storage",
       version: STORAGE_VERSION,
       skipHydration: true,
+      storage: createJSONStorage(chartStorage),
       partialize: pickSnapshot,
       // Unversioned (v0) saves hold the same fields; merge validates any version
       migrate: (persisted) => persisted as ChartSnapshot,
@@ -221,17 +225,17 @@ export const useChartStore = create<ChartStore>()(
 );
 
 export function undo() {
-  lastEdit = null;
+  editGroup = null;
   useChartStore.temporal.getState().undo();
 }
 
 export function redo() {
-  lastEdit = null;
+  editGroup = null;
   useChartStore.temporal.getState().redo();
 }
 
 export function clearHistory() {
-  lastEdit = null;
+  editGroup = null;
   useChartStore.temporal.getState().clear();
 }
 

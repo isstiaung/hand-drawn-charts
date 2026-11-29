@@ -1,12 +1,15 @@
-import { FONT_FAMILY } from "./config";
+import type { FillStyle } from "../types";
+import { seriesInk } from "./paint";
 import type { Sketch } from "./sketch";
-import { svgNode, svgText, measureTextWidths } from "./svg";
-import type { FillStyle } from "@/lib/types";
+import type { MakeText } from "./text";
+import { el, type SvgElement } from "./tree";
 
 interface LegendOptions {
   sketch: Sketch;
-  root: SVGElement;
-  items: { color: string; label: string }[];
+  text: MakeText;
+  labels: string[];
+  /** Rendered width of each label, from the measurer */
+  labelWidths: number[];
   /** Center X position of the legend */
   x: number;
   /** Top Y position of the legend */
@@ -15,6 +18,8 @@ interface LegendOptions {
   maxWidth: number;
   fillStyle: FillStyle;
   roughness: number;
+  hachureAngle: (series: number) => number;
+  num: (value: number) => string;
 }
 
 /** Height reserved for a single-row legend below the chart */
@@ -24,29 +29,24 @@ const BOX_SIZE = 12;
 const ITEM_GAP = 16;
 const ROW_GAP = 10;
 const PADDING = 8;
-const FONT_SIZE = 13;
 
-/** Draws the legend (wrapping items into rows) and returns its total height. */
+/** Draws the legend, wrapping items into rows; returns it and its height. */
 export function drawLegend({
   sketch,
-  root,
-  items,
+  text,
+  labels,
+  labelWidths,
   x,
   y,
   maxWidth,
   fillStyle,
   roughness,
-}: LegendOptions): number {
-  if (items.length === 0) return 0;
+  hachureAngle,
+  num,
+}: LegendOptions): { node: SvgElement | null; height: number } {
+  if (labels.length === 0) return { node: null, height: 0 };
 
-  const g = svgNode("g");
-
-  const itemWidths = measureTextWidths(
-    root,
-    items.map((item) => item.label),
-    FONT_FAMILY,
-    FONT_SIZE
-  ).map((width) => BOX_SIZE + 6 + width);
+  const itemWidths = labelWidths.map((width) => BOX_SIZE + 6 + width);
 
   // Greedy wrap into rows
   const maxRowWidth = Math.max(maxWidth - PADDING * 2, BOX_SIZE * 4);
@@ -70,17 +70,18 @@ export function drawLegend({
     rows.length * BOX_SIZE + (rows.length - 1) * ROW_GAP + PADDING * 2;
 
   const left = x - bgWidth / 2;
-  g.setAttribute("transform", `translate(${left}, ${y})`);
+  const g = el("g", { transform: `translate(${num(left)}, ${num(y)})` });
 
-  const bg = sketch.rectangle("legend", 0, 0, bgWidth, bgHeight, {
-    fill: "white",
-    fillStyle: "solid",
-    stroke: "black",
-    strokeWidth: 1,
-    roughness: roughness * 0.5,
-    fillWeight: 1,
-  });
-  g.appendChild(bg);
+  g.children.push(
+    sketch.rectangle("legend", 0, 0, bgWidth, bgHeight, {
+      fill: "paper",
+      fillStyle: "solid",
+      stroke: "ink",
+      strokeWidth: 1,
+      roughness: roughness * 0.5,
+      fillWeight: 1,
+    })
+  );
 
   rows.forEach((rowItems, rowIdx) => {
     // Center each row within the background
@@ -88,34 +89,29 @@ export function drawLegend({
     const rowY = PADDING + rowIdx * (BOX_SIZE + ROW_GAP);
 
     rowItems.forEach((itemIdx) => {
-      const item = items[itemIdx];
-
-      const swatch = sketch.rectangle(
-        `legend-swatch-${itemIdx}`,
-        currentX,
-        rowY,
-        BOX_SIZE,
-        BOX_SIZE,
-        {
-          fill: item.color,
-          fillStyle,
-          stroke: item.color,
-          strokeWidth: 1,
-          roughness: roughness * 0.5,
-        }
-      );
-      g.appendChild(swatch);
-
-      g.appendChild(
-        svgText(
+      g.children.push(
+        sketch.rectangle(
+          `legend-swatch-${itemIdx}`,
+          currentX,
+          rowY,
+          BOX_SIZE,
+          BOX_SIZE,
           {
-            x: currentX + BOX_SIZE + 6,
-            y: rowY + BOX_SIZE - 1,
-            "font-family": FONT_FAMILY,
-            "font-size": FONT_SIZE,
-            fill: "black",
-          },
-          item.label
+            fill: seriesInk(itemIdx),
+            fillStyle,
+            stroke: seriesInk(itemIdx),
+            strokeWidth: 1,
+            roughness: roughness * 0.5,
+            hachureAngle: hachureAngle(itemIdx),
+          }
+        )
+      );
+
+      g.children.push(
+        text(
+          "legend",
+          { x: currentX + BOX_SIZE + 6, y: rowY + BOX_SIZE - 1 },
+          labels[itemIdx]
         )
       );
 
@@ -123,6 +119,5 @@ export function drawLegend({
     });
   });
 
-  root.appendChild(g);
-  return bgHeight;
+  return { node: g, height: bgHeight };
 }

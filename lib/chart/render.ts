@@ -1,0 +1,349 @@
+import { scaleLinear } from "d3-scale";
+import type { ChartType } from "../types";
+import { xLabelLayout } from "./axes";
+import { readChartDef } from "./def";
+import { tickFormatter } from "./format";
+import { drawLegend } from "./legend";
+import { seriesColors, type Palette } from "./paint";
+import { groupedBar } from "./renderers/groupedBar";
+import { line } from "./renderers/line";
+import { stackedBar } from "./renderers/stackedBar";
+import type { ChartRenderer, Plot, Spacing } from "./renderers/types";
+import { fittedDomain, paddedDomain } from "./scales";
+import { Sketch } from "./sketch";
+import { APP_FONT_SIZES, textMaker, type FontSizes } from "./text";
+import { formatNumber, toMarkup, type SvgElement } from "./tree";
+
+const renderers: Record<ChartType, ChartRenderer> = {
+  "grouped-bar": groupedBar,
+  "stacked-bar": stackedBar,
+  line,
+};
+
+const Y_TICK_COUNT = 5;
+
+export interface RenderOptions {
+  /** Size of the drawing in svg units (default 480 × 280) */
+  width?: number;
+  height?: number;
+  /** "app" (default): literal colours and the xkcd font; "classes": currentColor + classes for the page's CSS (paint.ts) */
+  palette?: Palette;
+  /** Draw the title inside the chart (default true) */
+  title?: boolean;
+  /** Draw the series key below the chart (default true); it adds to the height */
+  legend?: boolean;
+  /** Text is measured as characters × font size × charWidth (default 0.6, IBM Plex Mono) */
+  charWidth?: number;
+  /** Font sizes the page will set; layout spacing scales with them (default: the editor's) */
+  fontSize?: Partial<FontSizes>;
+  /** Decimals in numbers written out (renderChart default 2; renderTree: full) */
+  precision?: number;
+  /** Measures real text instead of estimating; the editor passes the DOM's */
+  measureText?: (texts: string[], fontSize: number) => number[];
+}
+
+/** One row's column, for laying focusable hover targets over the chart */
+export interface Slot {
+  label: string;
+  x: number;
+  width: number;
+  top: number;
+  bottom: number;
+}
+
+export interface RenderedTree {
+  width: number;
+  height: number;
+  nodes: SvgElement[];
+  slots: Slot[];
+}
+
+export interface RenderResult {
+  width: number;
+  height: number;
+  /** The inner markup only: the caller adds the <svg> with its viewBox */
+  body: string;
+  slots: Slot[];
+}
+
+/**
+ * Spacing that scales with the font sizes. At the editor's sizes these are
+ * exactly the numbers it always used: a 60px top with a title, a 60px
+ * bottom, a 70px minimum left, ticks 10px off the axis.
+ */
+function layoutFor(
+  sizes: FontSizes,
+  bands: { title: boolean; xTitle: boolean; yTitle: boolean }
+) {
+  const categoryGap = sizes.category + 11;
+  const spacing: Spacing = {
+    categoryGap,
+    categoryGapRotated: sizes.category + 6,
+    tickGap: Math.round((sizes.tick * 10) / 14),
+    tickDy: Math.round(sizes.tick * 0.3),
+  };
+  return {
+    spacing,
+    // A band is only kept for text that's there
+    top: bands.title ? sizes.title * 3 : sizes.tick,
+    bottom:
+      categoryGap +
+      (bands.xTitle
+        ? Math.round((sizes.axisTitle * 35) / 16)
+        : Math.round(sizes.category * 0.6)),
+    right: Math.round((sizes.tick * 30) / 14),
+    minLeft: bands.yTitle ? sizes.tick * 5 : 0,
+    /** Room left of the tick labels for the rotated y axis title */
+    yTitleSpace: bands.yTitle ? sizes.axisTitle * 2 : 4,
+    yTitleBaseline: Math.round(sizes.axisTitle * 1.25),
+    xTitleLift: Math.round((sizes.axisTitle * 10) / 16),
+    titleBaseline: sizes.title * 1.5,
+  };
+}
+
+function readOptions(opts: RenderOptions) {
+  const positive = (value: unknown, name: string) => {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+      throw new RangeError(
+        `Chart: ${name} must be a positive number, not ${String(value)}`
+      );
+    }
+    return value;
+  };
+  const palette = opts.palette ?? "app";
+  if (palette !== "app" && palette !== "classes") {
+    throw new TypeError(
+      `Chart: palette must be "app" or "classes", not ${JSON.stringify(palette)}`
+    );
+  }
+  const precision = opts.precision;
+  if (
+    precision !== undefined &&
+    !(Number.isInteger(precision) && precision >= 0 && precision <= 20)
+  ) {
+    throw new RangeError(
+      `Chart: precision must be a whole number from 0 to 20, not ${String(precision)}`
+    );
+  }
+  // An explicit undefined keeps the default rather than erasing it
+  const sizes = { ...APP_FONT_SIZES };
+  for (const [role, size] of Object.entries(opts.fontSize ?? {})) {
+    if (size === undefined) continue;
+    if (!(role in sizes)) {
+      throw new TypeError(`Chart: fontSize has no "${role}"`);
+    }
+    sizes[role as keyof FontSizes] = positive(size, `fontSize.${role}`);
+  }
+  return {
+    width: positive(opts.width ?? 480, "width"),
+    height: positive(opts.height ?? 280, "height"),
+    palette,
+    charWidth: positive(opts.charWidth ?? 0.6, "charWidth"),
+    sizes,
+    precision,
+  };
+}
+
+/**
+ * Draws a chart definition as a tree of SVG elements, plus a slot per row.
+ * Throws an Error for a definition it can't draw (def.ts), a RangeError or
+ * TypeError for options it can't use, and a RangeError when the size leaves
+ * no room for the plot. It never hands roughjs a NaN or an infinity.
+ */
+export function renderTree(
+  def: unknown,
+  opts: RenderOptions = {}
+): RenderedTree {
+  const chart = readChartDef(def);
+  const { width, height, palette, charWidth, sizes, precision } =
+    readOptions(opts);
+  const showTitle = (opts.title ?? true) && chart.title !== "";
+  const showLegend = opts.legend ?? true;
+  const estimate = (texts: string[], size: number) =>
+    texts.map((t) => Array.from(t).length * size * charWidth);
+  const measure = (texts: string[], size: number) => {
+    const widths = opts.measureText?.(texts, size) ?? estimate(texts, size);
+    // A measurer that can't measure (not rendered yet) falls back to the estimate
+    return widths.map((w, i) =>
+      Number.isFinite(w) ? w : estimate([texts[i]], size)[0]
+    );
+  };
+  const L = layoutFor(sizes, {
+    title: showTitle,
+    xTitle: chart.xLabel !== "",
+    yTitle: chart.yLabel !== "",
+  });
+  const num = (value: number) => formatNumber(value, precision);
+
+  const renderer = renderers[chart.chart];
+  const values = renderer.yValues(chart);
+  const yScale = scaleLinear().domain(
+    renderer.zeroBaseline ? paddedDomain(values) : fittedDomain(values)
+  );
+  if (!renderer.zeroBaseline) {
+    yScale.nice(Y_TICK_COUNT);
+  } else if (yScale.domain()[0] < 0) {
+    // A bar axis ends at the data's padded reach, which can leave the part
+    // below zero without a tick label; round that end out to the next tick.
+    // The top stays put, so all-positive charts are unchanged.
+    const [lo, hi] = yScale.domain();
+    yScale.domain([
+      Math.min(lo, yScale.copy().nice(Y_TICK_COUNT).domain()[0]),
+      hi,
+    ]);
+  }
+  const yTicks = yScale.ticks(Y_TICK_COUNT);
+  const formatTick = tickFormatter(yScale, Y_TICK_COUNT, chart.unit);
+
+  // Widen the left margin to fit the y tick labels, so large numbers never
+  // run into the y axis title
+  const tickLabelWidth = Math.max(
+    0,
+    ...measure(yTicks.map(formatTick), sizes.tick)
+  );
+  const left = Math.max(
+    L.minLeft,
+    Math.ceil(L.yTitleSpace + tickLabelWidth + L.spacing.tickGap)
+  );
+  const plotWidth = width - left - L.right;
+  // Rotated x labels need extra room so they clear the axis title
+  const labelLayout = xLabelLayout(
+    chart.rows.map((r) => r.label),
+    plotWidth,
+    charWidth * sizes.category
+  );
+  const plot: Plot = {
+    left,
+    top: L.top,
+    width: plotWidth,
+    height: height - L.top - L.bottom - labelLayout.extraHeight,
+  };
+  // Written so NaN fails too
+  if (!(plot.width > 0 && plot.height > 0)) {
+    throw new RangeError(`Chart: ${width} × ${height} leaves no room to plot`);
+  }
+  yScale.range([plot.top + plot.height, plot.top]);
+
+  // Series past the palette's colours reuse them, so their hatching turns
+  const colors = seriesColors(palette);
+  const hachureAngle = (series: number) =>
+    -41 + 60 * Math.floor(series / colors);
+  const sketch = new Sketch(chart.seed, palette, precision);
+  const text = textMaker(palette, sizes);
+  const out: SvgElement[] = [];
+
+  const xCenters = renderer.draw({
+    sketch,
+    out,
+    plot,
+    chart,
+    yScale,
+    yTicks,
+    formatTick,
+    rotateXLabels: labelLayout.rotate,
+    num,
+    text,
+    sizes,
+    spacing: L.spacing,
+    hachureAngle,
+  });
+
+  if (showTitle) {
+    out.push(
+      text(
+        "title",
+        { x: width / 2, y: L.titleBaseline, "text-anchor": "middle" },
+        chart.title,
+        { "font-weight": "bold" }
+      )
+    );
+  }
+  if (chart.xLabel) {
+    out.push(
+      text(
+        "axisTitle",
+        { x: width / 2, y: height - L.xTitleLift, "text-anchor": "middle" },
+        chart.xLabel
+      )
+    );
+  }
+  if (chart.yLabel) {
+    out.push(
+      text(
+        "axisTitle",
+        {
+          transform: "rotate(-90)",
+          x: -(height / 2),
+          y: L.yTitleBaseline,
+          "text-anchor": "middle",
+        },
+        chart.yLabel
+      )
+    );
+  }
+
+  let fullHeight = height;
+  if (showLegend) {
+    const legend = drawLegend({
+      sketch,
+      text,
+      labels: chart.series,
+      labelWidths: measure(chart.series, sizes.legend),
+      x: width / 2,
+      y: height + 5,
+      maxWidth: width - 20,
+      fillStyle: chart.fill,
+      roughness: chart.roughness,
+      hachureAngle,
+      num,
+    });
+    if (legend.node) out.push(legend.node);
+    // The legend wraps to as many rows as it needs, below the chart
+    fullHeight = height + legend.height + 10;
+  }
+
+  // Rows are evenly spaced in every chart type
+  const n = xCenters.length;
+  const step = n > 1 ? (xCenters[n - 1] - xCenters[0]) / (n - 1) : plot.width;
+  const slots = xCenters.map((center, i) => {
+    const x = Math.max(center - step / 2, plot.left);
+    const right = Math.min(center + step / 2, plot.left + plot.width);
+    return {
+      label: chart.rows[i].label,
+      x,
+      width: right - x,
+      top: plot.top,
+      bottom: plot.top + plot.height,
+    };
+  });
+
+  return { width, height: fullHeight, nodes: out, slots };
+}
+
+/**
+ * Draws a chart definition (def.ts) as SVG markup. No DOM: it runs in Node.
+ * The same definition and options always give byte-identical output.
+ *
+ * @returns the drawing's size, its inner SVG markup (no <svg> wrapper), and
+ *   one slot per row in svg units
+ */
+export function renderChart(
+  def: unknown,
+  opts: RenderOptions = {}
+): RenderResult {
+  const precision = opts.precision ?? 2;
+  const tree = renderTree(def, { ...opts, precision });
+  const round = (value: number) => Number(formatNumber(value, precision));
+  return {
+    width: round(tree.width),
+    height: round(tree.height),
+    body: toMarkup(tree.nodes, precision),
+    slots: tree.slots.map((slot) => ({
+      label: slot.label,
+      x: round(slot.x),
+      width: round(slot.width),
+      top: round(slot.top),
+      bottom: round(slot.bottom),
+    })),
+  };
+}
