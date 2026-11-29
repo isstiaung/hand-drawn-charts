@@ -268,6 +268,11 @@ describe("notes and targets in the store", () => {
     expect(useChartStore.getState().target).toBeNull();
   });
 
+  it("clamps a target like a cell, so the axis can reach it", () => {
+    useChartStore.getState().setTarget({ value: 1e16, label: "", as: "level" });
+    expect(useChartStore.getState().target?.value).toBe(1e15);
+  });
+
   it("makes moving a note its own undo step", () => {
     const s = useChartStore.getState();
     s.addNote();

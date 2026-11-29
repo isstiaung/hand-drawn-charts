@@ -126,7 +126,9 @@ const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
   `precision`. See
   [`lib/chart/render.ts`](lib/chart/render.ts).
 - **Definitions**: the format "Copy for Blog" writes, documented in
-  [`lib/chart/def.ts`](lib/chart/def.ts).
+  [`lib/chart/def.ts`](lib/chart/def.ts). Each says its version (`v`), and
+  every version draws exactly as it did when it shipped. An older renderer
+  refuses a newer version rather than drawing it wrong.
 - **Guarantees**: the same input always gives byte-identical output, every
   piece of text is escaped, and bad input throws an `Error` with a clear
   message.

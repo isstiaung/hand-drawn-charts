@@ -9,7 +9,10 @@ import DebouncedInput from "./DebouncedInput";
 
 /**
  * The target's value: blank means no target. Keeps its raw text while
- * focused, like a data cell, so typing "-" or clearing doesn't jump.
+ * focused, like a data cell. Only leaving it blank removes the target, so
+ * clearing it to type a new value keeps the target's label and shape, and
+ * a half-typed "-" or "5e" (which a number input reports as blank) changes
+ * nothing.
  */
 function TargetValue({
   id,
@@ -38,13 +41,18 @@ function TargetValue({
       onFocus={() => {
         focused.current = true;
       }}
-      onBlur={() => {
+      onBlur={(e) => {
         focused.current = false;
-        setText(show(value));
+        const input = e.currentTarget;
+        if (input.value.trim() === "" && !input.validity.badInput) {
+          onChange(null);
+          setText("");
+        } else {
+          setText(show(value));
+        }
       }}
       onChange={(e) => {
         setText(e.target.value);
-        if (e.target.value.trim() === "") return onChange(null);
         const parsed = parseFloat(e.target.value);
         if (Number.isFinite(parsed)) onChange(parsed);
       }}
@@ -144,7 +152,8 @@ export default function ChartExtrasControls() {
           />
           <select
             aria-label="Target shape"
-            value={target?.as ?? "level"}
+            // Sideways bars draw any target level, so say so
+            value={horizontal ? "level" : (target?.as ?? "level")}
             disabled={!target}
             onChange={(e) =>
               updateTarget({ as: e.target.value as ChartTarget["as"] })

@@ -6,7 +6,13 @@
 // static build, and whether Cloudflare's npm 10 accepts the lockfile. Each
 // step's output is shown only when it fails. Exits non-zero if any step did.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  copyFileSync,
+  mkdtempSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -18,11 +24,39 @@ const steps = [
   { name: "lockfile (npm 10)", run: lockfileCheck },
 ];
 
-// `next build` rewrites .next/, which a running `next dev` is serving from
+// Big enough for any step's output: past the default 1 MB, spawnSync would
+// kill a step that passed and report it failed
+const OUTPUT = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
+
+// A process's working directory: from /proc on Linux, lsof elsewhere
+function cwdOf(pid) {
+  try {
+    return readlinkSync(`/proc/${pid}/cwd`);
+  } catch {
+    const lsof = spawnSync("lsof", ["-a", "-p", pid, "-d", "cwd", "-Fn"], OUTPUT);
+    const line = (lsof.stdout ?? "").split("\n").find((l) => l.startsWith("n"));
+    return line ? line.slice(1) : null;
+  }
+}
+
+// `next build` rewrites this folder's .next/, which a `next dev` running
+// from here is serving. One in another checkout or worktree has its own.
 function noDevServer() {
-  const ps = spawnSync("pgrep", ["-fl", "next dev"], { encoding: "utf8" });
-  if (ps.stdout.trim()) {
-    return "a `next dev` is running; building now would break it. Stop it and run again.";
+  const here = realpathSync(process.cwd());
+  const ps = spawnSync("pgrep", ["-f", "next dev"], OUTPUT);
+  for (const pid of (ps.stdout ?? "").split("\n").filter(Boolean)) {
+    if (Number(pid) === process.pid) continue;
+    const dir = cwdOf(pid);
+    let same;
+    try {
+      same = dir !== null && realpathSync(dir) === here;
+    } catch {
+      same = false;
+    }
+    // Where it runs can't be told: assume here, as building could break it
+    if (dir === null || same) {
+      return "a `next dev` is running from this folder; building now would break it. Stop it and run again.";
+    }
   }
   return null;
 }
@@ -37,7 +71,7 @@ function lockfileCheck() {
     return spawnSync(
       "npx",
       ["-y", "npm@10", "ci", "--dry-run", "--ignore-scripts"],
-      { cwd: dir, encoding: "utf8" }
+      { ...OUTPUT, cwd: dir }
     );
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -53,7 +87,7 @@ for (const step of steps) {
     ? { status: 1, stdout: "", stderr: blocked }
     : (step.run?.() ??
       spawnSync(step.cmd, step.args, {
-        encoding: "utf8",
+        ...OUTPUT,
         env: { ...process.env, FORCE_COLOR: "0" },
       }));
   const seconds = ((Date.now() - t0) / 1000).toFixed(1);

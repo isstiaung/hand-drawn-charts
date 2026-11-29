@@ -44,7 +44,9 @@ function NumberCell({
       onChange={(e) => {
         setText(e.target.value);
         if (e.target.value.trim() === "") {
-          onCommit(null);
+          // A number input reports a half-typed "-" or "5e" as blank too;
+          // only a cell that's really empty is a gap
+          if (!e.target.validity.badInput) onCommit(null);
           return;
         }
         const parsed = parseFloat(e.target.value);

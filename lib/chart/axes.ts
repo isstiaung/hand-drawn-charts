@@ -70,10 +70,12 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
 
   // Slanted labels sit half a step apart across their slant; closer than
   // a line of text and they'd overlap, so only every few rows gets one
+  // (version 2: version 1 writes them all, as it always has)
   const step = plot.width / Math.max(xCenters.length, 1);
-  const labelEvery = ctx.rotateXLabels
-    ? Math.max(1, Math.ceil((2 * ctx.sizes.category) / step))
-    : 1;
+  const labelEvery =
+    ctx.rotateXLabels && chart.version >= 2
+      ? Math.max(1, Math.ceil((2 * ctx.sizes.category) / step))
+      : 1;
 
   // X axis ticks and labels
   xCenters.forEach((x, i) => {
@@ -149,5 +151,6 @@ export function drawAxes(ctx: RenderContext, xCenters: number[]) {
     centers: xCenters,
     horizontal: false,
     fontSize: ctx.sizes.annotation,
+    width: plot.left + plot.width + 30,
   });
 }

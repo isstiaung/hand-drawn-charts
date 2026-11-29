@@ -125,7 +125,11 @@ export const useChartStore = create<ChartStore>()(
           setChartType: (chartType) => set({ chartType }),
           setHorizontal: (horizontal) => set({ horizontal }),
           setCumulative: (cumulative) => set({ cumulative }),
-          setTarget: (target) => set({ target }),
+          // Clamped like a cell, so the axis can always reach it
+          setTarget: (target) =>
+            set({
+              target: target && { ...target, value: clampValue(target.value) },
+            }),
           setLogScale: (logScale) => set({ logScale }),
           addNote: () =>
             set((state) => ({

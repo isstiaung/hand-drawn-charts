@@ -13,6 +13,8 @@ export interface ChartFontInfo {
    * the renderer's estimate of when x labels need to slant
    */
   charWidth: number;
+  /** Who made it and its licence, written into exports that embed it */
+  credit: string;
 }
 
 export const CHART_FONT_INFO: Record<ChartFont, ChartFontInfo> = {
@@ -22,6 +24,8 @@ export const CHART_FONT_INFO: Record<ChartFont, ChartFontInfo> = {
     family: "Shantell Sans",
     file: "/fonts/shantell-sans.woff2",
     charWidth: 0.65,
+    credit:
+      "Text set in Shantell Sans, (c) 2022 The Shantell Sans Project Authors, under the SIL Open Font License 1.1: https://openfontlicense.org",
   },
   // CC BY-NC 3.0: non-commercial use only, and exports carry those terms
   xkcd: {
@@ -29,6 +33,8 @@ export const CHART_FONT_INFO: Record<ChartFont, ChartFontInfo> = {
     family: "xkcd",
     file: "/fonts/xkcd-script.woff2",
     charWidth: 0.55,
+    credit:
+      "Text set in xkcd Script, based on the handwriting of Randall Munroe (https://xkcd.com), from https://github.com/ipython/xkcd-font, under CC BY-NC 3.0: non-commercial use only, https://creativecommons.org/licenses/by-nc/3.0/",
   },
 };
 
