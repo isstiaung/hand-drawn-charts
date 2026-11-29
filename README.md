@@ -19,7 +19,14 @@
   <img src="docs/images/line.svg" width="32%" alt="Line chart: mood during a deploy, falling to 1 at 'fail' and climbing to 9 at 'live'.">
 </p>
 
-Grouped bars, stacked bars and lines, with seven fills:
+<p align="center">
+  <img src="docs/images/donut.svg" width="32%" alt="Donut chart: a weekday's 24 hours, work 38%, sleep 31%, everything else 25%, commute 6%.">
+  <img src="docs/images/waffle.svg" width="32%" alt="Waffle chart: a year of books by format, a hundred squares shared out: paper 48, Kindle 30, audio 22.">
+  <img src="docs/images/timeline.svg" width="32%" alt="Timeline: a side project's stages over 22 weeks. Idea, features and launch share the top row; tooling and bugs, which overlap them, sit on a row below.">
+</p>
+
+Grouped and stacked bars (upright or on their side), lines, donuts, waffles
+and timelines, with seven fills:
 
 <p align="center">
   <img src="docs/images/fills.svg" width="720" alt="The same small bar chart in each fill style: hachure, solid, zigzag, cross-hatch, dots, dashed and zigzag-line.">
@@ -114,6 +121,7 @@ import { renderChart } from "./render-chart.mjs";
 
 const { width, height, body } = renderChart(
   {
+    v: 3, // the newest version; leave it out and you get version 1
     chart: "line",
     title: "Mood during a deploy",
     series: ["Mood"],
@@ -130,17 +138,22 @@ const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
 ```
 
 - **`palette`**: `"app"` draws in the editor's colours and font.
-  `"classes"` uses only `currentColor` plus classes (`sk-ink`, `sk-grid`,
-  `sk-zero`, `sk-c0`…`sk-c3`, and `fig-axis`, `sk-cat`, `sk-axis-title` on
-  text), so your CSS decides the look.
+  `"classes"` uses only `currentColor` plus classes, so your CSS decides the
+  look: `sk-ink`, `sk-grid`, `sk-zero`, `sk-c0`…`sk-c3`, `sk-target` and
+  `sk-annot` on marks; `sk-slice` (donut and waffle parts) and `sk-band`
+  (timeline spans) on groups; and `fig-axis`, `sk-cat`, `sk-axis-title`,
+  `sk-title`, `sk-key` and `sk-annot` on text.
 - **Other options**: `width`, `height`, `title`, `legend`, `fontFamily`
   (under `"app"`), `fontSize`, `charWidth` (for estimating text width) and
   `precision`. See
   [`lib/chart/render.ts`](lib/chart/render.ts).
 - **Definitions**: the format "Copy for blog" writes, documented in
   [`lib/chart/def.ts`](lib/chart/def.ts). Each says its version (`v`), and
-  every version draws exactly as it did when it shipped. An older renderer
-  refuses a newer version rather than drawing it wrong.
+  every version draws exactly as it did when it shipped, so a figure never
+  changes under you. Use the newest (3) for new charts: it draws lines by
+  hand, keeps notes and labels clear of each other, and places units
+  (`"$10K"`, `"60K INR"`). An older renderer refuses a newer version rather
+  than drawing it wrong.
 - **Guarantees**: the same input always gives byte-identical output, every
   piece of text is escaped, and bad input throws an `Error` with a clear
   message.
