@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderChart, type RenderOptions } from "./render";
 import type { ChartDef } from "./def";
+import { cellCounts } from "./parts";
 
 // How the blog calls it: its own CSS, its own title and key in HTML
 const BLOG: RenderOptions = {
@@ -762,6 +763,100 @@ describe("notes", () => {
         () => renderChart({ ...def, ...extra } as ChartDef, BLOG),
         JSON.stringify(extra).slice(0, 80)
       ).toThrow(/Chart definition/);
+    }
+  });
+});
+
+describe("donuts and waffles", () => {
+  const rule: ChartDef = {
+    chart: "waffle",
+    series: ["Everyone"],
+    rows: [
+      { label: "Creators", values: [1] },
+      { label: "Contributors", values: [9] },
+      { label: "Lurkers", values: [90] },
+    ],
+    seed: 3,
+  };
+
+  it("shares a hundred cells exactly, by largest remainder", () => {
+    expect(cellCounts([1, 9, 90])).toEqual([1, 9, 90]);
+    expect(cellCounts([1, 1, 1])).toEqual([34, 33, 33]);
+    expect(
+      cellCounts([4.5, 3, 3, 1.5, 1.5, 10.5]).reduce((a, b) => a + b)
+    ).toBe(100);
+    expect(cellCounts([0, null, 5])).toEqual([0, 0, 100]);
+    expect(cellCounts([0, 0])).toEqual([0, 0]);
+  });
+
+  it("draws a waffle of a hundred cells in the parts' colours", () => {
+    const { body, slots } = renderChart(rule, BLOG);
+    expect(body.match(/<g class="sk-slice">/g)).toHaveLength(1);
+    const cells = (c: number) =>
+      (
+        body.match(new RegExp(`class="sk-c${c}" fill="currentColor"`, "g")) ??
+        []
+      ).length;
+    // Solid cells: one fill path each
+    expect([cells(0), cells(1), cells(2)]).toEqual([1, 9, 90]);
+    // A slot per part, with its outline to hover
+    expect(slots.map((s) => s.label)).toEqual([
+      "Creators",
+      "Contributors",
+      "Lurkers",
+    ]);
+    expect(slots[0].d).toMatch(/^M[^Z]+Z$/);
+    expect(slots[2].d!.match(/Z/g)).toHaveLength(90);
+  });
+
+  it("draws a donut's slices with their shares, and one per series", () => {
+    const donut = { ...rule, chart: "donut" as const };
+    const { body } = renderChart(donut, BLOG);
+    expect(ticks(body)).toEqual(["9%", "90%"]);
+    const two = renderChart(
+      {
+        ...donut,
+        series: ["Then", "Now"],
+        rows: rule.rows.map((r) => ({ ...r, values: [r.values[0], 30] })),
+      },
+      BLOG
+    );
+    expect(two.body.match(/<g class="sk-slice">/g)).toHaveLength(2);
+    expect(two.body).toContain(">Then</text>");
+    expect(two.body).toContain(">Now</text>");
+  });
+
+  it("draws an empty ring for a whole of nothing", () => {
+    const { body, slots } = renderChart(
+      { ...rule, chart: "donut", rows: [{ label: "a", values: [0] }] },
+      BLOG
+    );
+    expect(body).toContain('class="sk-slice"');
+    expect(slots[0].d).toBe("");
+  });
+
+  it("refuses negative parts and options that need an axis", () => {
+    const bad = [
+      { rows: [{ label: "a", values: [-1] }] },
+      { horizontal: true },
+      { cumulative: true },
+      { target: { value: 5 } },
+      { notes: [{ row: 0, text: "x" }] },
+      { scale: "log" },
+    ];
+    for (const chart of ["donut", "waffle"] as const) {
+      for (const extra of bad) {
+        expect(
+          () => renderChart({ ...rule, chart, ...extra } as ChartDef, BLOG),
+          `${chart} ${JSON.stringify(extra)}`
+        ).toThrow(/Chart definition/);
+      }
+    }
+  });
+
+  it("draws the same as last time", () => {
+    for (const chart of ["donut", "waffle"] as const) {
+      expect(renderChart({ ...rule, chart }, BLOG).body).toMatchSnapshot(chart);
     }
   });
 });

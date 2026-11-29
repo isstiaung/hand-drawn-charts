@@ -14,6 +14,8 @@ const chartTypeNames: Record<ChartType, string> = {
   "grouped-bar": "Grouped bar chart",
   "stacked-bar": "Stacked bar chart",
   line: "Line chart",
+  donut: "Donut chart",
+  waffle: "Waffle chart",
 };
 
 interface Props {
@@ -112,6 +114,7 @@ function RoughChart({
       rows,
       seriesNames,
       cumulative: extras.cumulative === true,
+      parts: chartType === "donut" || chartType === "waffle",
       onTooltip,
     });
 

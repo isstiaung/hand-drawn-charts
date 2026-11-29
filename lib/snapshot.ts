@@ -3,6 +3,7 @@ import {
   CHART_FONTS,
   CHART_TYPES,
   FILL_STYLES,
+  isPartChart,
   type ChartFont,
   type ChartNote,
   type ChartSnapshot,
@@ -25,10 +26,12 @@ export function clampValue(value: number): number {
   return Math.min(Math.max(value, -LIMITS.absValue), LIMITS.absValue);
 }
 
-/** Whether the chart's bars lie on their side; lines never do */
+/** Whether the chart's bars lie on their side: only bars can */
 export const isHorizontal = (
   chart: Pick<ChartSnapshot, "horizontal" | "chartType">
-) => chart.horizontal && chart.chartType !== "line";
+) =>
+  chart.horizontal &&
+  (chart.chartType === "grouped-bar" || chart.chartType === "stacked-bar");
 
 /**
  * Why the log scale can't be used for this chart, or null when it can. A
@@ -67,6 +70,8 @@ export function chartExtras(
 ): Pick<ChartDef, "cumulative" | "target" | "scale" | "notes"> {
   const extras: Pick<ChartDef, "cumulative" | "target" | "scale" | "notes"> =
     {};
+  // A whole's parts have no axis for any of them
+  if (isPartChart(chart.chartType)) return extras;
   if (chart.cumulative) extras.cumulative = true;
   if (chart.target) {
     const { value, label, as } = chart.target;

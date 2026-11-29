@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { isHorizontal, logBlocker } from "@/lib/snapshot";
+import { isPartChart } from "@/lib/types";
 import { useChartStore } from "@/lib/store";
 import type { ChartTarget } from "@/lib/types";
 import DebouncedInput from "./DebouncedInput";
@@ -62,6 +63,7 @@ export default function ChartExtrasControls() {
   const horizontal = useChartStore(isHorizontal);
   const blocker = useChartStore(logBlocker);
   const isLine = useChartStore((s) => s.chartType === "line");
+  const parts = useChartStore((s) => isPartChart(s.chartType));
   const targetId = useId();
   const hintId = useId();
 
@@ -71,6 +73,9 @@ export default function ChartExtrasControls() {
     const current = useChartStore.getState().target;
     if (current) setTarget({ ...current, ...change });
   };
+
+  // A donut or waffle has no axis for any of these; they come back with one
+  if (parts) return null;
 
   return (
     <div className="flex flex-col gap-2">

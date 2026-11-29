@@ -41,6 +41,8 @@ Every chart image on this page was drawn by the project's own renderer
 
 - Grouped bar, stacked bar and line charts. Bars start at zero, with negative
   values hanging below it; lines fit the axis to the data.
+- Donuts and waffles for a whole's parts: each row a part, each series a
+  whole of its own, side by side.
 - Bars can lie on their side, with long row labels written out down the left.
 - A target line, flat or as a pace to keep; running totals; a log scale for
   values spanning orders of magnitude; and empty cells, which leave a gap

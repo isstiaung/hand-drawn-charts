@@ -157,6 +157,10 @@ export class Sketch {
     );
   }
 
+  polygon(key: string, points: Point[], options: ShapeOptions) {
+    return this.draw(key, options, (o) => this.generator.polygon(points, o));
+  }
+
   curve(key: string, points: Point[], options: ShapeOptions) {
     return this.draw(key, options, (o) => this.generator.curve(points, o));
   }

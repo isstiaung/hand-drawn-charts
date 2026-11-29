@@ -1,5 +1,10 @@
 import { scaleLinear, scaleLog, type ScaleContinuousNumeric } from "d3-scale";
-import type { ChartType } from "../types";
+import {
+  isPartChart,
+  type ChartType,
+  type FillStyle,
+  type PartChartType,
+} from "../types";
 import { xLabelLayout } from "./axes";
 import { readChartDef } from "./def";
 import { logTickFormatter, tickFormatter } from "./format";
@@ -12,12 +17,13 @@ import { stackedBar } from "./renderers/stackedBar";
 import type { ChartRenderer, Plot, Spacing } from "./renderers/types";
 import { fittedDomain, paddedDomain, runningTotals } from "./scales";
 import { drawNotes } from "./notes";
+import { drawParts } from "./parts";
 import { Sketch } from "./sketch";
 import { targetValues } from "./target";
 import { APP_FONT_SIZES, textMaker, type FontSizes } from "./text";
 import { formatNumber, toMarkup, type SvgElement } from "./tree";
 
-const renderers: Record<ChartType, ChartRenderer> = {
+const renderers: Record<Exclude<ChartType, PartChartType>, ChartRenderer> = {
   "grouped-bar": groupedBar,
   "stacked-bar": stackedBar,
   line,
@@ -54,6 +60,8 @@ export interface Slot {
   width: number;
   top: number;
   bottom: number;
+  /** A part's outline (donut and waffle), where a box would overlap others */
+  d?: string;
 }
 
 export interface RenderedTree {
@@ -234,10 +242,86 @@ export function renderTree(
   // the values when the bars lie on their side
   const L = layoutFor(sizes, {
     title: showTitle,
-    xTitle: (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
-    yTitle: (chart.horizontal ? chart.xLabel : chart.yLabel) !== "",
+    xTitle:
+      !isPartChart(chart.chart) &&
+      (chart.horizontal ? chart.yLabel : chart.xLabel) !== "",
+    yTitle:
+      !isPartChart(chart.chart) &&
+      (chart.horizontal ? chart.xLabel : chart.yLabel) !== "",
   });
   const num = (value: number) => formatNumber(value, precision);
+
+  // Series past the palette's colours reuse them, so their hatching turns
+  const colors = seriesColors(palette);
+  const hachureAngle = (series: number) =>
+    -41 + 60 * Math.floor(series / colors);
+  const sketch = new Sketch(chart.seed, palette, precision);
+  const text = textMaker(palette, sizes, fontFamily);
+  const out: SvgElement[] = [];
+
+  // The title, axis titles and legend, after the chart itself
+  const finish = (
+    slots: Slot[],
+    axisTitles: SvgElement[],
+    legendLabels: string[],
+    legendFill: FillStyle
+  ): RenderedTree => {
+    if (showTitle) {
+      out.push(
+        text(
+          "title",
+          { x: width / 2, y: L.titleBaseline, "text-anchor": "middle" },
+          chart.title,
+          { "font-weight": "bold" }
+        )
+      );
+    }
+    out.push(...axisTitles);
+
+    let fullHeight = height;
+    if (showLegend) {
+      const legend = drawLegend({
+        sketch,
+        text,
+        labels: legendLabels,
+        labelWidths: measure(legendLabels, sizes.legend),
+        x: width / 2,
+        y: height + 5,
+        maxWidth: width - 20,
+        fillStyle: legendFill,
+        roughness: chart.roughness,
+        hachureAngle,
+        num,
+      });
+      if (legend.node) out.push(legend.node);
+      // The legend wraps to as many rows as it needs, below the chart
+      fullHeight = height + legend.height + 10;
+    }
+
+    return { width, height: fullHeight, nodes: out, slots };
+  };
+
+  // A whole's parts: no axes, and the legend names the parts (rows)
+  if (isPartChart(chart.chart)) {
+    const { slots } = drawParts({
+      chart,
+      width,
+      height,
+      top: L.top,
+      sizes,
+      sketch,
+      text,
+      out,
+      hachureAngle,
+      num,
+    });
+    return finish(
+      slots,
+      [],
+      chart.rows.map((r) => r.label),
+      chart.chart === "waffle" ? "solid" : chart.fill
+    );
+  }
 
   const renderer = renderers[chart.chart];
   // The axis reaches the target too
@@ -250,14 +334,6 @@ export function renderTree(
     chart.scale === "log"
       ? logAxis(values, chart.unit)
       : linearAxis(values, renderer.zeroBaseline, chart.unit);
-
-  // Series past the palette's colours reuse them, so their hatching turns
-  const colors = seriesColors(palette);
-  const hachureAngle = (series: number) =>
-    -41 + 60 * Math.floor(series / colors);
-  const sketch = new Sketch(chart.seed, palette, precision);
-  const text = textMaker(palette, sizes, fontFamily);
-  const out: SvgElement[] = [];
 
   const drawVertical = () => {
     // Widen the left margin to fit the y tick labels, so large numbers never
@@ -398,39 +474,7 @@ export function renderTree(
     halo: palette === "app",
   });
 
-  if (showTitle) {
-    out.push(
-      text(
-        "title",
-        { x: width / 2, y: L.titleBaseline, "text-anchor": "middle" },
-        chart.title,
-        { "font-weight": "bold" }
-      )
-    );
-  }
-  out.push(...axisTitles);
-
-  let fullHeight = height;
-  if (showLegend) {
-    const legend = drawLegend({
-      sketch,
-      text,
-      labels: chart.series,
-      labelWidths: measure(chart.series, sizes.legend),
-      x: width / 2,
-      y: height + 5,
-      maxWidth: width - 20,
-      fillStyle: chart.fill,
-      roughness: chart.roughness,
-      hachureAngle,
-      num,
-    });
-    if (legend.node) out.push(legend.node);
-    // The legend wraps to as many rows as it needs, below the chart
-    fullHeight = height + legend.height + 10;
-  }
-
-  return { width, height: fullHeight, nodes: out, slots };
+  return finish(slots, axisTitles, chart.series, chart.fill);
 }
 
 /**
@@ -457,6 +501,7 @@ export function renderChart(
       width: round(slot.width),
       top: round(slot.top),
       bottom: round(slot.bottom),
+      ...(slot.d === undefined ? {} : { d: slot.d }),
     })),
   };
 }

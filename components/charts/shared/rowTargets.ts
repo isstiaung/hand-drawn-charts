@@ -15,6 +15,8 @@ interface RowTargetOptions {
   seriesNames: string[];
   /** The chart draws running totals, so tooltips give the total so far too */
   cumulative: boolean;
+  /** A whole's parts: tooltips give each part's share of its whole */
+  parts: boolean;
   /** Raw pointer/focus events; lib/machines/tooltip.ts decides what they do */
   onTooltip: (event: TooltipEvent) => void;
 }
@@ -23,13 +25,18 @@ interface RowTargetOptions {
 export function describeValue(item: {
   value: number | null;
   total?: number | null;
+  share?: number;
 }): string {
   if (item.value === null) return "no value";
   const total =
     item.total !== undefined && item.total !== null
       ? ` (${formatValue(item.total)} so far)`
       : "";
-  return `${formatValue(item.value)}${total}`;
+  const share =
+    item.share !== undefined
+      ? ` (${formatValue(Math.round(item.share * 1000) / 10)}%)`
+      : "";
+  return `${formatValue(item.value)}${total}${share}`;
 }
 
 /**
@@ -43,24 +50,35 @@ export function addRowTargets({
   rows,
   seriesNames,
   cumulative,
+  parts,
   onTooltip,
 }: RowTargetOptions) {
   const layer = svgNode("g", { [EXPORT_EXCLUDE_ATTR]: "" });
   const totals = cumulative ? runningTotals(rows) : null;
+  // Each series is a whole: its parts' sum
+  const wholes = seriesNames.map((_, s) =>
+    rows.reduce((sum, row) => sum + Math.max(0, row.values[s] ?? 0), 0)
+  );
   slots.forEach((slot, i) => {
+    // A part with nothing to draw has no outline to hover
+    if (slot.d === "") return;
     const row = rows[i];
     const items = row.values.map((value, s) => ({
-      color: APP_SERIES_COLORS[s % APP_SERIES_COLORS.length],
+      // A part's colour is its row's; a series' its own
+      color: APP_SERIES_COLORS[(parts ? i : s) % APP_SERIES_COLORS.length],
       name: seriesNames[s] ?? `Series ${s + 1}`,
       value,
       ...(totals ? { total: totals[i].values[s] } : {}),
+      ...(parts && value !== null && wholes[s] > 0
+        ? { share: value / wholes[s] }
+        : {}),
     }));
     const height = slot.bottom - slot.top;
-    const target = svgNode("rect", {
-      x: slot.x,
-      y: slot.top,
-      width: slot.width,
-      height,
+    // A slice or a waffle's cells hover by their own outline
+    const target: SVGGeometryElement = svgNode(slot.d ? "path" : "rect", {
+      ...(slot.d
+        ? { d: slot.d }
+        : { x: slot.x, y: slot.top, width: slot.width, height }),
       fill: "transparent",
       class: "row-target",
       tabindex: 0,

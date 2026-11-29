@@ -9,6 +9,8 @@ const chartTypes: { value: ChartType; label: string }[] = [
   { value: "grouped-bar", label: "Grouped Bar" },
   { value: "stacked-bar", label: "Stacked Bar" },
   { value: "line", label: "Line" },
+  { value: "donut", label: "Donut" },
+  { value: "waffle", label: "Waffle" },
 ];
 
 export default function ChartTypeSelector() {
@@ -16,7 +18,7 @@ export default function ChartTypeSelector() {
   const setChartType = useChartStore((s) => s.setChartType);
   const horizontal = useChartStore(isHorizontal);
   const setHorizontal = useChartStore((s) => s.setHorizontal);
-  const isLine = chartType === "line";
+  const isBar = chartType === "grouped-bar" || chartType === "stacked-bar";
   const headingId = useId();
 
   return (
@@ -44,17 +46,17 @@ export default function ChartTypeSelector() {
         ))}
       </div>
       <label
-        className={`flex items-center gap-2 text-sm mt-1 ${isLine ? "opacity-50" : "cursor-pointer"}`}
+        className={`flex items-center gap-2 text-sm mt-1 ${isBar ? "cursor-pointer" : "opacity-50"}`}
         title={
-          isLine
-            ? "Line charts stay upright"
-            : "Lay the bars on their side, with row labels down the left"
+          isBar
+            ? "Lay the bars on their side, with row labels down the left"
+            : "Only bar charts can lie on their side"
         }
       >
         <input
           type="checkbox"
           checked={horizontal}
-          disabled={isLine}
+          disabled={!isBar}
           onChange={(e) => setHorizontal(e.target.checked)}
           className="accent-primary w-4 h-4"
         />

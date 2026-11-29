@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { isHorizontal } from "@/lib/snapshot";
+import { isPartChart } from "@/lib/types";
 import { useStorageStatus } from "@/lib/storage";
 import { useChartStore } from "@/lib/store";
 import ChartCanvas from "./ChartCanvas";
@@ -26,6 +27,7 @@ export default function ChartEditor() {
   // Each box titles the axis on its side: with bars on their side the rows
   // run down the left, so the left box names them (xLabel)
   const horizontal = useChartStore(isHorizontal);
+  const parts = useChartStore((s) => isPartChart(s.chartType));
   const left = horizontal
     ? { value: xLabel, onChange: setXLabel }
     : { value: yLabel, onChange: setYLabel };
@@ -140,26 +142,31 @@ export default function ChartEditor() {
             className="input w-full text-center text-lg font-bold"
           />
           <div className="flex items-stretch gap-2">
-            <div className="flex items-center justify-center w-8">
-              <DebouncedInput
-                value={left.value}
-                onChange={left.onChange}
-                placeholder="Y Axis"
-                aria-label="Y axis label"
-                className="input input-sm text-center origin-center -rotate-90 w-40"
-              />
-            </div>
+            {/* A donut or waffle has no axes to title */}
+            {!parts && (
+              <div className="flex items-center justify-center w-8">
+                <DebouncedInput
+                  value={left.value}
+                  onChange={left.onChange}
+                  placeholder="Y Axis"
+                  aria-label="Y axis label"
+                  className="input input-sm text-center origin-center -rotate-90 w-40"
+                />
+              </div>
+            )}
             <div className="flex-1">
               <ChartCanvas />
             </div>
           </div>
-          <DebouncedInput
-            value={bottom.value}
-            onChange={bottom.onChange}
-            placeholder="X Axis Label"
-            aria-label="X axis label"
-            className="input input-sm w-full text-center"
-          />
+          {!parts && (
+            <DebouncedInput
+              value={bottom.value}
+              onChange={bottom.onChange}
+              placeholder="X Axis Label"
+              aria-label="X axis label"
+              className="input input-sm w-full text-center"
+            />
+          )}
         </div>
 
         {/* Right sidebar - data */}

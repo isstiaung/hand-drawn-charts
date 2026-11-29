@@ -12,8 +12,20 @@ export interface ChartData {
   rows: DataRow[];
 }
 
-export const CHART_TYPES = ["grouped-bar", "stacked-bar", "line"] as const;
+export const CHART_TYPES = [
+  "grouped-bar",
+  "stacked-bar",
+  "line",
+  "donut",
+  "waffle",
+] as const;
 export type ChartType = (typeof CHART_TYPES)[number];
+
+/** Charts of a whole's parts: each row a part, each series a whole */
+export const PART_CHARTS = ["donut", "waffle"] as const;
+export type PartChartType = (typeof PART_CHARTS)[number];
+export const isPartChart = (chart: ChartType): chart is PartChartType =>
+  (PART_CHARTS as readonly string[]).includes(chart);
 
 export const FILL_STYLES = [
   "hachure",
@@ -75,6 +87,8 @@ export interface TooltipData {
     value: number | null;
     /** The running total so far, when the chart draws one */
     total?: number | null;
+    /** A part's share of its whole, 0 to 1 */
+    share?: number;
   }[];
 }
 
