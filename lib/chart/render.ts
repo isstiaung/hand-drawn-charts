@@ -165,9 +165,14 @@ function readOptions(opts: RenderOptions) {
 }
 
 /** A linear value axis: bars from zero, lines fitted to the data */
-function linearAxis(values: number[], zeroBaseline: boolean, unit: string) {
+function linearAxis(
+  values: number[],
+  zeroBaseline: boolean,
+  unit: string,
+  version: 1 | 2
+) {
   const yScale = scaleLinear().domain(
-    zeroBaseline ? paddedDomain(values) : fittedDomain(values)
+    zeroBaseline ? paddedDomain(values) : fittedDomain(values, version >= 2)
   );
   if (!zeroBaseline) {
     yScale.nice(Y_TICK_COUNT);
@@ -333,7 +338,7 @@ export function renderTree(
   const { yScale, yTicks, formatTick } =
     chart.scale === "log"
       ? logAxis(values, chart.unit)
-      : linearAxis(values, renderer.zeroBaseline, chart.unit);
+      : linearAxis(values, renderer.zeroBaseline, chart.unit, chart.version);
 
   const drawVertical = () => {
     // Widen the left margin to fit the y tick labels, so large numbers never

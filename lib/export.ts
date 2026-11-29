@@ -67,6 +67,12 @@ async function buildSvgMarkup(font: ChartFont): Promise<SvgMarkup> {
   background.setAttribute("fill", "white");
   clone.insertBefore(background, clone.firstChild);
 
+  // The embedded font travels with its credit and licence
+  clone.insertBefore(
+    document.createComment(` ${CHART_FONT_INFO[font].credit} `),
+    clone.firstChild
+  );
+
   const style = document.createElementNS(SVG_NS, "style");
   const fontUrl = await getFontDataUrl(font);
   const { family } = CHART_FONT_INFO[font];

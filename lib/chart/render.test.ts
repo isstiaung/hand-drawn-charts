@@ -11,8 +11,9 @@ const BLOG: RenderOptions = {
   fontSize: { tick: 10, category: 11, axisTitle: 13 },
 };
 
+// Version 2: version 1 plus the optional fields many of these tests use
 const def: ChartDef = {
-  v: 1,
+  v: 2,
   type: "sketch",
   chart: "grouped-bar",
   title: "Plan vs reality",
@@ -184,7 +185,30 @@ describe("renderChart", () => {
     expect(renderChart(unversioned, BLOG).body).toBe(
       renderChart(def, BLOG).body
     );
-    expect(() => renderChart({ ...def, v: 2 }, BLOG)).toThrow(/version 2/);
+    expect(renderChart({ ...def, v: 1 }, BLOG).body).toBe(
+      renderChart(def, BLOG).body
+    );
+    expect(() => renderChart({ ...def, v: 3 }, BLOG)).toThrow(/version 3/);
+  });
+
+  it("keeps version 1 to what it always meant: newer fields need v: 2", () => {
+    const v1 = { ...def, v: 1 };
+    const newer: [Partial<ChartDef>, RegExp][] = [
+      [{ horizontal: true }, /"horizontal"/],
+      [{ cumulative: true }, /"cumulative"/],
+      [{ target: { value: 5 } }, /"target"/],
+      [{ chart: "line", scale: "log" }, /"scale"/],
+      [{ notes: [{ row: 0, text: "x" }] }, /"notes"/],
+      [{ rows: [{ label: "a", values: [1, null] }] }, /null/],
+      [{ chart: "donut" }, /a donut/],
+    ];
+    for (const [extra, field] of newer) {
+      const d = { ...v1, ...extra } as ChartDef;
+      expect(() => renderChart(d, BLOG), JSON.stringify(extra)).toThrow(field);
+      expect(() => renderChart(d, BLOG)).toThrow(/needs "v": 2/);
+      // The same chart as version 2 draws
+      expect(() => renderChart({ ...d, v: 2 }, BLOG)).not.toThrow();
+    }
   });
 
   it("throws a clear error for anything it can't draw", () => {
@@ -769,6 +793,7 @@ describe("notes", () => {
 
 describe("donuts and waffles", () => {
   const rule: ChartDef = {
+    v: 2,
     chart: "waffle",
     series: ["Everyone"],
     rows: [
@@ -858,5 +883,123 @@ describe("donuts and waffles", () => {
     for (const chart of ["donut", "waffle"] as const) {
       expect(renderChart({ ...rule, chart }, BLOG).body).toMatchSnapshot(chart);
     }
+  });
+});
+
+describe("fixes from the adversarial review", () => {
+  const annot = (body: string) =>
+    [...body.matchAll(/<text ([^>]*)class="sk-annot"[^>]*>([^<]*)</g)].map(
+      (m) => ({
+        y: Number(m[1].match(/y="([^"]+)"/)![1]),
+        anchor: m[1].match(/text-anchor="([^"]+)"/)![1],
+      })
+    );
+  const lineY = (body: string, cls: string) =>
+    Number(
+      body.match(
+        new RegExp(`<path d="M[^ ]+ ([^ ]+) [^"]*" class="${cls}"`)
+      )![1]
+    );
+
+  // A line chart near zero, and a chart with too many rows for slanted labels
+  const nearZero: ChartDef = {
+    ...def,
+    v: 1,
+    chart: "line",
+    rows: [2, 40, 90].map((v, i) => ({ label: `r${i}`, values: [v, v] })),
+  };
+  const crowded: ChartDef = {
+    ...def,
+    v: 1,
+    rows: Array.from({ length: 24 }, (_, i) => ({
+      label: `Row number ${i}`,
+      values: [i, i + 1],
+    })),
+  };
+
+  it("draws version 1 exactly as it always has", () => {
+    // Its axis pads below zero, and every slanted label is written
+    expect(ticks(renderChart(nearZero, BLOG).body)[0]).toBe("-20");
+    const cats = (body: string) => (body.match(/class="sk-cat"/g) ?? []).length;
+    expect(cats(renderChart(crowded, BLOG).body)).toBe(24);
+    expect(renderChart(nearZero, BLOG).body).toMatchSnapshot("v1 near zero");
+    expect(renderChart(crowded, BLOG).body).toMatchSnapshot("v1 crowded");
+    // Version 2 mends both
+    expect(ticks(renderChart({ ...nearZero, v: 2 }, BLOG).body)[0]).toBe("0");
+    expect(cats(renderChart({ ...crowded, v: 2 }, BLOG).body)).toBeLessThan(24);
+  });
+
+  it("thins crowded row labels on horizontal bars", () => {
+    const { body } = renderChart(
+      {
+        ...crowded,
+        v: 2,
+        horizontal: true,
+        rows: [...crowded.rows, ...crowded.rows],
+      },
+      BLOG
+    );
+    const ys = [
+      ...body.matchAll(/<text [^>]*y="([^"]+)"[^>]*class="sk-cat"/g),
+    ].map((m) => Number(m[1]));
+    expect(ys.length).toBeLessThan(48);
+    for (let i = 1; i < ys.length; i++) {
+      expect(ys[i] - ys[i - 1]).toBeGreaterThanOrEqual(11);
+    }
+  });
+
+  it("keeps a horizontal target's label inside the drawing, with no title", () => {
+    const { body } = renderChart(
+      {
+        ...def,
+        horizontal: true,
+        target: { value: 29, label: "Goal for the whole year" },
+      },
+      { ...BLOG, width: 480 }
+    );
+    const [label] = annot(body);
+    // Its top is below the drawing's top edge, and it ends at the line
+    expect(label.y - 13).toBeGreaterThanOrEqual(0);
+    expect(label.anchor).toBe("end");
+  });
+
+  it("puts a target's label below a stack that passes it", () => {
+    const stacked: ChartDef = {
+      ...def,
+      chart: "stacked-bar",
+      rows: [{ label: "a", values: [30, 30] }],
+      target: { value: 50, label: "Goal" },
+    };
+    const { body } = renderChart(stacked, BLOG);
+    expect(annot(body)[0].y).toBeGreaterThan(lineY(body, "sk-target"));
+  });
+
+  it("never sets a target's label down on the axis", () => {
+    const { body } = renderChart(
+      {
+        ...def,
+        rows: [100, 200, 400].map((v, i) => ({
+          label: `r${i}`,
+          values: [v, v],
+        })),
+        target: { value: 5, label: "Minimum" },
+      },
+      BLOG
+    );
+    expect(annot(body)[0].y).toBeLessThan(lineY(body, "sk-target"));
+  });
+
+  it("refuses log values too small to take a log of", () => {
+    expect(() =>
+      renderChart(
+        {
+          ...def,
+          chart: "line",
+          scale: "log",
+          rows: [{ label: "a", values: [1e-323, 1] }],
+        },
+        BLOG
+      )
+    ).toThrow(/at least 1e-300/);
   });
 });

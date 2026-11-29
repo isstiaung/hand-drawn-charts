@@ -52,8 +52,12 @@ function fitLabels(
       widest = Math.max(widest, w);
       return label;
     }
-    // By code point, so an emoji is never cut in half
-    const chars = Array.from(label);
+    // By grapheme where the platform can, so no emoji (even a family or a
+    // flag, several code points) is cut in half; else by code point
+    const chars =
+      typeof Intl !== "undefined" && "Segmenter" in Intl
+        ? Array.from(new Intl.Segmenter().segment(label), (g) => g.segment)
+        : Array.from(label);
     const keep = Math.max(1, Math.floor((chars.length * maxWidth) / w) - 1);
     widest = maxWidth;
     return `${chars.slice(0, keep).join("")}…`;
@@ -96,11 +100,15 @@ export function drawHorizontal(o: HorizontalOptions): {
   const tickLabels = ticks.map(formatTick);
   const lastLabel = o.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
   const right = Math.max(L.right, Math.ceil(lastLabel / 2 + 2));
+  // A labelled target writes its label above the plot: without a title
+  // band there, make room for it
+  const targetLabel = chart.target?.label ? sizes.annotation + 10 : 0;
+  const top = Math.max(L.top, targetLabel);
   const plot: Plot = {
     left,
-    top: L.top,
+    top,
     width: width - left - right,
-    height: height - L.top - L.bottom,
+    height: height - top - L.bottom,
   };
   // Written so NaN fails too
   if (!(plot.width > 0 && plot.height > 0)) {
@@ -143,9 +151,23 @@ export function drawHorizontal(o: HorizontalOptions): {
     );
   }
 
-  // Row labels and ticks down the left
+  // Row labels and ticks down the left; rows closer than a line of text
+  // would overlap, so then only every few rows gets a label
   const centers = indices.map((i) => (band(i) ?? 0) + band.bandwidth() / 2);
+  const labelEvery = Math.max(
+    1,
+    Math.ceil((sizes.category * 1.2) / Math.max(band.step(), 1e-9))
+  );
   centers.forEach((y, i) => {
+    const tick = sketch.line(`y-tick-${i}`, plot.left - 5, y, plot.left, y, {
+      roughness: 0.5,
+      stroke: "ink",
+      strokeWidth: 1,
+    });
+    if (i % labelEvery !== 0) {
+      out.push(tick);
+      return;
+    }
     out.push(
       text(
         "category",
@@ -156,11 +178,7 @@ export function drawHorizontal(o: HorizontalOptions): {
         },
         fitted.labels[i]
       ),
-      sketch.line(`y-tick-${i}`, plot.left - 5, y, plot.left, y, {
-        roughness: 0.5,
-        stroke: "ink",
-        strokeWidth: 1,
-      })
+      tick
     );
   });
 
@@ -192,6 +210,7 @@ export function drawHorizontal(o: HorizontalOptions): {
     centers,
     horizontal: true,
     fontSize: sizes.annotation,
+    width,
   });
 
   // roughjs bows and jitters an edge in proportion to its length, which a

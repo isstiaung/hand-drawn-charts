@@ -1,4 +1,4 @@
-import type { ChartDef } from "./chart/def";
+import { MIN_LOG_VALUE, type ChartDef } from "./chart/def";
 import {
   CHART_FONTS,
   CHART_TYPES,
@@ -43,8 +43,8 @@ export function logBlocker(
   if (chart.chartType !== "line") return "Log scale is for line charts.";
   const values = chart.rows.flatMap((r) => r.values);
   if (
-    values.some((v) => v !== null && v <= 0) ||
-    (chart.target && chart.target.value <= 0)
+    values.some((v) => v !== null && v < MIN_LOG_VALUE) ||
+    (chart.target && chart.target.value < MIN_LOG_VALUE)
   ) {
     return "Log scale needs every value above 0.";
   }

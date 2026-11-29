@@ -6,8 +6,54 @@ import {
   type FillStyle,
 } from "../types";
 
-/** The definition format's version; bump it when a change would break readers. */
-export const CHART_DEF_VERSION = 1;
+/**
+ * The newest definition version this renderer reads.
+ *
+ * - Version 1 draws exactly as it always has, byte for byte.
+ * - Version 2 adds optional fields an older renderer would skip without a
+ *   word (horizontal, cumulative, target, scale, notes, null values, donut
+ *   and waffle), so a definition using any of them must say v: 2 and an
+ *   older renderer refuses it rather than drawing the wrong chart. Its
+ *   layout also mends two things: a line's axis no longer pads across zero
+ *   when the data stays on one side, and slanted labels too crowded to read
+ *   are thinned.
+ *
+ * Bump it whenever a change would alter how an existing definition draws.
+ */
+export const CHART_DEF_VERSION = 2;
+
+/** What a version 2 definition uses that version 1 lacks, if anything */
+export function version2Features(def: {
+  chart?: unknown;
+  horizontal?: unknown;
+  cumulative?: unknown;
+  target?: unknown;
+  scale?: unknown;
+  notes?: unknown;
+  rows?: unknown;
+}): string[] {
+  const used: string[] = [];
+  if (def.chart === "donut" || def.chart === "waffle")
+    used.push(`a ${def.chart}`);
+  if (def.horizontal === true) used.push('"horizontal"');
+  if (def.cumulative === true) used.push('"cumulative"');
+  if (def.target !== undefined) used.push('"target"');
+  if (def.scale !== undefined && def.scale !== "linear") used.push('"scale"');
+  if (Array.isArray(def.notes) && def.notes.length > 0) used.push('"notes"');
+  const rows = Array.isArray(def.rows) ? def.rows : [];
+  if (
+    rows.some(
+      (r) =>
+        r &&
+        typeof r === "object" &&
+        Array.isArray((r as { values?: unknown }).values) &&
+        (r as { values: unknown[] }).values.includes(null)
+    )
+  ) {
+    used.push("empty (null) values");
+  }
+  return used;
+}
 
 /**
  * A chart as data: what "Copy for Blog" writes, and what renderChart reads.
@@ -61,8 +107,13 @@ export interface ChartDef {
 /** Beyond this, padded axes overflow; the editor clamps to it too. */
 export const MAX_VALUE = 1e15;
 
+/** The smallest value a log axis takes: far smaller, its ends underflow */
+export const MIN_LOG_VALUE = 1e-300;
+
 /** A validated definition, with every default filled in. */
 export interface Chart {
+  /** 1 draws exactly as version 1 always has; 2 adds its layout fixes */
+  version: 1 | 2;
   chart: ChartType;
   horizontal: boolean;
   title: string;
@@ -155,11 +206,17 @@ export function readChartDef(input: unknown): Chart {
   }
   const def = input as Record<string, unknown>;
 
-  const v = def.v ?? CHART_DEF_VERSION;
-  if (v !== CHART_DEF_VERSION) {
+  const v: unknown = def.v ?? 1;
+  if (v !== 1 && v !== 2) {
     fail(
-      `version ${JSON.stringify(v)} isn't supported (this renderer reads version ${CHART_DEF_VERSION})`
+      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 and 2)`
     );
+  }
+  // Version 1 stays what it always meant: a reader that only knows it must
+  // never be handed a chart it would draw wrongly
+  if (v === 1) {
+    const used = version2Features(def);
+    if (used.length) fail(`${used.join(", ")} needs "v": 2`);
   }
   if (def.type !== undefined && def.type !== "sketch") {
     fail(`type ${JSON.stringify(def.type)} isn't "sketch"`);
@@ -254,13 +311,19 @@ export function readChartDef(input: unknown): Chart {
             `a "log" scale needs values above 0, and row ${i + 1} value ${j + 1} is ${value}`
           );
         }
+        // Far smaller, the axis's rounded-out end underflows to 0
+        if (value !== null && value < MIN_LOG_VALUE) {
+          fail(
+            `a "log" scale needs values of at least ${MIN_LOG_VALUE}, and row ${i + 1} value ${j + 1} is ${value}`
+          );
+        }
       })
     );
-    if (target && target.value <= 0) {
+    if (target && target.value < MIN_LOG_VALUE) {
       fail('a "log" scale needs a target above 0');
     }
     notes.forEach((note, i) => {
-      if (note.value !== null && note.value <= 0) {
+      if (note.value !== null && note.value < MIN_LOG_VALUE) {
         fail(`a "log" scale needs note ${i + 1}'s value above 0`);
       }
     });
@@ -298,6 +361,7 @@ export function readChartDef(input: unknown): Chart {
   }
 
   return {
+    version: v,
     chart: chart as ChartType,
     horizontal,
     title: text(def.title, "title"),

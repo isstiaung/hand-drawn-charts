@@ -50,9 +50,18 @@ So:
   and commit `lib-dist/render-chart.mjs` with it. `lib/chart/bundle.test.ts`
   fails while the bundle is stale.
 - The public surface is `renderChart(def, opts) → { width, height, body,
-  slots }` and the definition format in `lib/chart/def.ts`. A change that
-  would break an existing definition bumps `CHART_DEF_VERSION` and needs the
-  blog's side updated too; tell the maintainer.
+  slots }` and the definition format in `lib/chart/def.ts`.
+- **Versions keep old figures exact.** A definition says which version it
+  is (`v`, missing means 1), and every version draws exactly as it did when
+  it shipped. Version 1 is frozen; version 2 adds horizontal bars, targets,
+  running totals, log scales, notes, empty cells, donuts and waffles, and two
+  layout fixes. A version 1 definition using a newer field is refused, so an
+  older renderer, which would skip that field, is never handed it.
+- So any change that would draw an existing definition differently, even as
+  a fix, goes behind a new `CHART_DEF_VERSION` (pass `chart.version` to it,
+  as `fittedDomain` and the slanted-label thinning do). The editor and Copy
+  for Blog use the newest. The blog's side needs the new bundle: tell the
+  maintainer.
 - The editor must look the same unless a change means it to: the layout
   constants are formulas of the font sizes that reproduce the editor's old
   numbers exactly. The snapshots in `lib/chart/__snapshots__` cover the

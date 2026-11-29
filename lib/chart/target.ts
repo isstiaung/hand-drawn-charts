@@ -1,5 +1,6 @@
 import type { ScaleContinuousNumeric } from "d3-scale";
 import type { Chart } from "./def";
+import { present, stackTotals } from "./scales";
 import type { Plot } from "./renderers/types";
 import type { Sketch } from "./sketch";
 import type { MakeText } from "./text";
@@ -48,6 +49,8 @@ interface TargetOptions {
   horizontal: boolean;
   /** The annotation size, to set a label below its line */
   fontSize: number;
+  /** The drawing's width, to keep a label inside it */
+  width: number;
 }
 
 /**
@@ -63,19 +66,31 @@ export function drawTarget(o: TargetOptions) {
   const bottom = plot.top + plot.height;
   // A label sits above its line unless the last row's data reaches past
   // the target there, in which case it goes below, out of the data's way
+  // A stack reaches as far as its total
   const last = chart.rows[chart.rows.length - 1].values;
-  const below = last.some((v) => v !== null && v >= t.value);
+  const reach =
+    chart.chart === "stacked-bar"
+      ? stackTotals(last)[0]
+      : Math.max(-Infinity, ...present(last));
+  const below = reach >= t.value;
+  // ...but never down onto the axis and its labels
   const labelY = (y: number) =>
-    below ? y + o.fontSize + 6 : y - (t.as === "pace" ? 8 : 6);
+    below && y + o.fontSize + 6 <= bottom - 2
+      ? y + o.fontSize + 6
+      : y - (t.as === "pace" ? 8 : 6);
 
   if (t.as === "level" && o.horizontal) {
     const x = valueScale(t.value);
     out.push(sketch.line("target", x, plot.top, x, bottom, LINE));
     if (t.label) {
+      // Centred over its line, unless that would run past an edge
+      const half = (Array.from(t.label).length * o.fontSize * 0.6) / 2;
+      const anchor =
+        x + half > o.width - 2 ? "end" : x - half < 2 ? "start" : "middle";
       out.push(
         text(
           "annotation",
-          { x, y: plot.top - 6, "text-anchor": "middle" },
+          { x, y: plot.top - 6, "text-anchor": anchor },
           t.label
         )
       );

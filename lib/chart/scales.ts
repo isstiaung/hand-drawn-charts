@@ -15,11 +15,16 @@ export function paddedDomain(values: number[]): [number, number] {
  * Y domain fitted to the data's own range with headroom, for line charts,
  * where forcing a zero baseline would flatten series like 980–1000.
  */
-export function fittedDomain(values: number[]): [number, number] {
+export function fittedDomain(
+  values: number[],
+  /** Version 2: headroom doesn't take the axis across zero (def.ts) */
+  stopAtZero = true
+): [number, number] {
   const lo = min(values);
   const hi = max(values);
   if (lo === undefined || hi === undefined) return [0, 10];
   const pad = lo === hi ? Math.abs(lo) * 0.1 || 1 : (hi - lo) * 0.1;
+  if (!stopAtZero) return [lo - pad, hi + pad];
   // Headroom never takes the axis across zero when the data doesn't cross it
   return [
     lo >= 0 && hi > 0 ? Math.max(0, lo - pad) : lo - pad,

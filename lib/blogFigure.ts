@@ -10,6 +10,10 @@ import type { ChartSnapshot } from "./types";
  * with lib-dist/render-chart.mjs, in its own colours and fonts.
  */
 export type BlogFigure = ChartDef & {
+  /**
+   * The version the editor draws with, so the blog lays the figure out the
+   * same; a renderer too old for it refuses it rather than misdrawing it
+   */
   v: typeof CHART_DEF_VERSION;
   type: "sketch";
   title: string;
