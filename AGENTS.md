@@ -55,8 +55,10 @@ So:
   is (`v`, missing means 1), and every version draws exactly as it did when
   it shipped. Version 1 is frozen; version 2 adds horizontal bars, targets,
   running totals, log scales, notes, empty cells, donuts and waffles, and two
-  layout fixes. A version 1 definition using a newer field is refused, so an
-  older renderer, which would skip that field, is never handed it.
+  layout fixes; version 3 adds `unitBefore` and draws more like a hand (the
+  list is at `CHART_DEF_VERSION`). A definition using a field newer than its
+  version is refused, so an older renderer, which would skip that field, is
+  never handed it.
 - So any change that would draw an existing definition differently, even as
   a fix, goes behind a new `CHART_DEF_VERSION` (pass `chart.version` to it,
   as `fittedDomain` and the slanted-label thinning do). The editor and Copy

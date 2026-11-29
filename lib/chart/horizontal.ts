@@ -39,6 +39,28 @@ interface HorizontalOptions {
 /** Row labels may take up to this share of the width; longer ones are cut */
 const MAX_LABEL_SHARE = 0.4;
 
+/** Row names get no smaller than this; closer rows than it fits are thinned */
+const MIN_ROW_LABEL = 8;
+
+/**
+ * The size row names are written at (version 3): the category size, or
+ * smaller where rows are closer than a line of it, so every row is named
+ */
+export function rowLabelSize(size: number, step: number): number {
+  const fits = Math.floor((step / 1.2) * 2) / 2;
+  return Math.min(size, Math.max(MIN_ROW_LABEL, fits));
+}
+
+/**
+ * A text's letters: by grapheme where the platform can, so no emoji (even
+ * a family or a flag, several code points) is cut in half; else by code point
+ */
+export function graphemes(text: string): string[] {
+  return typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? Array.from(new Intl.Segmenter().segment(text), (g) => g.segment)
+    : Array.from(text);
+}
+
 /** Cuts labels wider than `maxWidth` down to about that, ending in "…" */
 export function fitLabels(
   labels: string[],
@@ -52,12 +74,7 @@ export function fitLabels(
       widest = Math.max(widest, w);
       return label;
     }
-    // By grapheme where the platform can, so no emoji (even a family or a
-    // flag, several code points) is cut in half; else by code point
-    const chars =
-      typeof Intl !== "undefined" && "Segmenter" in Intl
-        ? Array.from(new Intl.Segmenter().segment(label), (g) => g.segment)
-        : Array.from(label);
+    const chars = graphemes(label);
     const keep = Math.max(1, Math.floor((chars.length * maxWidth) / w) - 1);
     widest = maxWidth;
     return `${chars.slice(0, keep).join("")}…`;
@@ -87,11 +104,23 @@ export function drawHorizontal(o: HorizontalOptions): {
   const { chart, width, height, layout: L, sizes, sketch, text, out } = o;
   const { valueScale, ticks, formatTick } = o;
 
+  // A labelled target writes its label above the plot: without a title
+  // band there, make room for it
+  const targetLabel = chart.target?.label ? sizes.annotation + 10 : 0;
+  const top = Math.max(L.top, targetLabel);
+  // Version 3 names every row, in smaller letters where rows are close
+  const rowSize =
+    chart.version >= 3
+      ? rowLabelSize(
+          sizes.category,
+          (height - top - L.bottom) / (chart.rows.length + 0.3)
+        )
+      : sizes.category;
   const fitted = fitLabels(
     chart.rows.map((r) => r.label),
     o.measure(
       chart.rows.map((r) => r.label),
-      sizes.category
+      rowSize
     ),
     width * MAX_LABEL_SHARE
   );
@@ -100,10 +129,6 @@ export function drawHorizontal(o: HorizontalOptions): {
   const tickLabels = ticks.map(formatTick);
   const lastLabel = o.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
   const right = Math.max(L.right, Math.ceil(lastLabel / 2 + 2));
-  // A labelled target writes its label above the plot: without a title
-  // band there, make room for it
-  const targetLabel = chart.target?.label ? sizes.annotation + 10 : 0;
-  const top = Math.max(L.top, targetLabel);
   const plot: Plot = {
     left,
     top,
@@ -156,7 +181,7 @@ export function drawHorizontal(o: HorizontalOptions): {
   const centers = indices.map((i) => (band(i) ?? 0) + band.bandwidth() / 2);
   const labelEvery = Math.max(
     1,
-    Math.ceil((sizes.category * 1.2) / Math.max(band.step(), 1e-9))
+    Math.ceil((rowSize * 1.2) / Math.max(band.step(), 1e-9))
   );
   centers.forEach((y, i) => {
     const tick = sketch.line(`y-tick-${i}`, plot.left - 5, y, plot.left, y, {
@@ -173,10 +198,11 @@ export function drawHorizontal(o: HorizontalOptions): {
         "category",
         {
           x: plot.left - L.spacing.tickGap,
-          y: y + Math.round(sizes.category * 0.3),
+          y: y + Math.round(rowSize * 0.3),
           "text-anchor": "end",
         },
-        fitted.labels[i]
+        fitted.labels[i],
+        rowSize === sizes.category ? {} : { "font-size": rowSize }
       ),
       tick
     );

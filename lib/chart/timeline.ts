@@ -1,17 +1,20 @@
 import { scaleLinear } from "d3-scale";
 import type { Chart } from "./def";
-import { tickFormatter } from "./format";
+import { format, precisionFixed } from "d3-format";
+import { affix, tickFormatter, type Unit } from "./format";
 import { seriesInk } from "./paint";
 import type { Plot, Spacing } from "./renderers/types";
 import type { Sketch } from "./sketch";
 import { drawTarget } from "./target";
 import type { FontSizes, MakeText } from "./text";
-import { fitLabels } from "./horizontal";
+import { fitLabels, graphemes, rowLabelSize } from "./horizontal";
 import { tickable } from "./scales";
 import { el, type SvgElement } from "./tree";
 
 interface TimelineOptions {
   chart: Chart;
+  /** The unit, as the version writes it */
+  unit: Unit;
   width: number;
   height: number;
   layout: {
@@ -43,6 +46,10 @@ interface Span {
 const TICKS = 6;
 /** Lane names may take up to this share of the width */
 const MAX_LANE_SHARE = 0.3;
+/** ...and from version 3, as much as sideways bars' names */
+const MAX_LANE_SHARE_V3 = 0.4;
+/** A name cut shorter than this many letters says nothing: version 3 drops it */
+const MIN_NAME = 3;
 
 /**
  * Each row's span. With one value column a row ends at its value and
@@ -96,9 +103,46 @@ export function drawTimeline(o: TimelineOptions) {
     if (!lanes.includes(track)) lanes.push(track);
   }
   const named = lanes.some((t) => t !== "");
+  const v3 = chart.version >= 3;
+  const laneOf = (row: number) => lanes.indexOf(chart.rows[row].track ?? "");
+
+  // Version 3 gives spans that overlap in time rows of their own within
+  // their lane, each in the first row it fits; earlier ones overprinted
+  const subRow = new Map<number, number>();
+  const packed: Span[][][] = lanes.map(() => [[]]);
+  for (const span of spans) {
+    const rows = packed[laneOf(span.row)];
+    let r = v3
+      ? rows.findIndex((row) =>
+          row.every((s) => s.to <= span.from || s.from >= span.to)
+        )
+      : 0;
+    if (r < 0) r = rows.push([]) - 1;
+    rows[r].push(span);
+    subRow.set(span.row, r);
+  }
+  const rowsIn = packed.map((rows) => rows.length);
+  // Where each lane starts, counting rows from the top
+  const laneStart = rowsIn.map((_, i) =>
+    rowsIn.slice(0, i).reduce((a, b) => a + b, 0)
+  );
+  const totalRows = laneStart[lanes.length - 1] + rowsIn[lanes.length - 1];
+
+  const top = Math.max(L.top, chart.target?.label ? sizes.annotation + 10 : 0);
+  // Version 3 names every lane, in smaller letters where lanes are close
+  const laneSize = v3
+    ? rowLabelSize(
+        sizes.category,
+        ((height - top - L.bottom) / totalRows) * Math.min(...rowsIn)
+      )
+    : sizes.category;
   // Long lane names are cut to fit their share of the width
   const fittedLanes = named
-    ? fitLabels(lanes, o.measure(lanes, sizes.category), width * MAX_LANE_SHARE)
+    ? fitLabels(
+        lanes,
+        o.measure(lanes, laneSize),
+        width * (v3 ? MAX_LANE_SHARE_V3 : MAX_LANE_SHARE)
+      )
     : { labels: lanes, width: 0 };
   const laneLabelWidth = fittedLanes.width;
 
@@ -115,16 +159,25 @@ export function drawTimeline(o: TimelineOptions) {
     .domain(tickable([lo, hi]))
     .nice(TICKS);
   // Whole numbers from 1000 to 3000 at every end are years: ticks on whole
-  // years only, written "2016", not "2,016" (or "2,016.5")
+  // years only, written "2016", not "2,016" (or "2,016.5"). Version 3 takes
+  // any ends in that range as years, mid-year ones too ("2014.5")
   const years =
     ends.length > 0 &&
-    ends.every((t) => Number.isInteger(t) && t >= 1000 && t <= 3000);
+    ends.every(
+      (t) =>
+        (chart.version >= 3 || Number.isInteger(t)) && t >= 1000 && t <= 3000
+    );
   const allTicks = scale.ticks(TICKS);
   const wholeTicks = allTicks.filter((t) => Number.isInteger(t));
   const ticks = years && wholeTicks.length >= 2 ? wholeTicks : allTicks;
-  const formatTick = years
-    ? (t: number) => `${t}${chart.unit}`
-    : tickFormatter(scale, TICKS, chart.unit);
+  const yearFormat = format(
+    `.${ticks.length > 1 ? precisionFixed(Math.abs(ticks[1] - ticks[0])) : 0}f`
+  );
+  const formatTick = !years
+    ? tickFormatter(scale, TICKS, o.unit)
+    : chart.version >= 3
+      ? (t: number) => affix(o.unit)(yearFormat(t))
+      : (t: number) => `${t}${chart.unit}`;
   const tickLabels = ticks.map(formatTick);
   const lastLabel = o.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
   const firstLabel = o.measure(tickLabels.slice(0, 1), sizes.tick)[0] ?? 0;
@@ -136,7 +189,6 @@ export function drawTimeline(o: TimelineOptions) {
     )
   );
   const right = Math.max(L.right, Math.ceil(lastLabel / 2 + 2));
-  const top = Math.max(L.top, chart.target?.label ? sizes.annotation + 10 : 0);
   const plot: Plot = {
     left,
     top,
@@ -173,14 +225,14 @@ export function drawTimeline(o: TimelineOptions) {
     );
   });
 
-  const laneHeight = plot.height / lanes.length;
-  const barHeight = Math.min(laneHeight * 0.62, sizes.category * 3.2);
-  const laneOf = (row: number) => lanes.indexOf(chart.rows[row].track ?? "");
+  // Each lane is as many rows tall as it has (one, before version 3)
+  const unit = plot.height / totalRows;
+  const barHeight = Math.min(unit * 0.62, sizes.category * 3.2);
   if (named) {
     // Lanes closer than a line of text get every few named
     const laneEvery = Math.max(
       1,
-      Math.ceil((sizes.category * 1.2) / laneHeight)
+      Math.ceil((laneSize * 1.2) / (unit * Math.min(...rowsIn)))
     );
     fittedLanes.labels.forEach((lane, i) => {
       // Rows with no track share an unnamed lane
@@ -192,11 +244,12 @@ export function drawTimeline(o: TimelineOptions) {
             x: plot.left - L.spacing.tickGap,
             y:
               plot.top +
-              laneHeight * (i + 0.5) +
-              Math.round(sizes.category * 0.3),
+              unit * (laneStart[i] + rowsIn[i] / 2) +
+              Math.round(laneSize * 0.3),
             "text-anchor": "end",
           },
-          lane
+          lane,
+          laneSize === sizes.category ? {} : { "font-size": laneSize }
         )
       );
     });
@@ -215,6 +268,31 @@ export function drawTimeline(o: TimelineOptions) {
     width,
   });
 
+  // Where a span is drawn: a sliver, at least, for one of no length
+  const extent = (span: Span) => {
+    const x0 = scale(span.from);
+    return {
+      x: scale(span.to) - x0 < 6 ? x0 - 3 : x0,
+      w: Math.max(scale(span.to) - x0, 6),
+    };
+  };
+  // What's taken along each lane's row, for names written beside a span
+  const taken = new Map<string, [number, number][]>();
+  const rowKey = (span: Span) => `${laneOf(span.row)}-${subRow.get(span.row)}`;
+  for (const span of spans) {
+    const { x, w } = extent(span);
+    const key = rowKey(span);
+    taken.set(key, [...(taken.get(key) ?? []), [x, x + w]]);
+  }
+  const halo: Record<string, string | number> = o.halo
+    ? {
+        stroke: "white",
+        "stroke-width": 4,
+        "stroke-linejoin": "round",
+        "paint-order": "stroke",
+      }
+    : {};
+
   // Spans, coloured by their place in their lane, so neighbours differ
   const counts: number[] = lanes.map(() => 0);
   const bars: SvgElement[] = [];
@@ -229,11 +307,11 @@ export function drawTimeline(o: TimelineOptions) {
   for (const span of spans) {
     const lane = laneOf(span.row);
     const index = counts[lane]++;
-    const x0 = scale(span.from);
-    // A span of no length still shows, as a sliver
-    const w = Math.max(scale(span.to) - x0, 6);
-    const x = scale(span.to) - x0 < 6 ? x0 - 3 : x0;
-    const y = plot.top + laneHeight * (lane + 0.5) - barHeight / 2;
+    const { x, w } = extent(span);
+    const y =
+      plot.top +
+      unit * (laneStart[lane] + (subRow.get(span.row) ?? 0) + 0.5) -
+      barHeight / 2;
     bars.push(
       sketch.rectangle(`span-${span.row}`, x, y, w, barHeight, {
         fill: seriesInk(index),
@@ -253,38 +331,59 @@ export function drawTimeline(o: TimelineOptions) {
       bottom: y + barHeight,
     };
 
-    // Its name inside, cut to fit; too narrow for even a letter, none
     const label = chart.rows[span.row].label;
-    if (label) {
-      const room = w - 10;
-      const full = o.measure([label], sizes.category)[0];
+    if (!label) continue;
+    const room = w - 10;
+    const full = o.measure([label], sizes.category)[0];
+    const baseline = y + barHeight / 2 + Math.round(sizes.category * 0.35);
+    const name = (at: number, anchor: string, shown: string) =>
+      names.push(
+        text(
+          "category",
+          { x: at, y: baseline, "text-anchor": anchor },
+          shown,
+          halo
+        )
+      );
+    if (!v3) {
+      // Its name inside, cut to fit; too narrow for even a letter, none
       const chars = Array.from(label);
       const keep =
         full <= room
           ? chars.length
           : Math.floor((chars.length * room) / full) - 1;
       if (keep >= 1) {
-        names.push(
-          text(
-            "category",
-            {
-              x: x + w / 2,
-              y: y + barHeight / 2 + Math.round(sizes.category * 0.35),
-              "text-anchor": "middle",
-            },
-            keep >= chars.length ? label : `${chars.slice(0, keep).join("")}…`,
-            o.halo
-              ? {
-                  stroke: "white",
-                  "stroke-width": 4,
-                  "stroke-linejoin": "round",
-                  "paint-order": "stroke",
-                }
-              : {}
-          )
+        name(
+          x + w / 2,
+          "middle",
+          keep >= chars.length ? label : `${chars.slice(0, keep).join("")}…`
         );
       }
+      continue;
     }
+    // Version 3: inside if it fits; else beside the span, where its row is
+    // free; else cut inside, unless that leaves too little to read
+    if (full <= room) {
+      name(x + w / 2, "middle", label);
+      continue;
+    }
+    const row = taken.get(rowKey(span)) ?? [];
+    const free = (a: number, b: number) =>
+      a >= plot.left &&
+      b <= plot.left + plot.width &&
+      row.every(([c, d]) => d <= a || c >= b);
+    if (free(x + w + 2, x + w + 6 + full + 4)) {
+      row.push([x + w + 2, x + w + 6 + full + 4]);
+      name(x + w + 6, "start", label);
+      continue;
+    }
+    if (free(x - 6 - full - 4, x - 2)) {
+      row.push([x - 6 - full - 4, x - 2]);
+      name(x - 6, "end", label);
+      continue;
+    }
+    const cut = fitLabels([label], [full], room).labels[0];
+    if (graphemes(cut).length - 1 >= MIN_NAME) name(x + w / 2, "middle", cut);
   }
   out.push(el("g", { class: "sk-band" }, bars), ...names);
 
