@@ -247,3 +247,67 @@ export async function hydrateLibrary() {
   });
   useChartStore.setState({ libraryId: entry.id });
 }
+
+/** What a My Charts backup file says it is */
+export const BACKUP_KIND = "hand-drawn-charts/my-charts";
+const BACKUP_VERSION = 1;
+
+/**
+ * Every chart in My Charts as a backup file's text: the durable copy, since
+ * the list itself lives only in this browser (Safari, for one, may clear a
+ * site's storage after a week away).
+ */
+export function backupJson(): string {
+  saveOpenChart();
+  const backup = {
+    kind: BACKUP_KIND,
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    charts: latest(),
+  };
+  return `${JSON.stringify(backup, null, 2)}\n`;
+}
+
+/**
+ * Adds a backup's charts to My Charts. Nothing is overwritten or deleted:
+ * a chart already here (the same chart, by value) is skipped, and one whose
+ * id clashes with a different chart gets a new id. Like a shared link, a
+ * restore may go past the limit: the person chose these charts. Throws a
+ * clear Error for a file it can't read.
+ */
+export function restoreBackup(text: string): {
+  added: number;
+  already: number;
+} {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("That file isn't a My Charts backup (it isn't JSON).");
+  }
+  const backup = (parsed ?? {}) as Record<string, unknown>;
+  if (backup.kind !== BACKUP_KIND || !Array.isArray(backup.charts)) {
+    throw new Error("That file isn't a My Charts backup.");
+  }
+  if (typeof backup.version !== "number" || backup.version > BACKUP_VERSION) {
+    throw new Error(
+      "That backup is from a newer Hand Drawn Charts: reload the page and try again."
+    );
+  }
+  const merged = [...latest()];
+  const ids = new Set(merged.map((c) => c.id));
+  let added = 0;
+  let already = 0;
+  for (const entry of readCharts(backup.charts)) {
+    if (merged.some((c) => same(c.chart, entry.chart))) {
+      already++;
+      continue;
+    }
+    const id = ids.has(entry.id) ? newId() : entry.id;
+    ids.add(id);
+    merged.push({ ...entry, id });
+    added++;
+  }
+  if (added) useLibrary.setState({ charts: merged });
+  return { added, already };
+}

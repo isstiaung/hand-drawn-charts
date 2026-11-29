@@ -1,3 +1,4 @@
+import { restoreIdle, restoreMessage, restoreTransition } from "./restoreFlow";
 import { describe, it, expect } from "vitest";
 import { copyTransition, type CopyState } from "./copyFlow";
 import { groupEdit } from "./editGroups";
@@ -165,5 +166,64 @@ describe("edit groups", () => {
     const first = groupEdit(null, null, 0, 1000);
     expect(first).toEqual({ group: null, record: true });
     expect(groupEdit(first.group, null, 1, 1000).record).toBe(true);
+  });
+});
+
+describe("restore (a My Charts backup)", () => {
+  const reading = restoreTransition(restoreIdle, {
+    type: "START",
+    id: 1,
+    file: "my-charts.json",
+  });
+
+  it("reads, then reports what it added", () => {
+    expect(reading).toEqual({
+      status: "reading",
+      id: 1,
+      file: "my-charts.json",
+    });
+    const done = restoreTransition(reading, {
+      type: "RESTORED",
+      id: 1,
+      added: 3,
+      already: 1,
+    });
+    expect(done.status).toBe("restored");
+    expect(restoreMessage(done)).toBe(
+      "Restored 3 charts from my-charts.json. 1 chart was already here."
+    );
+  });
+
+  it("lets the newest file win: an older result is dropped", () => {
+    const newer = restoreTransition(reading, {
+      type: "START",
+      id: 2,
+      file: "b.json",
+    });
+    expect(
+      restoreTransition(newer, {
+        type: "RESTORED",
+        id: 1,
+        added: 9,
+        already: 0,
+      })
+    ).toBe(newer);
+    expect(
+      restoreTransition(newer, { type: "FAILED", id: 2, message: "nope" })
+    ).toEqual({ status: "failed", file: "b.json", message: "nope" });
+  });
+
+  it("dismisses a result, but not a read in progress", () => {
+    expect(restoreTransition(reading, { type: "DISMISS" })).toBe(reading);
+    const done = restoreTransition(reading, {
+      type: "RESTORED",
+      id: 1,
+      added: 0,
+      already: 2,
+    });
+    expect(restoreMessage(done)).toBe(
+      "All 2 charts in my-charts.json are already here."
+    );
+    expect(restoreTransition(done, { type: "DISMISS" })).toEqual(restoreIdle);
   });
 });
