@@ -13,17 +13,24 @@ npm test           # Vitest
 npm run check      # lint, types, tests, build, npm 10 lockfile: run before a PR
 npm run lint
 npm run typecheck
+npm run deploy     # the maintainer's call: see below
 ```
 
-Deploying is the maintainer's job. Never deploy yourself: no
-`wrangler deploy`, no pushes to any release branch. Work goes on a branch
-with a pull request, and the maintainer merges it.
+Work goes on a branch with a pull request, and the maintainer merges it.
+Merging deploys nothing.
 
-Workers Builds installs with `npm ci` using **npm 10**, which is stricter
-about the lockfile than newer npm; `npm run check` tests the lockfile with
-it. Keep one version of a package where you can (esbuild matches the
-version wrangler pins), because a second copy that a newer npm leaves out
-of the lockfile breaks the deploy.
+Deploy only when the maintainer asks for that deploy, and only with
+`npm run deploy`, never a bare `wrangler deploy`. It builds `main` as it is
+on GitHub in a clean checkout and refuses anything else; add
+`-- --build-only` to try a build without deploying. Then check the live
+site. Nothing on GitHub deploys the site: a Cloudflare build connected to a
+public repo posts checks that show the account's ID.
+
+`npm run check` tests the lockfile with **npm 10**, which Node 22 comes with
+and which is stricter about it than newer npm. Keep one version of a package
+where you can (esbuild matches the version wrangler pins), because a second
+copy that a newer npm leaves out of the lockfile makes `npm ci` refuse to
+install.
 
 ## Versions held back on purpose
 

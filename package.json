@@ -12,6 +12,7 @@
     "check": "node scripts/check.mjs",
     "generate-icons": "node scripts/generate-icons.mjs",
     "preview": "next build && wrangler dev",
+    "deploy": "node scripts/deploy.mjs",
     "build:renderer": "node scripts/build-renderer.mjs",
     "readme-images": "node scripts/readme-images.mjs"
   },

@@ -188,8 +188,9 @@ Then open [http://localhost:3000](http://localhost:3000).
 | `npm run dev` | Development server |
 | `npm run build` | Production build: a fully static site in `out/` |
 | `npm run preview` | Build, then serve `out/` through Wrangler as Cloudflare would |
+| `npm run deploy` | Build `main` in a clean checkout and [deploy it](#deploying) |
 | `npm test` | Unit tests (Vitest) |
-| `npm run check` | Everything before a release: lint, types, tests, the build, and whether Cloudflare's npm 10 accepts the lockfile |
+| `npm run check` | Everything before a release: lint, types, tests, the build, and whether npm 10 accepts the lockfile |
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
 | `npm run build:renderer` | Rebuild `lib-dist/render-chart.mjs` after changing `lib/chart` (a test fails while it's stale) |
 | `npm run readme-images` | Redraw the chart images in this README |
@@ -214,14 +215,18 @@ static assets; the config is in `wrangler.jsonc` (change `name` to your own
 worker's):
 
 ```bash
-npm run build
-npx wrangler deploy
+npx wrangler login   # once
+npm run deploy
 ```
 
-Or connect the repo to Cloudflare Workers Builds with build command
-`npm run build` and deploy command `npx wrangler deploy`, and set
-`NEXT_PUBLIC_SITE_URL` as a build variable. Any static host works too: upload
-`out/` to Netlify, GitHub Pages, S3 and so on.
+`npm run deploy` builds `main`, as it is on GitHub, in a clean checkout and
+deploys that, with `NEXT_PUBLIC_SITE_URL` from your `.env`. Nothing deploys on
+its own when a pull request is merged. The config turns the Worker's
+`workers.dev` address off, so attach your own domain to it in Cloudflare's
+dashboard, or set `workers_dev` to `true`.
+
+Any static host works too: run `npm run build` and upload `out/` to Netlify,
+GitHub Pages, S3 and so on.
 
 ## How it's built
 

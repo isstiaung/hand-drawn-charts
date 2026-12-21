@@ -3,7 +3,7 @@
 //   npm run check
 //
 // Lint, types, tests (including "the renderer bundle is current"), the
-// static build, and whether Cloudflare's npm 10 accepts the lockfile. Each
+// static build, and whether npm 10 accepts the lockfile. Each
 // step's output is shown only when it fails. Exits non-zero if any step did.
 import { spawnSync } from "node:child_process";
 import {
@@ -61,8 +61,8 @@ function noDevServer() {
   return null;
 }
 
-// Workers Builds installs with `npm ci` on npm 10, which rejects lockfiles
-// that newer npm accepts. A dry run in an empty folder checks just that.
+// npm 10, which Node 22 comes with, refuses to install from lockfiles that
+// newer npm accepts. A dry run in an empty folder checks just that.
 function lockfileCheck() {
   const dir = mkdtempSync(path.join(tmpdir(), "lockfile-check-"));
   try {
