@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { isHorizontal } from "@/lib/snapshot";
+import { LIMITS, isHorizontal } from "@/lib/snapshot";
 import { isPartChart } from "@/lib/types";
 import { useStorageStatus } from "@/lib/storage";
 import { redo, undo, useChartStore } from "@/lib/store";
@@ -119,6 +119,7 @@ export default function ChartEditor() {
           <DebouncedInput
             value={title}
             onChange={setTitle}
+            maxLength={LIMITS.textLength}
             placeholder="Untitled chart"
             aria-label="Chart title"
             className="input input-sm input-quiet min-w-0 flex-1 basis-40 text-[0.9375rem] font-semibold sm:max-w-md"
@@ -245,6 +246,7 @@ export default function ChartEditor() {
                   <DebouncedInput
                     value={left.value}
                     onChange={left.onChange}
+                    maxLength={LIMITS.textLength}
                     placeholder="Y axis label"
                     aria-label="Y axis label"
                     className="axis-field input input-xs input-quiet w-44 origin-center -rotate-90 text-center text-pencil"
@@ -261,6 +263,7 @@ export default function ChartEditor() {
               <DebouncedInput
                 value={bottom.value}
                 onChange={bottom.onChange}
+                maxLength={LIMITS.textLength}
                 placeholder="X axis label"
                 aria-label="X axis label"
                 className="axis-field input input-xs input-quiet mt-1 w-full text-center text-pencil"

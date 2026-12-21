@@ -40,9 +40,13 @@ Every chart image on this page was drawn by the project's own renderer
 **Getting data in**
 
 - Paste cells straight from Excel or Google Sheets, anywhere on the page.
-- Drop or pick a CSV or TSV file. Numbers like `1,234`, `$1,200`, `45%` and
-  `(1,200)` are read as you'd expect.
-- Edit any cell, row label or series name in place.
+- Drop or pick a CSV or TSV file. Numbers like `1,234`, `₹1,200`, `45%`,
+  `1.5M` and `(1,200)` are read as you'd expect, and so are decimal commas
+  (`1.234,56`). It says what it had to decide, and which cells it couldn't
+  read.
+- Edit any cell, row label or series name in place. Drag rows into order (or
+  move them with the arrow keys), or sort them by a series, total or label.
+- Start from an example: six charts in My Charts that show what it can do.
 
 **Making it look right**
 
@@ -56,6 +60,10 @@ Every chart image on this page was drawn by the project's own renderer
 - A target line, flat or as a pace to keep; running totals; a log scale for
   values spanning orders of magnitude; and empty cells, which leave a gap
   while the row keeps its place.
+- A unit on the axis (`%`, `$10K`, `80 books`), and where the axis starts
+  and ends.
+- Colours for each series, or for a single bar, slice or span, from a
+  colour-blind-safe palette; or highlight one and grey out the rest.
 - Hand-written notes with arrows, pointing at any bar or point, placed clear
   of the marks.
 - A roughness slider, seven fills, and Re-roll sketch for a fresh wobble. Strokes
@@ -77,7 +85,9 @@ Every chart image on this page was drawn by the project's own renderer
 **Getting it out**
 
 - PNG (at 2×), JPEG, or a true vector SVG with the font embedded, named after
-  the chart's title.
+  the chart's title. As shown, or laid out afresh for a slide, a link
+  preview, a square or a portrait post; on white, or transparent.
+- Copy image, to paste straight into a message or a document.
 - A share link that carries the whole chart, compressed into the link itself
   (see [below](#how-share-links-work)).
 - Copy for blog: the chart as a JSON definition that a site can draw at build
@@ -121,7 +131,7 @@ import { renderChart } from "./render-chart.mjs";
 
 const { width, height, body } = renderChart(
   {
-    v: 4, // the newest version; leave it out and you get version 1
+    v: 5, // the newest version; leave it out and you get version 1
     chart: "line",
     title: "Mood during a deploy",
     series: ["Mood"],
@@ -139,8 +149,8 @@ const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
 
 - **`palette`**: `"app"` draws in the editor's colours and font.
   `"classes"` uses only `currentColor` plus classes, so your CSS decides the
-  look: `sk-ink`, `sk-grid`, `sk-zero`, `sk-c0`…`sk-c3`, `sk-target` and
-  `sk-annot` on marks; `sk-slice` (donut and waffle parts) and `sk-band`
+  look: `sk-ink`, `sk-grid`, `sk-zero`, `sk-c0`…`sk-c3`, `sk-muted`,
+  `sk-target` and `sk-annot` on marks; `sk-slice` (donut and waffle parts) and `sk-band`
   (timeline spans) on groups; and `fig-axis`, `sk-cat`, `sk-axis-title`,
   `sk-title`, `sk-key` and `sk-annot` on text.
 - **Other options**: `width`, `height`, `title`, `legend`, `fontFamily`
@@ -150,11 +160,12 @@ const svg = `<svg viewBox="0 0 ${width} ${height}">${body}</svg>`;
 - **Definitions**: the format "Copy for blog" writes, documented in
   [`lib/chart/def.ts`](lib/chart/def.ts). Each says its version (`v`), and
   every version draws exactly as it did when it shipped, so a figure never
-  changes under you. Use the newest (4) for new charts: it draws lines by
+  changes under you. Use the newest (5) for new charts: it draws lines by
   hand, keeps notes and labels clear of each other and of the marks, places
   units (`"$10K"`, `"60K INR"`, and a word unit once: `"80 books"`, or on
   every tick with `unitTicks: "all"`), and takes `min` and `max` for the
-  value axis. An older renderer refuses a
+  value axis, and picks colours with `colors` (one per series) or a row's
+  `color`: a place in the palette, or `"muted"`. An older renderer refuses a
   newer version rather than drawing it wrong.
 - **Guarantees**: the same input always gives byte-identical output, every
   piece of text is escaped, and bad input throws an `Error` with a clear

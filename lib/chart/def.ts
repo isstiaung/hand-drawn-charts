@@ -2,9 +2,11 @@ import {
   CHART_TYPES,
   FILL_STYLES,
   isPartChart,
+  type ChartColor,
   type ChartType,
   type FillStyle,
 } from "../types";
+import { APP_SERIES_COLORS } from "./paint";
 
 /**
  * The newest definition version this renderer reads.
@@ -40,9 +42,26 @@ import {
  *   them; and a word unit is written once, on the last tick ("80 books"),
  *   unless `unitTicks` says "all".
  *
+ * - Version 5 adds picked colours: `colors` for the series, and a row's own
+ *   `color`. With neither, it draws exactly as version 4.
+ *
  * Bump it whenever a change would alter how an existing definition draws.
  */
-export const CHART_DEF_VERSION = 4;
+export const CHART_DEF_VERSION = 5;
+
+/** What a version 5 definition uses that version 4 lacks, if anything */
+export function version5Features(def: {
+  colors?: unknown;
+  rows?: unknown;
+}): string[] {
+  const used: string[] = [];
+  if (def.colors != null) used.push('"colors"');
+  const rows = Array.isArray(def.rows) ? def.rows : [];
+  if (rows.some((r) => (r as { color?: unknown } | null)?.color != null)) {
+    used.push('a row\'s "color"');
+  }
+  return used;
+}
 
 /** What a version 4 definition uses that version 3 lacks, if anything */
 export function version4Features(def: {
@@ -123,7 +142,22 @@ export interface ChartDef {
    * A null value draws nothing, but its row keeps its place on the axis.
    * In a timeline, `track` puts a row's span in a lane of its own name.
    */
-  rows: { label: string; values: (number | null)[]; track?: string }[];
+  rows: {
+    label: string;
+    values: (number | null)[];
+    track?: string;
+    /**
+     * Version 5: the row's own colour, on a donut, waffle or timeline, or
+     * on bars of a single series (to pick one bar out)
+     */
+    color?: ChartColor;
+  }[];
+  /**
+   * Version 5: each series' colour, on bars and lines: a place in the
+   * palette from 0, "muted" for a grey that lets the others stand out, or
+   * null for its usual one
+   */
+  colors?: (ChartColor | null)[];
   /** Draw each series as its running total down the rows (nulls add nothing) */
   cumulative?: boolean;
   /**
@@ -184,14 +218,21 @@ export const MIN_LOG_VALUE = 1e-300;
 /** A validated definition, with every default filled in. */
 export interface Chart {
   /** Each version draws exactly as it did when it shipped (CHART_DEF_VERSION) */
-  version: 1 | 2 | 3 | 4;
+  version: 1 | 2 | 3 | 4 | 5;
   chart: ChartType;
   horizontal: boolean;
   title: string;
   xLabel: string;
   yLabel: string;
   series: string[];
-  rows: { label: string; values: (number | null)[]; track?: string }[];
+  rows: {
+    label: string;
+    values: (number | null)[];
+    track?: string;
+    color?: ChartColor;
+  }[];
+  /** One per series; null is its usual colour */
+  colors: (ChartColor | null)[];
   cumulative: boolean;
   target: { value: number; label: string; as: "level" | "pace" } | null;
   scale: "linear" | "log";
@@ -219,6 +260,27 @@ const text = (value: unknown, field: string): string => {
   if (typeof value !== "string") fail(`"${field}" must be a string`);
   return value;
 };
+
+/** Whether a chart's rows can have colours of their own, not just its series */
+export const rowsTakeColor = (chart: ChartType, seriesCount: number) =>
+  isPartChart(chart) ||
+  chart === "timeline" ||
+  (chart !== "line" && seriesCount === 1);
+
+/** A picked colour (null for none), checked */
+function readColor(value: unknown, name: string): ChartColor | null {
+  if (value == null || value === "muted") return value ?? null;
+  const last = APP_SERIES_COLORS.length - 1;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > last
+  ) {
+    fail(`${name} must be a whole number from 0 to ${last}, or "muted"`);
+  }
+  return value;
+}
 
 /** At most this many notes: past it a chart is all notes */
 export const MAX_NOTES = 50;
@@ -285,9 +347,9 @@ export function readChartDef(input: unknown): Chart {
   const def = input as Record<string, unknown>;
 
   const v: unknown = def.v ?? 1;
-  if (v !== 1 && v !== 2 && v !== 3 && v !== 4) {
+  if (v !== 1 && v !== 2 && v !== 3 && v !== 4 && v !== 5) {
     fail(
-      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 4)`
+      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 5)`
     );
   }
   // Each version stays what it always meant: a reader that only knows it
@@ -303,6 +365,10 @@ export function readChartDef(input: unknown): Chart {
   if (v < 4) {
     const used = version4Features(def);
     if (used.length) fail(`${used.join(", ")} needs "v": 4`);
+  }
+  if (v < 5) {
+    const used = version5Features(def);
+    if (used.length) fail(`${used.join(", ")} needs "v": 5`);
   }
   if (def.type !== undefined && def.type !== "sketch") {
     fail(`type ${JSON.stringify(def.type)} isn't "sketch"`);
@@ -357,8 +423,33 @@ export function readChartDef(input: unknown): Chart {
     }
     const track =
       r.track == null ? undefined : text(r.track, `rows[${i}].track`);
-    return track === undefined ? { label, values } : { label, values, track };
+    const color = readColor(r.color, `${name}: "color"`);
+    if (color !== null && !rowsTakeColor(chart as ChartType, series.length)) {
+      fail(
+        `${name}: "color" is for donuts, waffles, timelines and bars of one series`
+      );
+    }
+    return {
+      label,
+      values,
+      ...(track === undefined ? {} : { track }),
+      ...(color === null ? {} : { color }),
+    };
   });
+
+  const colors: (ChartColor | null)[] = series.map(() => null);
+  if (def.colors != null) {
+    if (!Array.isArray(def.colors)) fail('"colors" must be a list');
+    if (isPartChart(chart as ChartType) || chart === "timeline") {
+      fail(`"colors" doesn't apply to a ${chart}: give its rows a "color"`);
+    }
+    if (def.colors.length > series.length) {
+      fail(`"colors" has more than one per series`);
+    }
+    def.colors.forEach((value: unknown, i) => {
+      colors[i] = readColor(value, `colors[${i}]`);
+    });
+  }
 
   const cumulative = def.cumulative ?? false;
   if (typeof cumulative !== "boolean") {
@@ -500,6 +591,7 @@ export function readChartDef(input: unknown): Chart {
     yLabel: text(def.yLabel, "yLabel"),
     series,
     rows,
+    colors,
     cumulative,
     target,
     scale,

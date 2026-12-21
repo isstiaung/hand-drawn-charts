@@ -1,9 +1,12 @@
+import type { ChartColor } from "../types";
+
 /**
  * How the chart is coloured.
  *
  * - "app": literal colours and a hand-drawn font, as the editor draws it.
  * - "classes": no colours or fonts at all. Every stroke and fill is
- *   currentColor with a class (sk-ink, sk-grid, sk-zero, sk-c0…sk-c3) and
+ *   currentColor with a class (sk-ink, sk-grid, sk-zero, sk-c0…sk-c3,
+ *   sk-muted) and
  *   text carries a role class, so the host page's CSS styles it.
  *
  * Drawing code names inks, not colours; resolveInk turns an ink into
@@ -11,9 +14,11 @@
  */
 export type Palette = "app" | "classes";
 
-/** "s<i>" is series i */
+/** "s<i>" is the palette's colour i, which series i draws in by default */
 export type Ink =
   | "ink"
+  /** Set back so the others stand out: sk-muted under "classes" */
+  | "muted"
   | "grid"
   | "zero"
   | "paper"
@@ -50,12 +55,35 @@ const APP_INKS = {
   paper: "white",
   target: "#444",
   annot: "#222",
+  // 3.3:1 on white, so its hatching still shows, and quieter than any colour
+  muted: "#8b8f96",
 };
 
 /** The "app" palette's font unless the fontFamily option names another */
 export const APP_FONT_FAMILY = "Shantell Sans, cursive";
 
 export const seriesInk = (index: number): Ink => `s${index}`;
+
+/** The ink for a picked colour, or for series `auto` when none is */
+export const pickedInk = (
+  color: ChartColor | null | undefined,
+  auto: number
+): Ink =>
+  color === "muted" ? "muted" : color == null ? seriesInk(auto) : `s${color}`;
+
+/** The ink of a row's mark in a series: the row's own colour, else the series' */
+export const markInk = (
+  chart: {
+    colors: (ChartColor | null)[];
+    rows: { color?: ChartColor }[];
+  },
+  row: number,
+  series: number
+): Ink => pickedInk(chart.rows[row].color ?? chart.colors[series], series);
+
+/** An ink's literal colour in the editor, for its tooltips and swatches */
+export const appColor = (ink: Ink): string =>
+  resolveInk("app", ink, "fill")?.fill ?? "none";
 
 /** How many series get distinct colours before they repeat. */
 export const seriesColors = (palette: Palette): number =>

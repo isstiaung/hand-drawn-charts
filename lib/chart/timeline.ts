@@ -3,7 +3,7 @@ import type { Chart } from "./def";
 import { format, precisionFixed } from "d3-format";
 import { affix, tickFormatter, type Unit } from "./format";
 import { axisEnds, unitOnce } from "./ends";
-import { seriesInk } from "./paint";
+import { pickedInk } from "./paint";
 import type { Plot, Spacing } from "./renderers/types";
 import type { Sketch } from "./sketch";
 import { drawTarget } from "./target";
@@ -346,7 +346,7 @@ export function drawTimeline(o: TimelineOptions) {
       barHeight / 2;
     bars.push(
       sketch.rectangle(`span-${span.row}`, x, y, w, barHeight, {
-        fill: seriesInk(index),
+        fill: pickedInk(chart.rows[span.row].color, index),
         fillStyle: chart.fill,
         roughness: chart.roughness * Math.min(1, barHeight / 18),
         bowing: Math.min(1, 250 / w),

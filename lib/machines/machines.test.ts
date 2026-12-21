@@ -4,6 +4,7 @@ import { copyTransition, type CopyState } from "./copyFlow";
 import { groupEdit } from "./editGroups";
 import { exportIdle, exportTransition } from "./exportFlow";
 import { importIdle, importMessage, importTransition } from "./importFlow";
+import { rowDragIdle, rowDragTransition } from "./rowDrag";
 import { sharedLinkIdle, sharedLinkTransition } from "./sharedLink";
 import { tooltipHidden, tooltipTransition, type TooltipState } from "./tooltip";
 import type { TooltipData } from "../types";
@@ -17,8 +18,16 @@ describe("import flow", () => {
     });
     expect(s).toEqual({ status: "reading", id: 1, source: "a.csv" });
     expect(importMessage(s)).toBe("Reading a.csv…");
-    s = importTransition(s, { type: "LOADED", id: 1, rows: 1, series: 3 });
-    expect(importMessage(s)).toBe("Imported 1 row × 3 series from a.csv.");
+    s = importTransition(s, {
+      type: "LOADED",
+      id: 1,
+      rows: 1,
+      series: 3,
+      remarks: ["1 cell was odd."],
+    });
+    expect(importMessage(s)).toBe(
+      "Imported 1 row × 3 series from a.csv. 1 cell was odd."
+    );
   });
 
   it("lets the newest import win", () => {
@@ -29,7 +38,13 @@ describe("import flow", () => {
     });
     s = importTransition(s, { type: "START", id: 2, source: "pasted cells" });
     // The slow file finishes last: ignored, the paste is what's reading
-    s = importTransition(s, { type: "LOADED", id: 1, rows: 9, series: 9 });
+    s = importTransition(s, {
+      type: "LOADED",
+      id: 1,
+      rows: 9,
+      series: 9,
+      remarks: [],
+    });
     expect(s).toEqual({ status: "reading", id: 2, source: "pasted cells" });
     s = importTransition(s, {
       type: "FAILED",
@@ -58,6 +73,40 @@ describe("export flow", () => {
       status: "exporting",
       format: "png",
     });
+  });
+});
+
+describe("export flow, copying an image", () => {
+  it("says it copied, since no download shows it, until dismissed", () => {
+    let s = exportTransition(exportIdle, {
+      type: "START",
+      format: "clipboard",
+    });
+    s = exportTransition(s, { type: "DONE" });
+    expect(s).toEqual({ status: "copied" });
+    expect(exportTransition(s, { type: "DISMISS" })).toEqual(exportIdle);
+    expect(exportTransition(s, { type: "START", format: "png" })).toEqual({
+      status: "exporting",
+      format: "png",
+    });
+  });
+});
+
+describe("row drag", () => {
+  it("follows the pointer, and ends without saying where it moved", () => {
+    let s = rowDragTransition(rowDragIdle, { type: "START", row: 3 });
+    s = rowDragTransition(s, { type: "OVER", row: 1 });
+    expect(s).toEqual({ status: "dragging", from: 3, to: 1 });
+    // Still over the same row: nothing to redraw
+    expect(rowDragTransition(s, { type: "OVER", row: 1 })).toBe(s);
+    expect(rowDragTransition(s, { type: "START", row: 0 })).toBe(s);
+    expect(rowDragTransition(s, { type: "END" })).toBe(rowDragIdle);
+  });
+
+  it("ignores a pointer passing by when nothing's dragged", () => {
+    expect(rowDragTransition(rowDragIdle, { type: "OVER", row: 1 })).toBe(
+      rowDragIdle
+    );
   });
 });
 

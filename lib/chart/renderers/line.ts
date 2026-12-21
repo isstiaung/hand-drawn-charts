@@ -1,6 +1,6 @@
 import { scalePoint } from "d3-scale";
 import { drawAxes } from "../axes";
-import { seriesInk } from "../paint";
+import { pickedInk } from "../paint";
 import { present } from "../scales";
 import type { ChartRenderer, RenderContext } from "./types";
 import type { SvgElement } from "../tree";
@@ -22,7 +22,7 @@ export const line: ChartRenderer = {
     drawAxes(ctx, xCenters);
 
     chart.series.forEach((_, seriesIdx) => {
-      const ink = seriesInk(seriesIdx);
+      const ink = pickedInk(chart.colors[seriesIdx], seriesIdx);
       // A gap breaks the line; it picks up again at the next value
       const runs: [number, number][][] = [[]];
       const points: ([number, number] | null)[] = chart.rows.map((row, i) => {
@@ -92,7 +92,7 @@ function handLine(
   points: ([number, number] | null)[]
 ): SvgElement[] {
   const { sketch, chart } = ctx;
-  const ink = seriesInk(series);
+  const ink = pickedInk(chart.colors[series], series);
   const wobble = chart.roughness / 1.5;
   const out: SvgElement[] = [];
   runs.forEach((run, k) => {

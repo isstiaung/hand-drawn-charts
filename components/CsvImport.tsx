@@ -16,6 +16,7 @@ import {
 } from "@/lib/machines/importFlow";
 import { useChartStore } from "@/lib/store";
 import { isTextField } from "./hooks";
+import SortRows from "./SortRows";
 
 const ACCEPTED_FILES =
   ".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain";
@@ -48,7 +49,7 @@ export default function CsvImport({
       const id = ++latest.current;
       dispatch({ type: "START", id, source });
       try {
-        const { labels, seriesNames, data } = await read();
+        const { labels, seriesNames, data, remarks } = await read();
         if (id !== latest.current) return false;
         importCsvData(labels, seriesNames, data);
         dispatch({
@@ -56,6 +57,7 @@ export default function CsvImport({
           id,
           rows: labels.length,
           series: seriesNames.length,
+          remarks,
         });
         return true;
       } catch (err) {
@@ -131,6 +133,7 @@ export default function CsvImport({
           Data
         </h2>
         <div className="flex gap-1">
+          <SortRows />
           <button
             type="button"
             className="btn btn-xs"

@@ -1,6 +1,7 @@
 "use client";
 
 import { MAX_NOTES } from "@/lib/chart/def";
+import { LIMITS } from "@/lib/snapshot";
 import { useChartStore } from "@/lib/store";
 import { isPartChart } from "@/lib/types";
 import DebouncedInput from "./DebouncedInput";
@@ -88,6 +89,7 @@ export default function NotesEditor() {
               value={note.text}
               onChange={(text) => updateNote(i, { text })}
               aria-label={`Note ${i + 1} text`}
+              maxLength={LIMITS.textLength}
               placeholder="What to say"
               className="input input-sm w-full"
             />

@@ -4,7 +4,17 @@ export interface DataRow {
   values: (number | null)[];
   /** A timeline's lane; rows with the same track share one */
   track?: string;
+  /** Its own colour, where rows can have one (lib/snapshot.ts rowsColoured) */
+  color?: ChartColor;
 }
+
+/**
+ * A colour picked for a series or a row: a place in the palette
+ * (lib/chart/paint.ts), or "muted", the grey that lets others stand out.
+ * Not a CSS colour, so a chart stays legible, and the blog can draw it in
+ * colours of its own.
+ */
+export type ChartColor = number | "muted";
 
 export interface ChartData {
   title: string;
@@ -75,6 +85,17 @@ export interface ChartOptions {
   chartType: ChartType;
   /** roughjs seed so strokes stay stable across re-renders */
   seed: number;
+  /** One per series; null is its usual colour */
+  seriesColors: (ChartColor | null)[];
+  /** Written with the value axis's numbers: "%", "$", "km" */
+  unit: string;
+  /** Before the number or after; null puts a currency sign before */
+  unitBefore: boolean | null;
+  /** Which ticks carry it; null: a word on the last, a sign on all */
+  unitTicks: "last" | "all" | null;
+  /** Where the value axis starts and ends; null fits the data */
+  min: number | null;
+  max: number | null;
 }
 
 /** Everything that defines a chart: what gets saved, shared, and undone. */
@@ -94,6 +115,12 @@ export interface TooltipData {
     share?: number;
   }[];
 }
+
+/** What a picked colour is for */
+export type ColorTarget = { kind: "series" | "row"; index: number };
+
+/** What rows can be sorted by: a series (its index), their sum or label */
+export type SortKey = number | "total" | "label";
 
 export interface ChartStore extends ChartSnapshot {
   /**
@@ -116,6 +143,16 @@ export interface ChartStore extends ChartSnapshot {
   setFillStyle: (fillStyle: FillStyle) => void;
   setFont: (font: ChartFont) => void;
   regenerateSeed: () => void;
+  setUnit: (unit: string) => void;
+  setUnitBefore: (unitBefore: boolean | null) => void;
+  setUnitTicks: (unitTicks: ChartOptions["unitTicks"]) => void;
+  setAxisEnd: (end: "min" | "max", value: number | null) => void;
+  /** null goes back to the usual colour */
+  setColor: (of: ColorTarget, color: ChartColor | null) => void;
+  /** Greys every other series (or row), so this one stands out */
+  highlight: (of: ColorTarget) => void;
+  /** Every series and row back to its usual colour */
+  resetColors: () => void;
   setSeriesName: (index: number, name: string) => void;
   setRowLabel: (rowIndex: number, label: string) => void;
   /** A timeline row's lane; blank puts it in the unnamed one */
@@ -127,6 +164,8 @@ export interface ChartStore extends ChartSnapshot {
   ) => void;
   addRow: () => void;
   deleteRow: (index: number) => void;
+  moveRow: (from: number, to: number) => void;
+  sortRows: (by: SortKey, descending: boolean) => void;
   addSeries: () => void;
   deleteSeries: (index: number) => void;
   importCsvData: (

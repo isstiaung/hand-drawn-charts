@@ -1,9 +1,10 @@
 import type { Slot } from "@/lib/chart";
 import { formatValue } from "@/lib/chart/format";
 import { runningTotals } from "@/lib/chart/scales";
-import { APP_SERIES_COLORS } from "@/lib/chart/paint";
+import { appColor, markInk, pickedInk } from "@/lib/chart/paint";
+import { rowsFor, seriesColored } from "@/lib/snapshot";
 import type { TooltipEvent } from "@/lib/machines/tooltip";
-import type { DataRow, TooltipData } from "@/lib/types";
+import { isPartChart, type ChartSnapshot, type TooltipData } from "@/lib/types";
 import { EXPORT_EXCLUDE_ATTR } from "./config";
 import { svgNode } from "./svg";
 
@@ -11,12 +12,7 @@ interface RowTargetOptions {
   svg: SVGSVGElement;
   /** One column per row, from the renderer */
   slots: Slot[];
-  rows: DataRow[];
-  seriesNames: string[];
-  /** The chart draws running totals, so tooltips give the total so far too */
-  cumulative: boolean;
-  /** A whole's parts: tooltips give each part's share of its whole */
-  parts: boolean;
+  chart: ChartSnapshot;
   /** Raw pointer/focus events; lib/machines/tooltip.ts decides what they do */
   onTooltip: (event: TooltipEvent) => void;
 }
@@ -47,12 +43,16 @@ export function describeValue(item: {
 export function addRowTargets({
   svg,
   slots,
-  rows,
-  seriesNames,
-  cumulative,
-  parts,
+  chart,
   onTooltip,
 }: RowTargetOptions) {
+  const { seriesNames } = chart;
+  const rows = rowsFor(chart);
+  // A whole's parts: tooltips give each part's share of its whole
+  const parts = isPartChart(chart.chartType);
+  // The chart draws running totals, so tooltips give the total so far too
+  const cumulative = seriesColored(chart) && chart.cumulative;
+  const drawn = { rows, colors: chart.seriesColors };
   const layer = svgNode("g", { [EXPORT_EXCLUDE_ATTR]: "" });
   const totals = cumulative ? runningTotals(rows) : null;
   // Each series is a whole: its parts' sum
@@ -65,7 +65,7 @@ export function addRowTargets({
     const row = rows[i];
     const items = row.values.map((value, s) => ({
       // A part's colour is its row's; a series' its own
-      color: APP_SERIES_COLORS[(parts ? i : s) % APP_SERIES_COLORS.length],
+      color: appColor(parts ? pickedInk(row.color, i) : markInk(drawn, i, s)),
       name: seriesNames[s] ?? `Series ${s + 1}`,
       value,
       ...(totals ? { total: totals[i].values[s] } : {}),

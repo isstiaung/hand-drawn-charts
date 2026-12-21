@@ -233,24 +233,16 @@ body {
     @apply border-t border-base-300;
   }
 
-  /* Opens while focus is inside it, like daisyUI's */
-  .dropdown {
-    @apply relative;
+  /* A colour to pick, like a pan of paint */
+  .swatch {
+    @apply flex h-6 cursor-pointer items-center justify-center rounded-md border border-base-content/15 text-xs text-pencil;
   }
-  .dropdown-content {
-    @apply invisible absolute top-full mt-1 opacity-0 transition-opacity;
+  .swatch:hover {
+    @apply border-base-content/50;
   }
-  .dropdown-end .dropdown-content {
-    @apply right-0;
-  }
-  .dropdown:focus-within .dropdown-content {
-    @apply visible opacity-100;
-  }
-  .menu {
-    @apply flex flex-col gap-0.5 text-sm;
-  }
-  .menu :where(li > button) {
-    @apply w-full cursor-pointer rounded px-3 py-1.5 text-left hover:bg-base-200 disabled:cursor-default disabled:opacity-50;
+  .swatch:focus-visible,
+  .swatch[aria-pressed="true"] {
+    @apply outline-2 outline-offset-1 outline-primary;
   }
 
   /* Something laid over the page, anchored to the control that opened it */

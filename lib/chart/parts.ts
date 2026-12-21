@@ -1,5 +1,5 @@
 import type { Chart } from "./def";
-import { seriesInk } from "./paint";
+import { pickedInk } from "./paint";
 import type { Sketch } from "./sketch";
 import type { FontSizes, MakeText } from "./text";
 import { el, type SvgElement } from "./tree";
@@ -134,7 +134,7 @@ export function drawParts(o: PartsOptions): { slots: PartSlot[] } {
           const w = cell - gap;
           group.push(
             sketch.rectangle(`cell-${s}-${n}`, x, y, w, w, {
-              fill: seriesInk(part),
+              fill: pickedInk(chart.rows[part].color, part),
               fillStyle: "solid",
               roughness: chart.roughness * 0.4,
               stroke: "ink",
@@ -200,7 +200,7 @@ export function drawParts(o: PartsOptions): { slots: PartSlot[] } {
         ];
         group.push(
           sketch.polygon(`slice-${s}-${part}`, points, {
-            fill: seriesInk(part),
+            fill: pickedInk(chart.rows[part].color, part),
             fillStyle: chart.fill,
             roughness: chart.roughness * 0.7,
             stroke: "ink",

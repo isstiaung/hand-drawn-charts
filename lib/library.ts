@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { pickSnapshot, sanitizeSnapshot } from "./snapshot";
+import { LIMITS, pickSnapshot, sanitizeSnapshot } from "./snapshot";
+import { EXAMPLES } from "./examples";
 import { chartStorage } from "./storage";
 import { clearHistory, defaultSnapshot, useChartStore } from "./store";
 import type { ChartSnapshot } from "./types";
@@ -187,7 +188,11 @@ export function duplicateChart(id: string) {
   const entry = latest().find((c) => c.id === id);
   if (!entry) return;
   const title = entry.chart.title.trim();
-  newChart({ ...entry.chart, title: title ? `${title} (copy)` : "" });
+  const copy = " (copy)";
+  newChart({
+    ...entry.chart,
+    title: title ? title.slice(0, LIMITS.textLength - copy.length) + copy : "",
+  });
 }
 
 /** Deletes a chart; deleting the open one opens the next most recent */
@@ -286,7 +291,7 @@ export function markBackedUp(at = Date.now()) {
 
 /**
  * Whether My Charts should remind the person to back up: a chart of
- * theirs (not the untouched sample) has never been backed up, or has
+ * theirs (not an untouched sample or example) has never been backed up, or has
  * changed since a backup that's now a week old.
  */
 export function needsBackup(
@@ -294,7 +299,9 @@ export function needsBackup(
   backedUpAt: number | null,
   now = Date.now()
 ): boolean {
-  const theirs = charts.filter((c) => !same(c.chart, defaultSnapshot));
+  const theirs = charts.filter(
+    (c) => ![defaultSnapshot, ...EXAMPLES].some((ours) => same(c.chart, ours))
+  );
   if (theirs.length === 0) return false;
   if (backedUpAt === null) return true;
   return (

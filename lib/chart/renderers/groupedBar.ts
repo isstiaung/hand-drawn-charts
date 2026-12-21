@@ -1,6 +1,6 @@
 import { scaleBand } from "d3-scale";
 import { drawAxes } from "../axes";
-import { seriesInk } from "../paint";
+import { markInk } from "../paint";
 import { present } from "../scales";
 import type { ChartRenderer } from "./types";
 
@@ -45,7 +45,7 @@ export const groupedBar: ChartRenderer = {
             xSub.bandwidth(),
             barHeight,
             {
-              fill: seriesInk(seriesIdx),
+              fill: markInk(chart, rowIdx, seriesIdx),
               fillStyle: chart.fill,
               roughness: chart.roughness,
               stroke: "ink",
