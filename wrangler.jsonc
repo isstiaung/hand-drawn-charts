@@ -1,10 +1,16 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  // The Worker that serves the site, from before the project was renamed: any
+  // other name makes a new Worker, and the domain stays on this one
   "name": "rough-charts",
   "compatibility_date": "2025-09-27",
   // Static assets only: `npm run build` writes the site to out/
   "assets": {
     "directory": "./out",
     "not_found_handling": "404-page"
-  }
+  },
+  // Only the custom domain, attached in the dashboard, serves the site: no
+  // workers.dev address, and no preview address per version
+  "workers_dev": false,
+  "preview_urls": false
 }
