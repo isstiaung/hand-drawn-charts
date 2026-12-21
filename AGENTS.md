@@ -56,8 +56,9 @@ So:
   it shipped. Version 1 is frozen; version 2 adds horizontal bars, targets,
   running totals, log scales, notes, empty cells, donuts and waffles, and two
   layout fixes; version 3 adds `unitBefore` and draws more like a hand;
-  version 4 adds `min` and `max` and reads better in a post (the lists are
-  at `CHART_DEF_VERSION`). A definition using a field newer than its
+  version 4 adds `min` and `max` and reads better in a post; version 5 adds
+  picked colours, `colors` and a row's `color` (the lists are at
+  `CHART_DEF_VERSION`). A definition using a field newer than its
   version is refused, so an older renderer, which would skip that field, is
   never handed it.
 - So any change that would draw an existing definition differently, even as
@@ -86,7 +87,8 @@ its element as `data-machine="<name>" data-state="<state>"`.
 | `tooltip` (`#chart-container`) | `hidden`, `shown` (plus `data-via`: `pointer`, `touch`, `keyboard`) | `lib/machines/tooltip.ts` |
 | `import` | `idle`, `reading`, `imported`, `failed` | `lib/machines/importFlow.ts` |
 | `restore` (My Charts) | `idle`, `reading`, `restored`, `failed` | `lib/machines/restoreFlow.ts` |
-| `export` | `idle`, `exporting`, `failed` | `lib/machines/exportFlow.ts` |
+| `export` | `idle`, `exporting`, `copied` (Copy image), `failed` | `lib/machines/exportFlow.ts` |
+| `row-drag` (the data table) | `idle`, `dragging` | `lib/machines/rowDrag.ts` |
 | `share` | `idle`, `preparing`, `copied`, `manual`, `failed` | `lib/machines/copyFlow.ts` |
 | `blog-figure` | same as `share` | `lib/machines/copyFlow.ts` |
 | `shared-link` | `opening`, `opened`, `broken` (gone when idle) | `lib/machines/sharedLink.ts` |
@@ -113,10 +115,9 @@ When you add a flow, keep to the pattern:
 Left implicit on purpose, because each is two states, local, and nothing
 waits on it: a number cell's raw text while focused (`DataTable.tsx`), the
 cached font for exports (`lib/export.ts`), chart measuring
-(`useChartDimensions.ts`), the drag-over highlight, the export menu
-(it opens while focus is inside it, in CSS: `.dropdown` in
-`app/globals.css`), the My Charts panel (`components/Popover.tsx`, which
-keeps it mounted while closed, so a restore in progress survives), the
+(`useChartDimensions.ts`), the drag-over highlight, the My Charts, Export
+and Sort panels (`components/Popover.tsx`, which keeps them mounted while
+closed, so a restore in progress and the export's options survive), the
 Options fold (a `<details>`), and My Charts' ask-before-delete
 (`components/ChartLibrary.tsx`).
 
@@ -132,6 +133,16 @@ writes a backup file and Restore adds one's charts back, never replacing
 any. A dot on the My Charts button reminds the person while a chart of
 theirs has never been backed up, or has changed since a backup a week old
 (`needsBackup`).
+
+**One order of fields.** My Charts compares charts as JSON, so a chart's
+fields have one order everywhere: `defaultSnapshot`, `pickSnapshot` and
+`sanitizeSnapshot` list them alike, and rows are built with `makeRow`. The
+editor also stops at `LIMITS`, where loading would cut
+(`lib/editing.test.ts` checks both).
+
+Exports at a set size (`lib/export.ts`) draw the chart again with
+`drawChart`, the same call the editor makes; As shown copies what's on
+screen.
 
 ## The editor's look
 

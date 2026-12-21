@@ -1,6 +1,6 @@
 import { scaleBand, type ScaleContinuousNumeric } from "d3-scale";
 import type { Chart } from "./def";
-import { seriesInk } from "./paint";
+import { markInk } from "./paint";
 import type { Plot, Spacing } from "./renderers/types";
 import { stackSegments } from "./scales";
 import type { Sketch } from "./sketch";
@@ -242,10 +242,15 @@ export function drawHorizontal(o: HorizontalOptions): {
   // roughjs bows and jitters an edge in proportion to its length, which a
   // long, thin bar can't absorb: its outline would wander wider than the bar.
   // So thin bars wobble less, and long ones bow like a 250px edge at most.
-  const barOptions = (series: number, thickness: number, length: number) => {
+  const barOptions = (
+    row: number,
+    series: number,
+    thickness: number,
+    length: number
+  ) => {
     const roughness = chart.roughness * Math.min(1, thickness / 14);
     return {
-      fill: seriesInk(series),
+      fill: markInk(chart, row, series),
       fillStyle: chart.fill,
       roughness,
       bowing: Math.min(1, 250 / Math.max(length, 1)),
@@ -269,7 +274,7 @@ export function drawHorizontal(o: HorizontalOptions): {
             y,
             w,
             band.bandwidth(),
-            barOptions(s, band.bandwidth(), w)
+            barOptions(r, s, band.bandwidth(), w)
           )
         );
       });
@@ -293,7 +298,7 @@ export function drawHorizontal(o: HorizontalOptions): {
             y + (sub(String(s)) ?? 0),
             w,
             sub.bandwidth(),
-            barOptions(s, sub.bandwidth(), w)
+            barOptions(r, s, sub.bandwidth(), w)
           )
         );
       });

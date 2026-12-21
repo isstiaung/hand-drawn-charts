@@ -74,6 +74,76 @@ describe("parseCsvText", () => {
     expect(parseCsvText("Name , Value \nA,1").seriesNames).toEqual(["Value"]);
   });
 
+  it("reads a European export: semicolons, and commas as decimal points", () => {
+    const result = parseCsvText(
+      "Month;Sales;Costs\nJan;1,5;1.234,56\nFeb;12,50;1.234\nMar;1,234;-0,5"
+    );
+    expect(result.data).toEqual([
+      [1.5, 1234.56],
+      [12.5, 1234],
+      [1.234, -0.5],
+    ]);
+    expect(result.remarks).toEqual([
+      "Commas were read as decimal points: 1,5 is 1.5.",
+    ]);
+  });
+
+  it("splits by semicolons even without a header to show them", () => {
+    const result = parseCsvText("Jan;1,5\nFeb;2,25");
+    expect(result.labels).toEqual(["Jan", "Feb"]);
+    expect(result.data).toEqual([[1.5], [2.25]]);
+  });
+
+  it("takes an unclear comma as thousands, unless the file shows otherwise", () => {
+    const value = (cells: string) =>
+      parseCsvText(`Name\tValue\n${cells}`).data.map(([v]) => v);
+    expect(value("A\t1,234\nB\t5,678")).toEqual([1234, 5678]);
+    expect(value("A\t1,234\nB\t0,5")).toEqual([1.234, 0.5]);
+    // A date's dots say nothing about the commas
+    expect(value("A\t1,234\nB\t01.02.2024")).toEqual([1234, null]);
+    // Both kinds: each cell is read for what it plainly is
+    expect(value("A\t1,234\nB\t0,5\nC\t2.75")).toEqual([1234, 0.5, 2.75]);
+  });
+
+  it("keeps the first row when there's no header, and says so", () => {
+    const result = parseCsvText("Jan,10\nFeb,20\nMar,30");
+    expect(result.labels).toEqual(["Jan", "Feb", "Mar"]);
+    expect(result.seriesNames).toEqual(["Series 1"]);
+    expect(result.data).toEqual([[10], [20], [30]]);
+    expect(result.remarks).toEqual([
+      "There was no header row, so the series need names.",
+    ]);
+  });
+
+  it("knows years, and numbers under a blank corner, for headers", () => {
+    const years = parseCsvText("Country,2023,2024\nIndia,1,2");
+    expect(years.seriesNames).toEqual(["2023", "2024"]);
+    expect(years.labels).toEqual(["India"]);
+    expect(parseCsvText(",10,20\nA,1,2").seriesNames).toEqual(["10", "20"]);
+  });
+
+  it("says which cells it couldn't read, but not which were blank", () => {
+    expect(parseCsvText("Name,A,B\nx,1,\ny,n/a,-\nz,soon,5m").remarks).toEqual([
+      "2 cells weren't numbers, so they're empty, such as \"soon\".",
+    ]);
+    expect(parseCsvText("Name,A\nx,1\ny,tbc").remarks).toEqual([
+      "1 cell wasn't a number, so it's empty: \"tbc\".",
+    ]);
+    expect(parseCsvText("Name,A\nx,1").remarks).toEqual([]);
+  });
+
+  it("refuses a table with no numbers rather than drawing nothing", () => {
+    expect(() => parseCsvText("Name,City\nBob,Paris")).toThrow(
+      "No numbers found"
+    );
+  });
+
+  it("keeps series that share a name", () => {
+    const result = parseCsvText("Name,A,A\nx,1,2");
+    expect(result.seriesNames).toEqual(["A", "A"]);
+    expect(result.data).toEqual([[1, 2]]);
+  });
+
   it("rejects data beyond the row limit", () => {
     const text = "Name,Value\n" + "A,1\n".repeat(1001);
     expect(() => parseCsvText(text)).toThrow("Too many rows");
@@ -93,14 +163,43 @@ describe("parseNumber", () => {
     ["\u22123", -3],
     ["1e3", 1000],
     [".5", 0.5],
+    ["1,5", 1.5],
+    ["12,50", 12.5],
+    ["1.234,56", 1234.56],
+    ["1.234.567", 1234567],
+    ["1 234,5", 1234.5],
+    ["1'234.50", 1234.5],
+    ["12,34,567", 1234567],
+    ["\u20b91,200", 1200],
+    ["US$5", 5],
+    ["Rs. 500", 500],
+    ["500 INR", 500],
+    ["-$5", -5],
+    ["$-5", -5],
+    ["10K", 10000],
+    ["1.1M", 1100000],
+    ["$2.5bn", 2500000000],
+    ["3 lakh", 300000],
   ])("reads %j as %d", (raw, expected) => {
     expect(parseNumber(raw)).toBe(expected);
   });
 
-  it.each(["", "abc", "12abc", "0x10", "1.2.3", "Infinity", "-"])(
-    "rejects %j",
-    (raw) => {
-      expect(parseNumber(raw)).toBeNaN();
-    }
-  );
+  it.each([
+    "",
+    "abc",
+    "12abc",
+    "0x10",
+    "1.2.3",
+    "Infinity",
+    "-",
+    "1,2,3",
+    "5m",
+    "01.02.2024",
+    "--5",
+    "MAR 5",
+    ",",
+    "1-2",
+  ])("rejects %j", (raw) => {
+    expect(parseNumber(raw)).toBeNaN();
+  });
 });

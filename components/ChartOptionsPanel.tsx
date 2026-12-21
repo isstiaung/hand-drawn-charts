@@ -5,6 +5,7 @@ import { useChartStore } from "@/lib/store";
 import { CHART_FONT_INFO } from "@/lib/fonts";
 import { isPartChart } from "@/lib/types";
 import ChartExtrasControls from "./ChartExtrasControls";
+import ColorPicker from "./ColorPicker";
 import { CHART_FONTS, type ChartFont, type FillStyle } from "@/lib/types";
 
 const fillStyles: { value: FillStyle; label: string }[] = [
@@ -17,7 +18,7 @@ const fillStyles: { value: FillStyle; label: string }[] = [
   { value: "zigzag-line", label: "Zigzag line" },
 ];
 
-/** How the chart is drawn: roughness, fill, font, and a fresh sketch */
+/** How the chart is drawn: roughness, fill, font, colours, a fresh sketch */
 export default function ChartOptionsPanel() {
   const roughness = useChartStore((s) => s.roughness);
   const fillStyle = useChartStore((s) => s.fillStyle);
@@ -105,17 +106,25 @@ export default function ChartOptionsPanel() {
           </select>
         </div>
       </div>
+
+      <ColorPicker />
     </section>
   );
 }
 
 /**
- * Running total, log scale and a target: folded away until one is wanted,
+ * Running total, log scale, a target and the value axis: folded away until one is wanted,
  * and open whenever one is in use. A donut or waffle has none of them.
  */
 export function ChartExtrasPanel() {
   const inUse = useChartStore(
-    (s) => s.cumulative || s.logScale || s.target !== null
+    (s) =>
+      s.cumulative ||
+      s.logScale ||
+      s.target !== null ||
+      s.unit !== "" ||
+      s.min !== null ||
+      s.max !== null
   );
   const chartType = useChartStore((s) => s.chartType);
   const resetToDefaults = useChartStore((s) => s.resetToDefaults);
@@ -127,10 +136,8 @@ export function ChartExtrasPanel() {
   }, [inUse]);
   const which =
     chartType === "timeline"
-      ? "Target"
-      : chartType === "line"
-        ? "Running total, log scale, target"
-        : "Running total, target";
+      ? "Target, unit, axis"
+      : "Totals, target, unit, axis";
 
   return (
     <>

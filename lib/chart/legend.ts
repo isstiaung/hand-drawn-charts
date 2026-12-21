@@ -1,5 +1,5 @@
 import type { FillStyle } from "../types";
-import { seriesInk } from "./paint";
+import type { Ink } from "./paint";
 import type { Sketch } from "./sketch";
 import type { MakeText } from "./text";
 import { el, type SvgElement } from "./tree";
@@ -8,6 +8,8 @@ interface LegendOptions {
   sketch: Sketch;
   text: MakeText;
   labels: string[];
+  /** Each label's swatch colour */
+  inks: Ink[];
   /** Rendered width of each label, from the measurer */
   labelWidths: number[];
   /** Center X position of the legend */
@@ -35,6 +37,7 @@ export function drawLegend({
   sketch,
   text,
   labels,
+  inks,
   labelWidths,
   x,
   y,
@@ -97,9 +100,9 @@ export function drawLegend({
           BOX_SIZE,
           BOX_SIZE,
           {
-            fill: seriesInk(itemIdx),
+            fill: inks[itemIdx],
             fillStyle,
-            stroke: seriesInk(itemIdx),
+            stroke: inks[itemIdx],
             strokeWidth: 1,
             roughness: roughness * 0.5,
             hachureAngle: hachureAngle(itemIdx),

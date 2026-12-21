@@ -1,6 +1,7 @@
 "use client";
 
 import { useReducer, useRef, useState } from "react";
+import { EXAMPLES } from "@/lib/examples";
 import { downloadFile } from "@/lib/export";
 import {
   MAX_CHARTS,
@@ -182,6 +183,29 @@ export default function ChartLibrary({
           );
         })}
       </ul>
+      {room && (
+        <details className="group">
+          <summary className="hint cursor-pointer rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            Start from an example
+          </summary>
+          <ul className="mt-2 flex flex-wrap gap-1">
+            {EXAMPLES.map((chart) => (
+              <li key={chart.title}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    newChart(chart);
+                    onDone();
+                  }}
+                  className="btn btn-xs"
+                >
+                  {chart.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {!room && (
         <p role="status" className="hint">
           My Charts holds {MAX_CHARTS} charts. Delete one to make room for a new

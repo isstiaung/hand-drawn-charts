@@ -35,7 +35,7 @@ export function toBlogFigure(chart: ChartSnapshot): BlogFigure {
     xLabel: chart.xLabel,
     yLabel: chart.yLabel,
     series: chart.seriesNames,
-    rows: rowsFor(chart.chartType, chart.rows),
+    rows: rowsFor(chart),
     // Only what the chart uses, so a plain chart reads as before
     ...chartExtras(chart),
     roughness: chart.roughness,

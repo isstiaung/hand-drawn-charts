@@ -1,9 +1,16 @@
-import { MAX_NOTES, MIN_LOG_VALUE, type ChartDef } from "./chart/def";
+import {
+  MAX_NOTES,
+  MIN_LOG_VALUE,
+  rowsTakeColor,
+  type ChartDef,
+} from "./chart/def";
+import { APP_SERIES_COLORS } from "./chart/paint";
 import {
   CHART_FONTS,
   CHART_TYPES,
   FILL_STYLES,
   isPartChart,
+  type ChartColor,
   type ChartFont,
   type ChartNote,
   type ChartSnapshot,
@@ -18,6 +25,7 @@ export const LIMITS = {
   rows: 1000,
   series: 50,
   textLength: 200,
+  unitLength: 20,
   /** Beyond this, padded axis domains overflow to Infinity */
   absValue: 1e15,
 } as const;
@@ -26,15 +34,47 @@ export function clampValue(value: number): number {
   return Math.min(Math.max(value, -LIMITS.absValue), LIMITS.absValue);
 }
 
-/** The rows as a chart type takes them: only a timeline's carry tracks */
+export const clampText = (text: string) => text.slice(0, LIMITS.textLength);
+
+/**
+ * A row with only the fields it has, always in this order: charts are
+ * compared as JSON (lib/library.ts)
+ */
+export const makeRow = (
+  label: string,
+  values: DataRow["values"],
+  track?: string,
+  color?: ChartColor | null
+): DataRow => ({
+  label,
+  values,
+  ...(track ? { track } : {}),
+  ...(color == null ? {} : { color }),
+});
+
+/** Whether this chart draws rows' own colours */
+export const rowsColored = (
+  chart: Pick<ChartSnapshot, "chartType" | "seriesNames">
+) => rowsTakeColor(chart.chartType, chart.seriesNames.length);
+
+/** Whether this chart draws series' colours: a part's or span's is its row's */
+export const seriesColored = (chart: Pick<ChartSnapshot, "chartType">) =>
+  !isPartChart(chart.chartType) && chart.chartType !== "timeline";
+
+/**
+ * The rows as the chart takes them: only a timeline's carry tracks, and
+ * colours go only where rows can have them
+ */
 export const rowsFor = (
-  chartType: ChartSnapshot["chartType"],
-  rows: ChartSnapshot["rows"]
+  chart: Pick<ChartSnapshot, "chartType" | "rows" | "seriesNames">
 ) =>
-  rows.map(({ label, values, track }) =>
-    chartType === "timeline" && track
-      ? { label, values, track }
-      : { label, values }
+  chart.rows.map(({ label, values, track, color }) =>
+    makeRow(
+      label,
+      values,
+      chart.chartType === "timeline" ? track : undefined,
+      rowsColored(chart) ? color : undefined
+    )
   );
 
 /** Whether the chart's bars lie on their side: only bars can */
@@ -62,27 +102,60 @@ export function logBlocker(
   return null;
 }
 
+/** Why the axis's ends can't be used as they are, or null when they can */
+export function axisBlocker(
+  chart: Pick<
+    ChartSnapshot,
+    "min" | "max" | "logScale" | "chartType" | "rows" | "target"
+  >
+): string | null {
+  const { min, max } = chart;
+  if (min !== null && max !== null && min >= max) {
+    return "The start needs to be below the end.";
+  }
+  if (
+    chart.logScale &&
+    !logBlocker(chart) &&
+    [min, max].some((v) => v !== null && v < MIN_LOG_VALUE)
+  ) {
+    return "A log scale's ends need to be above 0.";
+  }
+  return null;
+}
+
+/** The optional fields of a definition that the editor has controls for */
+type Extras = Pick<
+  ChartDef,
+  | "cumulative"
+  | "target"
+  | "scale"
+  | "notes"
+  | "colors"
+  | "unit"
+  | "unitBefore"
+  | "unitTicks"
+  | "min"
+  | "max"
+>;
+
 /**
  * The definition's optional fields this chart uses: what the editor draws
  * and Copy for Blog writes. A pace target on sideways bars becomes a level
  * one, and the log scale applies only where it can.
  */
-export function chartExtras(
-  chart: Pick<
-    ChartSnapshot,
-    | "cumulative"
-    | "target"
-    | "logScale"
-    | "notes"
-    | "chartType"
-    | "horizontal"
-    | "rows"
-  >
-): Pick<ChartDef, "cumulative" | "target" | "scale" | "notes"> {
-  const extras: Pick<ChartDef, "cumulative" | "target" | "scale" | "notes"> =
-    {};
+export function chartExtras(chart: ChartSnapshot): Extras {
+  const extras: Extras = {};
   // A whole's parts have no axis for any of them
   if (isPartChart(chart.chartType)) return extras;
+  if (chart.unit.trim()) {
+    extras.unit = chart.unit.trim();
+    if (chart.unitBefore !== null) extras.unitBefore = chart.unitBefore;
+    if (chart.unitTicks !== null) extras.unitTicks = chart.unitTicks;
+  }
+  if (!axisBlocker(chart)) {
+    if (chart.min !== null) extras.min = chart.min;
+    if (chart.max !== null) extras.max = chart.max;
+  }
   // A timeline takes a target, as a level marking "now", and nothing else
   if (chart.chartType === "timeline") {
     if (chart.target) {
@@ -90,6 +163,9 @@ export function chartExtras(
       extras.target = { value, ...(label ? { label } : {}) };
     }
     return extras;
+  }
+  if (chart.seriesColors.some((color) => color !== null)) {
+    extras.colors = chart.seriesColors;
   }
   if (chart.cumulative) extras.cumulative = true;
   if (chart.target) {
@@ -135,6 +211,12 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     fillStyle,
     font,
     seed,
+    seriesColors,
+    unit,
+    unitBefore,
+    unitTicks,
+    min,
+    max,
   } = state;
   return {
     title,
@@ -152,13 +234,17 @@ export function pickSnapshot(state: ChartSnapshot): ChartSnapshot {
     fillStyle,
     font,
     seed,
+    seriesColors,
+    unit,
+    unitBefore,
+    unitTicks,
+    min,
+    max,
   };
 }
 
 function text(value: unknown, fallback: string): string {
-  return typeof value === "string"
-    ? value.slice(0, LIMITS.textLength)
-    : fallback;
+  return typeof value === "string" ? clampText(value) : fallback;
 }
 
 /** A number, or null for an empty cell (or anything that isn't a number) */
@@ -198,6 +284,16 @@ function readNotes(value: unknown): ChartNote[] {
   });
 }
 
+/** A place in the palette or "muted"; anything else is no picked colour */
+const readColor = (value: unknown): ChartColor | null =>
+  value === "muted" ||
+  (typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value < APP_SERIES_COLORS.length)
+    ? value
+    : null;
+
 const bool = (value: unknown, fallback: boolean) =>
   typeof value === "boolean" ? value : fallback;
 
@@ -223,16 +319,17 @@ export function sanitizeSnapshot(
       unknown
     >;
     const values = Array.isArray(r.values) ? r.values : [];
-    const track = text(r.track, "");
-    return {
-      label: text(r.label, `Row ${i + 1}`),
-      values: seriesNames.map((_, s) => numberValue(values[s])),
-      ...(track ? { track } : {}),
-    };
+    return makeRow(
+      text(r.label, `Row ${i + 1}`),
+      seriesNames.map((_, s) => numberValue(values[s])),
+      text(r.track, ""),
+      readColor(r.color)
+    );
   });
   if (seriesNames.length === 0 || rows.length === 0) return null;
 
   const { roughness, seed } = raw;
+  const colors = Array.isArray(raw.seriesColors) ? raw.seriesColors : [];
   return {
     title: text(raw.title, fallback.title),
     xLabel: text(raw.xLabel, fallback.xLabel),
@@ -269,5 +366,15 @@ export function sanitizeSnapshot(
       seed < 2 ** 31
         ? seed
         : fallback.seed,
+    seriesColors: seriesNames.map((_, i) => readColor(colors[i])),
+    unit:
+      typeof raw.unit === "string" ? raw.unit.slice(0, LIMITS.unitLength) : "",
+    unitBefore: typeof raw.unitBefore === "boolean" ? raw.unitBefore : null,
+    unitTicks:
+      raw.unitTicks === "last" || raw.unitTicks === "all"
+        ? raw.unitTicks
+        : null,
+    min: numberValue(raw.min),
+    max: numberValue(raw.max),
   };
 }

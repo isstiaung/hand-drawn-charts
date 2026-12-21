@@ -71,7 +71,7 @@ interface TargetOptions {
  * rising through each row's share of it to the value at the last row.
  */
 export function drawTarget(o: TargetOptions) {
-  const { chart, sketch, text, out, plot, valueScale, centers } = o;
+  const { chart, sketch, text, out, plot, valueScale } = o;
   const target = chart.target;
   if (!target) return;
   // A label longer than the plot is wide is cut to fit, ending in "…"

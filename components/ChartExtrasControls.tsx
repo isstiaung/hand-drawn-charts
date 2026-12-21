@@ -1,67 +1,15 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
-import { isHorizontal, logBlocker } from "@/lib/snapshot";
+import { useId } from "react";
+import { LIMITS, isHorizontal, logBlocker } from "@/lib/snapshot";
 import { isPartChart } from "@/lib/types";
 import { useChartStore } from "@/lib/store";
 import type { ChartTarget } from "@/lib/types";
+import AxisControls from "./AxisControls";
 import DebouncedInput from "./DebouncedInput";
+import OptionalNumber from "./OptionalNumber";
 
-/**
- * The target's value: blank means no target. Keeps its raw text while
- * focused, like a data cell. Only leaving it blank removes the target, so
- * clearing it to type a new value keeps the target's label and shape, and
- * a half-typed "-" or "5e" (which a number input reports as blank) changes
- * nothing.
- */
-function TargetValue({
-  id,
-  value,
-  onChange,
-}: {
-  id: string;
-  value: number | null;
-  onChange: (value: number | null) => void;
-}) {
-  const show = (v: number | null) => (v === null ? "" : String(v));
-  const [text, setText] = useState(show(value));
-  const focused = useRef(false);
-  useEffect(() => {
-    if (!focused.current) setText(show(value));
-  }, [value]);
-
-  return (
-    <input
-      id={id}
-      type="number"
-      inputMode="decimal"
-      placeholder="None"
-      value={text}
-      className="input input-sm w-full"
-      onFocus={() => {
-        focused.current = true;
-      }}
-      onBlur={(e) => {
-        focused.current = false;
-        const input = e.currentTarget;
-        if (input.value.trim() === "" && !input.validity.badInput) {
-          // Tabbing through an empty field writes nothing
-          if (value !== null) onChange(null);
-          setText("");
-        } else {
-          setText(show(value));
-        }
-      }}
-      onChange={(e) => {
-        setText(e.target.value);
-        const parsed = parseFloat(e.target.value);
-        if (Number.isFinite(parsed)) onChange(parsed);
-      }}
-    />
-  );
-}
-
-/** Running total, log scale, and a target line */
+/** Running total, log scale, a target line, and the value axis */
 export default function ChartExtrasControls() {
   const cumulative = useChartStore((s) => s.cumulative);
   const setCumulative = useChartStore((s) => s.setCumulative);
@@ -141,8 +89,9 @@ export default function ChartExtrasControls() {
           Target
         </label>
         <div className="flex gap-1">
-          <TargetValue
+          <OptionalNumber
             id={targetId}
+            placeholder="None"
             value={target?.value ?? null}
             onChange={(value) =>
               setTarget(
@@ -177,11 +126,14 @@ export default function ChartExtrasControls() {
           value={target?.label ?? ""}
           onChange={(label) => updateTarget({ label })}
           disabled={!target}
+          maxLength={LIMITS.textLength}
           placeholder="Label, e.g. Goal"
           aria-label="Target label"
           className="input input-sm w-full"
         />
       </div>
+
+      <AxisControls />
     </div>
   );
 }

@@ -11,11 +11,13 @@ export default function Popover({
   label,
   buttonClassName,
   panelClassName,
+  disabled,
   children,
 }: {
   label: React.ReactNode;
   buttonClassName: string;
   panelClassName: string;
+  disabled?: boolean;
   /** Given a close function, for choices that are done with the panel */
   children: (close: () => void) => React.ReactNode;
 }) {
@@ -47,6 +49,7 @@ export default function Popover({
       <button
         ref={button}
         type="button"
+        disabled={disabled}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}

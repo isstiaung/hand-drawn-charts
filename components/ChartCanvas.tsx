@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { tooltipHidden, tooltipTransition } from "@/lib/machines/tooltip";
 import { useChartStore } from "@/lib/store";
 import { useChartDimensions } from "./charts/shared/useChartDimensions";
 import { fontStack } from "@/lib/fonts";
-import { chartExtras, isHorizontal } from "@/lib/snapshot";
+import { pickSnapshot } from "@/lib/snapshot";
 import type { ChartFont } from "@/lib/types";
 import RoughChart from "./charts/RoughChart";
 import { describeValue } from "./charts/shared/rowTargets";
@@ -34,7 +35,9 @@ function useChartFontLoaded(font: ChartFont) {
 export default function ChartCanvas() {
   const containerRef = useRef<HTMLDivElement>(null);
   const { width, height } = useChartDimensions(containerRef);
-  const font = useChartStore((s) => s.font);
+  // Everything that's drawn; the same object until some of it changes
+  const chart = useChartStore(useShallow(pickSnapshot));
+  const { font } = chart;
   const fontLoaded = useChartFontLoaded(font);
   const [tooltipState, onTooltip] = useReducer(
     tooltipTransition,
@@ -42,35 +45,6 @@ export default function ChartCanvas() {
   );
   const tooltip = tooltipState.status === "shown" ? tooltipState.tip : null;
   const shown = tooltipState.status === "shown";
-
-  const chartType = useChartStore((s) => s.chartType);
-  const horizontal = useChartStore(isHorizontal);
-  const cumulative = useChartStore((s) => s.cumulative);
-  const target = useChartStore((s) => s.target);
-  const logScale = useChartStore((s) => s.logScale);
-  const notes = useChartStore((s) => s.notes);
-  const rows = useChartStore((s) => s.rows);
-  const seriesNames = useChartStore((s) => s.seriesNames);
-  const title = useChartStore((s) => s.title);
-  const xLabel = useChartStore((s) => s.xLabel);
-  const yLabel = useChartStore((s) => s.yLabel);
-  const roughness = useChartStore((s) => s.roughness);
-  const fillStyle = useChartStore((s) => s.fillStyle);
-  const seed = useChartStore((s) => s.seed);
-  // Running total, target and log scale, where they apply (lib/snapshot.ts)
-  const extras = useMemo(
-    () =>
-      chartExtras({
-        cumulative,
-        target,
-        logScale,
-        notes,
-        chartType,
-        horizontal,
-        rows,
-      }),
-    [cumulative, target, logScale, notes, chartType, horizontal, rows]
-  );
 
   // Tapping elsewhere or pressing Escape dismisses the tooltip
   useEffect(() => {
@@ -107,20 +81,9 @@ export default function ChartCanvas() {
     >
       {width > 0 && (
         <RoughChart
-          chartType={chartType}
-          horizontal={horizontal}
-          extras={extras}
+          chart={chart}
           width={width}
           height={height}
-          rows={rows}
-          seriesNames={seriesNames}
-          title={title}
-          xLabel={xLabel}
-          yLabel={yLabel}
-          roughness={roughness}
-          fillStyle={fillStyle}
-          font={font}
-          seed={seed}
           fontLoaded={fontLoaded}
           onTooltip={onTooltip}
         />

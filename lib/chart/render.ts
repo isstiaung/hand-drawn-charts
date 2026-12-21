@@ -16,7 +16,13 @@ import {
 } from "./format";
 import { drawHorizontal, fitLabels } from "./horizontal";
 import { drawLegend } from "./legend";
-import { APP_FONT_FAMILY, seriesColors, type Palette } from "./paint";
+import {
+  APP_FONT_FAMILY,
+  pickedInk,
+  seriesColors,
+  type Ink,
+  type Palette,
+} from "./paint";
 import { groupedBar } from "./renderers/groupedBar";
 import { line } from "./renderers/line";
 import { stackedBar } from "./renderers/stackedBar";
@@ -394,6 +400,7 @@ export function renderTree(
     slots: Slot[],
     axisTitles: SvgElement[],
     legendLabels: string[],
+    legendInks: Ink[],
     legendFill: FillStyle
   ): RenderedTree => {
     if (showTitle) {
@@ -414,6 +421,7 @@ export function renderTree(
         sketch,
         text,
         labels: legendLabels,
+        inks: legendInks,
         labelWidths: measure(legendLabels, sizes.legend),
         x: width / 2,
         y: height + 5,
@@ -447,7 +455,7 @@ export function renderTree(
       hachureAngle,
       halo: palette === "app",
     });
-    return finish(slots, axisTitles, [], chart.fill);
+    return finish(slots, axisTitles, [], [], chart.fill);
   }
 
   // A whole's parts: no axes, and the legend names the parts (rows)
@@ -468,6 +476,7 @@ export function renderTree(
       slots,
       [],
       chart.rows.map((r) => r.label),
+      chart.rows.map((r, i) => pickedInk(r.color, i)),
       chart.chart === "waffle" ? "solid" : chart.fill
     );
   }
@@ -671,7 +680,13 @@ export function renderTree(
     measure,
   });
 
-  return finish(slots, axisTitles, chart.series, chart.fill);
+  return finish(
+    slots,
+    axisTitles,
+    chart.series,
+    chart.colors.map(pickedInk),
+    chart.fill
+  );
 }
 
 /**

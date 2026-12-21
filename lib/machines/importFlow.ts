@@ -11,12 +11,25 @@
 export type ImportState =
   | { status: "idle" }
   | { status: "reading"; id: number; source: string }
-  | { status: "imported"; source: string; rows: number; series: number }
+  | {
+      status: "imported";
+      source: string;
+      rows: number;
+      series: number;
+      /** What the reader decided or left out (lib/csv.ts), a sentence each */
+      remarks: string[];
+    }
   | { status: "failed"; source: string; message: string };
 
 export type ImportEvent =
   | { type: "START"; id: number; source: string }
-  | { type: "LOADED"; id: number; rows: number; series: number }
+  | {
+      type: "LOADED";
+      id: number;
+      rows: number;
+      series: number;
+      remarks: string[];
+    }
   | { type: "FAILED"; id: number; message: string };
 
 export const importIdle: ImportState = { status: "idle" };
@@ -35,6 +48,7 @@ export function importTransition(
         source: state.source,
         rows: event.rows,
         series: event.series,
+        remarks: event.remarks,
       }
     : { status: "failed", source: state.source, message: event.message };
 }
@@ -47,9 +61,12 @@ export function importMessage(state: ImportState): string | null {
     case "reading":
       return `Reading ${state.source}…`;
     case "imported":
-      return `Imported ${state.rows} row${state.rows === 1 ? "" : "s"} × ${
-        state.series
-      } series from ${state.source}.`;
+      return [
+        `Imported ${state.rows} row${state.rows === 1 ? "" : "s"} × ${
+          state.series
+        } series from ${state.source}.`,
+        ...state.remarks,
+      ].join(" ");
     case "failed":
       return state.message;
   }

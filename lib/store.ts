@@ -3,9 +3,17 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { temporal } from "zundo";
 import { MAX_NOTES } from "./chart/def";
 import { groupEdit, type EditGroup } from "./machines/editGroups";
-import { clampValue, pickSnapshot, sanitizeSnapshot } from "./snapshot";
+import { rowOrder } from "./rowOrder";
+import {
+  LIMITS,
+  clampText,
+  clampValue,
+  makeRow,
+  pickSnapshot,
+  sanitizeSnapshot,
+} from "./snapshot";
 import { chartStorage } from "./storage";
-import type { ChartSnapshot, ChartStore } from "./types";
+import type { ChartColor, ChartSnapshot, ChartStore } from "./types";
 
 export const defaultSnapshot: ChartSnapshot = {
   title: "Title",
@@ -28,6 +36,12 @@ export const defaultSnapshot: ChartSnapshot = {
   fillStyle: "hachure",
   font: "shantell-sans",
   seed: 42,
+  seriesColors: [null, null],
+  unit: "",
+  unitBefore: null,
+  unitTicks: null,
+  min: null,
+  max: null,
 };
 
 /** Bump when the saved shape changes; `merge` below must accept older saves. */
@@ -60,6 +74,9 @@ export function editSignature(
     case "xLabel":
     case "yLabel":
     case "roughness":
+    case "unit":
+    case "min":
+    case "max":
       return changed[0];
     case "target":
       // Typing a target's value or label, a keystroke at a time; adding,
@@ -97,6 +114,8 @@ export function editSignature(
       const before = past.rows[i];
       const after = current.rows[i];
       if (before.label !== after.label) return `label:${i}`;
+      // Picking a colour stands alone
+      if (before.color !== after.color) return null;
       if (before.values.length !== after.values.length) return null;
       const j = after.values.findIndex((v, idx) => v !== before.values[idx]);
       return `cell:${i}:${j}`;
@@ -113,7 +132,7 @@ let replacingChart = false;
 export const useChartStore = create<ChartStore>()(
   persist(
     temporal(
-      (set) => {
+      (set, get) => {
         const replaceChart = (snapshot: Partial<ChartSnapshot>) => {
           replacingChart = true;
           try {
@@ -123,20 +142,40 @@ export const useChartStore = create<ChartStore>()(
           }
         };
 
+        // Puts the rows in a new order (the old indexes, in their new
+        // places), their notes following them. Never merged with an edit
+        const reorder = (order: number[]) => {
+          if (order.every((from, to) => from === to)) return;
+          const { rows, notes } = get();
+          const place = new Map(order.map((from, to) => [from, to]));
+          replaceChart({
+            rows: order.map((from) => rows[from]),
+            notes: notes.map((note) => ({
+              ...note,
+              row: place.get(note.row) ?? note.row,
+            })),
+          });
+        };
+
         return {
           ...defaultSnapshot,
           libraryId: null,
 
-          setTitle: (title) => set({ title }),
-          setXLabel: (xLabel) => set({ xLabel }),
-          setYLabel: (yLabel) => set({ yLabel }),
+          // Text and sizes stop at LIMITS, where a reload would cut them
+          setTitle: (title) => set({ title: clampText(title) }),
+          setXLabel: (xLabel) => set({ xLabel: clampText(xLabel) }),
+          setYLabel: (yLabel) => set({ yLabel: clampText(yLabel) }),
           setChartType: (chartType) => set({ chartType }),
           setHorizontal: (horizontal) => set({ horizontal }),
           setCumulative: (cumulative) => set({ cumulative }),
           // Clamped like a cell, so the axis can always reach it
           setTarget: (target) =>
             set({
-              target: target && { ...target, value: clampValue(target.value) },
+              target: target && {
+                ...target,
+                value: clampValue(target.value),
+                label: clampText(target.label),
+              },
             }),
           setLogScale: (logScale) => set({ logScale }),
           addNote: () =>
@@ -154,7 +193,13 @@ export const useChartStore = create<ChartStore>()(
           updateNote: (index, change) =>
             set((state) => ({
               notes: state.notes.map((note, i) =>
-                i === index ? { ...note, ...change } : note
+                i === index
+                  ? {
+                      ...note,
+                      ...change,
+                      text: clampText(change.text ?? note.text),
+                    }
+                  : note
               ),
             })),
           deleteNote: (index) =>
@@ -165,30 +210,83 @@ export const useChartStore = create<ChartStore>()(
           setFillStyle: (fillStyle) => set({ fillStyle }),
           setFont: (font) => set({ font }),
           regenerateSeed: () => set({ seed: randomSeed() }),
+          setUnit: (unit) => set({ unit: unit.slice(0, LIMITS.unitLength) }),
+          setUnitBefore: (unitBefore) => set({ unitBefore }),
+          setUnitTicks: (unitTicks) => set({ unitTicks }),
+          setAxisEnd: (end, value) =>
+            set({ [end]: value === null ? null : clampValue(value) }),
+
+          setColor: ({ kind, index }, color) =>
+            set((state) =>
+              kind === "series"
+                ? {
+                    seriesColors: state.seriesColors.map((c, i) =>
+                      i === index ? color : c
+                    ),
+                  }
+                : {
+                    rows: state.rows.map((row, i) =>
+                      i === index
+                        ? makeRow(row.label, row.values, row.track, color)
+                        : row
+                    ),
+                  }
+            ),
+
+          highlight: ({ kind, index }) =>
+            set((state) => {
+              // The one picked out keeps its colour, unless it was grey
+              const pick = (color: ChartColor | null | undefined, i: number) =>
+                i !== index ? "muted" : color === "muted" ? null : color;
+              return kind === "series"
+                ? {
+                    seriesColors: state.seriesColors.map(
+                      (color, i) => pick(color, i) ?? null
+                    ),
+                  }
+                : {
+                    rows: state.rows.map((row, i) =>
+                      makeRow(
+                        row.label,
+                        row.values,
+                        row.track,
+                        pick(row.color, i)
+                      )
+                    ),
+                  };
+            }),
+
+          resetColors: () =>
+            set((state) => ({
+              seriesColors: state.seriesNames.map(() => null),
+              rows: state.rows.map((row) =>
+                row.color === undefined
+                  ? row
+                  : makeRow(row.label, row.values, row.track)
+              ),
+            })),
 
           setSeriesName: (index, name) =>
             set((state) => {
               const seriesNames = [...state.seriesNames];
-              seriesNames[index] = name;
+              seriesNames[index] = clampText(name);
               return { seriesNames };
             }),
 
           setRowTrack: (rowIndex, track) =>
             set((state) => ({
-              rows: state.rows.map((row, i) => {
-                if (i !== rowIndex) return row;
-                // Blank means no track: the field goes, so other charts never see it
-                const next = { ...row };
-                if (track) next.track = track;
-                else delete next.track;
-                return next;
-              }),
+              // Blank means no track: the field goes, so other charts never see it
+              rows: state.rows.map((row, i) =>
+                i === rowIndex
+                  ? makeRow(row.label, row.values, clampText(track), row.color)
+                  : row
+              ),
             })),
 
           setRowLabel: (rowIndex, label) =>
             set((state) => {
               const rows = state.rows.map((row, i) =>
-                i === rowIndex ? { ...row, label } : row
+                i === rowIndex ? { ...row, label: clampText(label) } : row
               );
               return { rows };
             }),
@@ -205,15 +303,19 @@ export const useChartStore = create<ChartStore>()(
             }),
 
           addRow: () =>
-            set((state) => ({
-              rows: [
-                ...state.rows,
-                {
-                  label: `Row ${state.rows.length + 1}`,
-                  values: new Array(state.seriesNames.length).fill(0),
-                },
-              ],
-            })),
+            set((state) =>
+              state.rows.length >= LIMITS.rows
+                ? {}
+                : {
+                    rows: [
+                      ...state.rows,
+                      {
+                        label: `Row ${state.rows.length + 1}`,
+                        values: new Array(state.seriesNames.length).fill(0),
+                      },
+                    ],
+                  }
+            ),
 
           deleteRow: (index) =>
             set((state) => ({
@@ -226,21 +328,37 @@ export const useChartStore = create<ChartStore>()(
                 ),
             })),
 
+          moveRow: (from, to) => {
+            const order = get().rows.map((_, i) => i);
+            if (!(from in order) || !(to in order)) return;
+            order.splice(to, 0, ...order.splice(from, 1));
+            reorder(order);
+          },
+
+          sortRows: (by, descending) =>
+            reorder(rowOrder(get().rows, by, descending)),
+
           addSeries: () =>
-            set((state) => ({
-              seriesNames: [
-                ...state.seriesNames,
-                `Series ${state.seriesNames.length + 1}`,
-              ],
-              rows: state.rows.map((row) => ({
-                ...row,
-                values: [...row.values, 0],
-              })),
-            })),
+            set((state) =>
+              state.seriesNames.length >= LIMITS.series
+                ? {}
+                : {
+                    seriesNames: [
+                      ...state.seriesNames,
+                      `Series ${state.seriesNames.length + 1}`,
+                    ],
+                    seriesColors: [...state.seriesColors, null],
+                    rows: state.rows.map((row) => ({
+                      ...row,
+                      values: [...row.values, 0],
+                    })),
+                  }
+            ),
 
           deleteSeries: (index) =>
             set((state) => ({
               seriesNames: state.seriesNames.filter((_, i) => i !== index),
+              seriesColors: state.seriesColors.filter((_, i) => i !== index),
               rows: state.rows.map((row) => ({
                 ...row,
                 values: row.values.filter((_, i) => i !== index),
@@ -254,16 +372,23 @@ export const useChartStore = create<ChartStore>()(
                 ),
             })),
 
-          importCsvData: (labels, seriesNames, data) =>
+          importCsvData: (labels, seriesNames, data) => {
+            const old = get();
             replaceChart({
-              // New data: notes about the old rows wouldn't fit it
+              // New data: notes about the old rows wouldn't fit it, but a
+              // series of the same name keeps its colour
               notes: [],
               seriesNames,
+              seriesColors: seriesNames.map(
+                (name) =>
+                  old.seriesColors[old.seriesNames.indexOf(name)] ?? null
+              ),
               rows: labels.map((label, i) => ({
                 label,
                 values: seriesNames.map((_, s) => data[i]?.[s] ?? null),
               })),
-            }),
+            });
+          },
 
           loadSnapshot: (snapshot) => replaceChart(snapshot),
 
