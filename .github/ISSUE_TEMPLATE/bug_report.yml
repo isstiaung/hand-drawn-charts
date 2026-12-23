@@ -1,0 +1,60 @@
+name: Bug report
+description: A chart drew wrongly, or the editor misbehaved.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Charts are drawn in your browser from your data, so the browser and the data matter more than anything else.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. A screenshot helps.
+      placeholder: The note on the second bar is drawn over the third.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps that lead to it, if you know them.
+      placeholder: |
+        1. Import the CSV below
+        2. Switch to Stacked bar and turn on Horizontal bars
+        3. ...
+  - type: textarea
+    id: chart
+    attributes:
+      label: The chart
+      description: |
+        A share link, the CSV, or what Copy for blog gives you. A share link contains the chart's data and anyone can open it, so swap in made-up numbers first if yours are private.
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and version
+      placeholder: Safari 18.2, Chrome 131, Firefox 133, …
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: MacBook Air, iPhone 15, Pixel 8, a Windows laptop, …
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where it happened
+      options:
+        - hdc.isstiaung.me
+        - A copy I run myself
+        - A figure drawn on another site with the renderer
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Whether it happens every time, or anything the browser's console says.

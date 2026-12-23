@@ -250,6 +250,12 @@ and Vitest.
   `data-machine`/`data-state`, so tests and agents can wait on it.
   [AGENTS.md](AGENTS.md) lists them and the conventions for contributing.
 
+## Contributing
+
+Pull requests are welcome; [CONTRIBUTING.md](CONTRIBUTING.md) says what they
+need. Found a bug? Use the bug report form under Issues; the browser and the
+data that drew the chart matter most.
+
 ## License
 
 The source code is MIT licensed; see [LICENSE](LICENSE).
