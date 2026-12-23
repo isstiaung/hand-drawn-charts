@@ -24,7 +24,9 @@ Deploy only when the maintainer asks for that deploy, and only with
 on GitHub in a clean checkout and refuses anything else; add
 `-- --build-only` to try a build without deploying. Then check the live
 site. Nothing on GitHub deploys the site: a Cloudflare build connected to a
-public repo posts checks that show the account's ID.
+public repo posts checks that show the account's ID. The one workflow,
+`.github/workflows/pull-request.yml`, runs `npm run check` on a pull request
+and holds no credentials.
 
 `npm run check` tests the lockfile with **npm 10**, which Node 22 comes with
 and which is stricter about it than newer npm. Keep one version of a package
