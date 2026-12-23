@@ -54,9 +54,17 @@ import { APP_SERIES_COLORS } from "./paint";
  *   room: a pace label that would run past the plot moves back along its
  *   line. A chart with no notes and no target label draws as version 5.
  *
+ * - Version 7 adds no fields, and mends two of version 6's placements. A
+ *   target's label leaves room around the point a note marks, and a note's
+ *   arrow keeps off words already written, so a label and a note at the
+ *   same end of a line don't cross. On sideways bars, a note whose bar
+ *   reaches too far for the note to follow it is no longer written on the
+ *   bar: text over its own bar counts for more than text in clear space
+ *   beside a neighbour's. A chart with no notes draws as version 6.
+ *
  * Bump it whenever a change would alter how an existing definition draws.
  */
-export const CHART_DEF_VERSION = 6;
+export const CHART_DEF_VERSION = 7;
 
 /** What a version 5 definition uses that version 4 lacks, if anything */
 export function version5Features(def: {
@@ -227,7 +235,7 @@ export const MIN_LOG_VALUE = 1e-300;
 /** A validated definition, with every default filled in. */
 export interface Chart {
   /** Each version draws exactly as it did when it shipped (CHART_DEF_VERSION) */
-  version: 1 | 2 | 3 | 4 | 5 | 6;
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   chart: ChartType;
   horizontal: boolean;
   title: string;
@@ -356,9 +364,17 @@ export function readChartDef(input: unknown): Chart {
   const def = input as Record<string, unknown>;
 
   const v: unknown = def.v ?? 1;
-  if (v !== 1 && v !== 2 && v !== 3 && v !== 4 && v !== 5 && v !== 6) {
+  if (
+    v !== 1 &&
+    v !== 2 &&
+    v !== 3 &&
+    v !== 4 &&
+    v !== 5 &&
+    v !== 6 &&
+    v !== 7
+  ) {
     fail(
-      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 6)`
+      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 7)`
     );
   }
   // Each version stays what it always meant: a reader that only knows it

@@ -7,6 +7,7 @@ import {
   type Box,
   type Segment,
 } from "./obstacles";
+import { notePoints } from "./notes";
 import { present, stackTotals } from "./scales";
 import type { Plot } from "./renderers/types";
 import type { Sketch } from "./sketch";
@@ -173,6 +174,13 @@ function pacePoints(o: TargetOptions): [number, number][] {
 }
 
 /**
+ * Version 7, the room a label leaves around a point a note marks: how far
+ * it reaches from the point, what each square pixel of the label inside it
+ * costs, and the most one point can cost
+ */
+const NOTE_ROOM = { reach: 44, each: 0.5, most: 300 };
+
+/**
  * Version 3: an upright chart's target label, written over the marks where
  * it crosses the fewest of them (at either end of a level line, or at the
  * end or middle of a pace line, above or below it), with a halo under
@@ -191,6 +199,11 @@ export function drawTargetLabel(
   const t = chart.target;
   if (!t || o.horizontal) return { boxes: [], segments: [] };
   const v6 = chart.version >= 6;
+  // Version 7: the points the notes mark, to leave them room
+  const marked =
+    chart.version >= 7
+      ? notePoints(o).filter((p): p is [number, number] => p !== null)
+      : [];
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const line: [number, number][] =
@@ -322,6 +335,23 @@ export function drawTargetLabel(
       marks.boxes.reduce((sum, b) => sum + overlap(box, b), 0) +
       marks.segments.filter((seg) => crosses(seg, near)).length * 400 +
       outside * 2 +
+      // Version 7: a note is written by the point it marks, with an arrow
+      // to it, so a label there would be in its way. Worth less than
+      // crossing a line: the note may still find a way round
+      marked.reduce(
+        (sum, [px, py]) =>
+          sum +
+          Math.min(
+            NOTE_ROOM.most,
+            overlap(near, [
+              px - NOTE_ROOM.reach,
+              py - NOTE_ROOM.reach,
+              px + NOTE_ROOM.reach,
+              py + NOTE_ROOM.reach,
+            ]) * NOTE_ROOM.each
+          ),
+        0
+      ) +
       i;
     if (!best || score < best.score) best = { spot, score };
   });
