@@ -45,9 +45,18 @@ import { APP_SERIES_COLORS } from "./paint";
  * - Version 5 adds picked colours: `colors` for the series, and a row's own
  *   `color`. With neither, it draws exactly as version 4.
  *
+ * - Version 6 adds no fields, and places words better. A note on a bar
+ *   keeps to its own row: on sideways bars it's written against its bar
+ *   (straight after a short one, with no arrow), never beside a neighbour's;
+ *   on upright bars one too wide for its column takes a third line over its
+ *   own bars; and text or an arrow across another row's bar counts against
+ *   a spot. A target's label keeps off a series' line when there's clear
+ *   room: a pace label that would run past the plot moves back along its
+ *   line. A chart with no notes and no target label draws as version 5.
+ *
  * Bump it whenever a change would alter how an existing definition draws.
  */
-export const CHART_DEF_VERSION = 5;
+export const CHART_DEF_VERSION = 6;
 
 /** What a version 5 definition uses that version 4 lacks, if anything */
 export function version5Features(def: {
@@ -218,7 +227,7 @@ export const MIN_LOG_VALUE = 1e-300;
 /** A validated definition, with every default filled in. */
 export interface Chart {
   /** Each version draws exactly as it did when it shipped (CHART_DEF_VERSION) */
-  version: 1 | 2 | 3 | 4 | 5;
+  version: 1 | 2 | 3 | 4 | 5 | 6;
   chart: ChartType;
   horizontal: boolean;
   title: string;
@@ -347,9 +356,9 @@ export function readChartDef(input: unknown): Chart {
   const def = input as Record<string, unknown>;
 
   const v: unknown = def.v ?? 1;
-  if (v !== 1 && v !== 2 && v !== 3 && v !== 4 && v !== 5) {
+  if (v !== 1 && v !== 2 && v !== 3 && v !== 4 && v !== 5 && v !== 6) {
     fail(
-      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 5)`
+      `version ${JSON.stringify(v)} isn't supported (this renderer reads versions 1 to 6)`
     );
   }
   // Each version stays what it always meant: a reader that only knows it

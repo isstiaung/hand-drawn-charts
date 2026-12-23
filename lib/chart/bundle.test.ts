@@ -40,6 +40,10 @@ describe("the renderer bundle", () => {
     ).toBe(true);
   });
 
+  it("has no regex lookbehind: Safari before 16.4 can't load a file with one", () => {
+    expect(readFileSync(BUNDLE, "utf8")).not.toMatch(/\(\?<[=!]/);
+  });
+
   it("runs alone in plain Node and draws what the source draws", () => {
     // An empty folder: no node_modules to lean on
     const dir = mkdtempSync(path.join(tmpdir(), "render-chart-"));

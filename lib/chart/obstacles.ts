@@ -78,6 +78,8 @@ export function crosses([p, q]: Segment, b: Box): boolean {
  */
 export function markObstacles(o: MarksOptions): {
   boxes: Box[];
+  /** The row each box belongs to, on bar charts (a line's points have none) */
+  rows: number[];
   segments: Segment[];
 } {
   const { chart, valueScale, centers } = o;
@@ -85,9 +87,17 @@ export function markObstacles(o: MarksOptions): {
   const bandwidth = band.bandwidth();
   const subwidth = sub.bandwidth();
   const boxes: Box[] = [];
+  const rows: number[] = [];
   const segments: Segment[] = [];
   // A box from a span along the rows and two values, in either orientation
-  const box = (at: number, width: number, v0: number, v1: number) => {
+  const box = (
+    row: number,
+    at: number,
+    width: number,
+    v0: number,
+    v1: number
+  ) => {
+    rows.push(row);
     const a = valueScale(v0);
     const b = valueScale(v1);
     const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
@@ -119,15 +129,15 @@ export function markObstacles(o: MarksOptions): {
     chart.rows.forEach((row, r) =>
       stackSegments(row.values).forEach((seg) => {
         if (seg.end > seg.start)
-          box(band(r) ?? 0, bandwidth, seg.start, seg.end);
+          box(r, band(r) ?? 0, bandwidth, seg.start, seg.end);
       })
     );
   } else {
     chart.rows.forEach((row, r) =>
       row.values.forEach((v, s) => {
-        if (v !== null) box((band(r) ?? 0) + (sub(s) ?? 0), subwidth, 0, v);
+        if (v !== null) box(r, (band(r) ?? 0) + (sub(s) ?? 0), subwidth, 0, v);
       })
     );
   }
-  return { boxes, segments };
+  return { boxes, rows, segments };
 }

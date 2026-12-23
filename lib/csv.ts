@@ -21,8 +21,11 @@ const CURRENCY_BEFORE = new RegExp(
   `^(?:\\p{Lu}{0,3}\\p{Sc}|${CURRENCY_WORDS}(?!\\p{L}))\\s*`,
   "u"
 );
+// A word counts only when no letter comes straight before it. Written
+// without a lookbehind, which Safari before 16.4 can't parse: the one
+// character that may come before is kept ($1)
 const CURRENCY_AFTER = new RegExp(
-  `\\s*(?:\\p{Sc}|(?<!\\p{L})${CURRENCY_WORDS})$`,
+  `(?:\\s*\\p{Sc}|\\s+${CURRENCY_WORDS}|(^|[^\\p{L}\\s])${CURRENCY_WORDS})$`,
   "u"
 );
 
@@ -73,7 +76,7 @@ function digitsOf(raw: string): Digits | null {
   const signed = text !== before;
   text = text.replace(CURRENCY_BEFORE, "");
   if (!signed) sign();
-  text = text.replace(/\s*%$/, "").replace(CURRENCY_AFTER, "");
+  text = text.replace(/\s*%$/, "").replace(CURRENCY_AFTER, "$1");
 
   let exponent = 0;
   const abbreviated = /^(.*\d)\s*(\p{L}+)$/u.exec(text);
@@ -87,7 +90,7 @@ function digitsOf(raw: string): Digits | null {
     exponent += Number(scientific[2]);
   }
   // Spaces and apostrophes only ever group digits: "1 234", "1'234"
-  const body = text.replace(/(?<=\d)[\s'’](?=\d)/g, "");
+  const body = text.replace(/(\d)[\s'’](?=\d)/g, "$1");
   return /^[\d.,]*\d[\d.,]*$/.test(body) ? { negative, body, exponent } : null;
 }
 
