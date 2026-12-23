@@ -17,7 +17,9 @@ npm run deploy     # the maintainer's call: see below
 ```
 
 Work goes on a branch with a pull request, and the maintainer merges it.
-Merging deploys nothing.
+Merging deploys nothing. GitHub refuses a direct push to `main`, the
+maintainer's included, and merges a pull request only once its check has
+passed.
 
 Deploy only when the maintainer asks for that deploy, and only with
 `npm run deploy`, never a bare `wrangler deploy`. It builds `main` as it is
