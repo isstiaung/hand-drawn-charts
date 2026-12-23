@@ -1919,6 +1919,724 @@ function markObstacles(o2) {
   return { boxes, rows, segments };
 }
 
+// lib/chart/paint.ts
+var APP_SERIES_COLORS = [
+  "#ec4647",
+  // red
+  "#257de0",
+  // blue
+  "#09a887",
+  // aqua
+  "#ef6d2a",
+  // orange
+  "#6a4ce2",
+  // violet
+  "#c88800",
+  // mustard
+  "#de719e",
+  // pink
+  "#008a17"
+  // green
+];
+var CLASS_SERIES = 4;
+var APP_INKS = {
+  ink: "black",
+  grid: "#ddd",
+  zero: "#555",
+  paper: "white",
+  target: "#444",
+  annot: "#222",
+  // 3.3:1 on white, so its hatching still shows, and quieter than any colour
+  muted: "#8b8f96"
+};
+var APP_FONT_FAMILY = "Shantell Sans, cursive";
+var seriesInk = (index) => `s${index}`;
+var pickedInk = (color2, auto) => color2 === "muted" ? "muted" : color2 == null ? seriesInk(auto) : `s${color2}`;
+var markInk = (chart, row, series) => pickedInk(chart.rows[row].color ?? chart.colors[series], series);
+var seriesColors = (palette) => palette === "app" ? APP_SERIES_COLORS.length : CLASS_SERIES;
+function resolveInk(palette, ink, property) {
+  const series = ink.startsWith("s") ? Number(ink.slice(1)) : null;
+  if (palette === "app") {
+    const color2 = series === null ? APP_INKS[ink] : APP_SERIES_COLORS[series % APP_SERIES_COLORS.length];
+    return { [property]: color2 };
+  }
+  if (ink === "paper") return null;
+  const name = series === null ? `sk-${ink}` : `sk-c${series % CLASS_SERIES}`;
+  return { class: name, [property]: "currentColor" };
+}
+
+// lib/chart/horizontal.ts
+var MAX_LABEL_SHARE = 0.4;
+var MIN_ROW_LABEL = 8;
+function rowLabelSize(size, step) {
+  const fits = Math.floor(step / 1.2 * 2) / 2;
+  return Math.min(size, Math.max(MIN_ROW_LABEL, fits));
+}
+function graphemes(text2) {
+  return typeof Intl !== "undefined" && "Segmenter" in Intl ? Array.from(new Intl.Segmenter().segment(text2), (g2) => g2.segment) : Array.from(text2);
+}
+function fitLabels(labels, widths, maxWidth) {
+  let widest = 0;
+  const fitted = labels.map((label, i2) => {
+    const w2 = widths[i2];
+    if (w2 <= maxWidth) {
+      widest = Math.max(widest, w2);
+      return label;
+    }
+    const chars = graphemes(label);
+    const keep = Math.max(1, Math.floor(chars.length * maxWidth / w2) - 1);
+    widest = maxWidth;
+    return `${chars.slice(0, keep).join("")}\u2026`;
+  });
+  return { labels: fitted, width: widest };
+}
+function drawHorizontal(o2) {
+  const { chart, width, height, layout: L2, sizes, sketch, text: text2, out } = o2;
+  const { valueScale, ticks: ticks2, formatTick } = o2;
+  const targetLabel = chart.target?.label ? sizes.annotation + 10 : 0;
+  const top = Math.max(L2.top, targetLabel);
+  const rowSize = chart.version >= 3 ? rowLabelSize(
+    sizes.category,
+    (height - top - L2.bottom) / (chart.rows.length + 0.3)
+  ) : sizes.category;
+  const fitted = fitLabels(
+    chart.rows.map((r2) => r2.label),
+    o2.measure(
+      chart.rows.map((r2) => r2.label),
+      rowSize
+    ),
+    width * MAX_LABEL_SHARE
+  );
+  const left = Math.ceil(L2.yTitleSpace + fitted.width + L2.spacing.tickGap);
+  const tickLabels = ticks2.map(formatTick);
+  const lastLabel = o2.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
+  const right = Math.max(L2.right, Math.ceil(lastLabel / 2 + 2));
+  const plot = {
+    left,
+    top,
+    width: width - left - right,
+    height: height - top - L2.bottom
+  };
+  if (!(plot.width > 0 && plot.height > 0)) {
+    throw new RangeError(`Chart: ${width} \xD7 ${height} leaves no room to plot`);
+  }
+  valueScale.range([plot.left, plot.left + plot.width]);
+  const bottom = plot.top + plot.height;
+  const end = plot.left + plot.width;
+  const indices = chart.rows.map((_2, i2) => String(i2));
+  const band2 = band().domain(indices).range([plot.top, bottom]).padding(0.3);
+  out.push(
+    sketch.line("x-axis", plot.left, bottom, end, bottom, {
+      roughness: 0.8,
+      stroke: "ink",
+      strokeWidth: 1.5
+    }),
+    sketch.line("y-axis", plot.left, plot.top, plot.left, bottom, {
+      roughness: 0.8,
+      stroke: "ink",
+      strokeWidth: 1.5
+    })
+  );
+  const [lo, hi] = valueScale.domain();
+  const zeroX = valueScale(0);
+  if (lo < 0 && hi >= 0 && Math.abs(zeroX - plot.left) > 1) {
+    out.push(
+      sketch.line("zero-line", zeroX, plot.top, zeroX, bottom, {
+        roughness: 0.8,
+        stroke: "zero",
+        strokeWidth: 1
+      })
+    );
+  }
+  const centers = indices.map((i2) => (band2(i2) ?? 0) + band2.bandwidth() / 2);
+  const labelEvery = Math.max(
+    1,
+    Math.ceil(rowSize * 1.2 / Math.max(band2.step(), 1e-9))
+  );
+  centers.forEach((y2, i2) => {
+    const tick = sketch.line(`y-tick-${i2}`, plot.left - 5, y2, plot.left, y2, {
+      roughness: 0.5,
+      stroke: "ink",
+      strokeWidth: 1
+    });
+    if (i2 % labelEvery !== 0) {
+      out.push(tick);
+      return;
+    }
+    out.push(
+      text2(
+        "category",
+        {
+          x: plot.left - L2.spacing.tickGap,
+          y: y2 + Math.round(rowSize * 0.3),
+          "text-anchor": "end"
+        },
+        fitted.labels[i2],
+        rowSize === sizes.category ? {} : { "font-size": rowSize }
+      ),
+      tick
+    );
+  });
+  ticks2.forEach((tick, i2) => {
+    const x2 = valueScale(tick);
+    out.push(
+      text2(
+        "tick",
+        { x: x2, y: bottom + L2.spacing.categoryGap, "text-anchor": "middle" },
+        tickLabels[i2]
+      ),
+      sketch.line(`grid-${tick}`, x2, plot.top, x2, bottom, {
+        roughness: 0.5,
+        stroke: "grid",
+        strokeWidth: 0.5
+      })
+    );
+  });
+  drawTarget({
+    chart,
+    sketch,
+    text: text2,
+    out,
+    plot,
+    valueScale,
+    centers,
+    horizontal: true,
+    fontSize: sizes.annotation,
+    width
+  });
+  const barOptions = (row, series, thickness, length) => {
+    const roughness = chart.roughness * Math.min(1, thickness / 14);
+    return {
+      fill: markInk(chart, row, series),
+      fillStyle: chart.fill,
+      roughness,
+      bowing: Math.min(1, 250 / Math.max(length, 1)),
+      stroke: "ink",
+      strokeWidth: thickness < 8 ? 1 : 1.5,
+      hachureAngle: o2.hachureAngle(series)
+    };
+  };
+  if (chart.chart === "stacked-bar") {
+    chart.rows.forEach((row, r2) => {
+      const y2 = band2(String(r2)) ?? 0;
+      stackSegments(row.values).forEach((segment, s2) => {
+        const x0 = valueScale(segment.start);
+        const w2 = valueScale(segment.end) - x0;
+        if (w2 <= 0) return;
+        out.push(
+          sketch.rectangle(
+            `segment-${r2}-${s2}`,
+            x0,
+            y2,
+            w2,
+            band2.bandwidth(),
+            barOptions(r2, s2, band2.bandwidth(), w2)
+          )
+        );
+      });
+    });
+  } else {
+    const sub = band().domain(chart.series.map((_2, i2) => String(i2))).range([0, band2.bandwidth()]).padding(0.05);
+    chart.rows.forEach((row, r2) => {
+      const y2 = band2(String(r2)) ?? 0;
+      row.values.forEach((value2, s2) => {
+        if (value2 === null) return;
+        const w2 = Math.abs(valueScale(value2) - zeroX);
+        if (w2 <= 0) return;
+        out.push(
+          sketch.rectangle(
+            `bar-${r2}-${s2}`,
+            Math.min(valueScale(value2), zeroX),
+            y2 + (sub(String(s2)) ?? 0),
+            w2,
+            sub.bandwidth(),
+            barOptions(r2, s2, sub.bandwidth(), w2)
+          )
+        );
+      });
+    });
+  }
+  const step = band2.step();
+  const slots = centers.map((center, i2) => {
+    const top2 = Math.max(center - step / 2, plot.top);
+    return {
+      label: chart.rows[i2].label,
+      x: plot.left,
+      width: plot.width,
+      top: top2,
+      bottom: Math.min(center + step / 2, bottom)
+    };
+  });
+  const axisTitles = [];
+  if (chart.yLabel) {
+    axisTitles.push(
+      text2(
+        "axisTitle",
+        { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
+        chart.yLabel
+      )
+    );
+  }
+  if (chart.xLabel) {
+    axisTitles.push(
+      text2(
+        "axisTitle",
+        {
+          transform: "rotate(-90)",
+          x: -(height / 2),
+          y: L2.yTitleBaseline,
+          "text-anchor": "middle"
+        },
+        chart.xLabel
+      )
+    );
+  }
+  return { plot, slots, axisTitles, centers };
+}
+
+// lib/chart/notes.ts
+var HALO = {
+  stroke: "white",
+  "stroke-width": 4,
+  "stroke-linejoin": "round",
+  "paint-order": "stroke"
+};
+var LEADER = {
+  stroke: "annot",
+  strokeWidth: 1.25,
+  roughness: 0.9
+};
+var OFFSET = { across: 38, along: 34 };
+function noteValue(chart, row, series) {
+  const values = chart.rows[row].values;
+  if (chart.chart !== "stacked-bar") return values[series];
+  const value2 = values[series];
+  if (value2 === null) return null;
+  const segment = stackSegments(values)[series];
+  return value2 >= 0 ? segment.end : segment.start;
+}
+function notePoints(o2) {
+  const { chart, valueScale, centers } = o2;
+  const n2 = centers.length;
+  const step = n2 > 1 ? centers[1] - centers[0] : 0;
+  const { band: band2, sub } = bandsFor(o2);
+  const rowPosition = (row) => {
+    const i2 = Math.min(Math.floor(row), n2 - 1);
+    return centers[i2] + (row - i2) * step;
+  };
+  return chart.notes.map((note) => {
+    const whole = Number.isInteger(note.row);
+    let v2 = null;
+    if (note.value !== null) {
+      v2 = valueScale(note.value);
+    } else if (whole) {
+      const value2 = noteValue(chart, note.row, note.series);
+      if (value2 !== null) v2 = valueScale(value2);
+    } else {
+      const a2 = noteValue(chart, Math.floor(note.row), note.series);
+      const b2 = noteValue(chart, Math.ceil(note.row), note.series);
+      if (a2 !== null && b2 !== null) {
+        const t4 = note.row - Math.floor(note.row);
+        v2 = valueScale(a2) + (valueScale(b2) - valueScale(a2)) * t4;
+      }
+    }
+    if (v2 === null) return null;
+    const pos = whole && chart.chart === "grouped-bar" ? (band2(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2 : rowPosition(note.row);
+    const [ax, ay] = o2.horizontal ? [v2, pos] : [pos, v2];
+    if (!Number.isFinite(ax) || !Number.isFinite(ay)) return null;
+    return [ax, ay];
+  });
+}
+function drawNotes(o2) {
+  const { chart, sketch, text: text2, out, plot } = o2;
+  if (chart.notes.length === 0) return;
+  const points = notePoints(o2);
+  const { boxes, rows: boxRows, segments } = markObstacles(o2);
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const placed = [...o2.avoid?.boxes ?? []];
+  const soft = o2.avoid?.segments ?? [];
+  const v3 = chart.version >= 3;
+  chart.notes.forEach((note, i2) => {
+    const whole = Number.isInteger(note.row);
+    const point2 = points[i2];
+    if (!point2) return;
+    const [ax, ay] = point2;
+    if (chart.version >= 4) {
+      const own = chart.version >= 6 && whole && chart.chart !== "line" ? ownRow(o2, note.row, boxRows) : null;
+      drawNoteV4(
+        o2,
+        i2,
+        note.text,
+        ax,
+        ay,
+        { boxes, segments, soft, placed },
+        own
+      );
+      return;
+    }
+    const letter = o2.fontSize * o2.letter;
+    const graphemes2 = typeof Intl !== "undefined" && "Segmenter" in Intl ? Array.from(new Intl.Segmenter().segment(note.text), (g2) => g2.segment) : Array.from(note.text);
+    const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
+    const shown = graphemes2.length > fit ? `${graphemes2.slice(0, Math.max(1, fit - 1)).join("")}\u2026` : note.text;
+    const width = Math.min(graphemes2.length, fit) * letter;
+    const height = o2.fontSize;
+    const middleX = ax > plot.left + plot.width / 2 ? -1 : 1;
+    const middleY = ay < plot.top + plot.height * 0.35 ? 1 : -1;
+    let best = null;
+    for (const far of v3 ? [1, 1.8, 2.6] : [1, 1.8]) {
+      for (const dirX2 of [middleX, -middleX]) {
+        for (const dirY of [middleY, -middleY]) {
+          const tx2 = Math.min(
+            Math.max(ax + dirX2 * OFFSET.across * far, plot.left + 2),
+            right - 2
+          );
+          const ty2 = Math.min(
+            Math.max(
+              ay + dirY * OFFSET.along * far + (dirY > 0 ? height : 0),
+              plot.top + height
+            ),
+            bottom - 4
+          );
+          const left2 = dirX2 < 0 ? tx2 - width : tx2;
+          const textBox = [
+            left2,
+            ty2 - height * 0.8,
+            left2 + width,
+            ty2 + height * 0.25
+          ];
+          const outside = width * height - overlap(textBox, [plot.left, plot.top - height, right, bottom]);
+          const score = boxes.reduce((sum, b2) => sum + overlap(textBox, b2), 0) + segments.filter((seg) => crosses(seg, textBox)).length * 400 + placed.reduce(
+            (sum, b2) => sum + overlap(textBox, b2) * (v3 ? 40 : 4),
+            0
+          ) + soft.filter((seg) => crosses(seg, textBox)).length * 100 + outside * 2 + (dirX2 === middleX ? 0 : 1) + (dirY === middleY ? 0 : 1) + (far > 1.8 ? 60 : far > 1 ? 30 : 0);
+          if (!best || score < best.score) best = { tx: tx2, ty: ty2, dirX: dirX2, score };
+        }
+      }
+    }
+    const picked = best;
+    const dirX = picked.dirX;
+    const ty = picked.ty;
+    const tx = dirX < 0 ? Math.max(picked.tx, plot.left + width) : Math.min(picked.tx, right - width);
+    const left = dirX < 0 ? tx - width : tx;
+    placed.push([left, ty - height * 0.8, left + width, ty + height * 0.25]);
+    out.push(
+      text2(
+        "annotation",
+        { x: tx, y: ty, "text-anchor": dirX < 0 ? "end" : "start" },
+        shown,
+        o2.halo ? HALO : {}
+      )
+    );
+    const sx = tx - dirX * 4;
+    const sy = ty - o2.fontSize * 0.35;
+    const dx = ax - sx;
+    const dy = ay - sy;
+    const length = Math.hypot(dx, dy);
+    if (length < 12) return;
+    const ux = dx / length;
+    const uy = dy / length;
+    const ex = ax - ux * 5;
+    const ey = ay - uy * 5;
+    const bend = length / 6;
+    const mx = (sx + ex) / 2 - uy * bend;
+    const my = (sy + ey) / 2 + ux * bend;
+    out.push(
+      sketch.curve(
+        `note-${i2}`,
+        [
+          [sx, sy],
+          [mx, my],
+          [ex, ey]
+        ],
+        LEADER
+      )
+    );
+    const hx = ex - mx;
+    const hy = ey - my;
+    const h2 = Math.hypot(hx, hy) || 1;
+    for (const [side, angle] of [
+      ["a", 0.5],
+      ["b", -0.5]
+    ]) {
+      const cos = Math.cos(Math.PI - angle);
+      const sin = Math.sin(Math.PI - angle);
+      const bx = (hx * cos - hy * sin) / h2 * 8;
+      const by = (hx * sin + hy * cos) / h2 * 8;
+      out.push(
+        sketch.line(`note-${i2}-${side}`, ex, ey, ex + bx, ey + by, {
+          ...LEADER,
+          roughness: 0.5
+        })
+      );
+    }
+  });
+}
+function ownRow(o2, row, boxRows) {
+  if (!o2.horizontal) return { row, boxRows, lane: null };
+  const { band: band2, sub } = bandsFor(o2);
+  const gap = (band2.step() - band2.bandwidth()) / 2;
+  const top = band2(row) ?? 0;
+  const grouped = o2.chart.chart === "grouped-bar";
+  return {
+    row,
+    boxRows,
+    lane: {
+      from: row === 0 ? -Infinity : top - gap,
+      to: row === o2.chart.rows.length - 1 ? Infinity : top + band2.bandwidth() + gap,
+      half: (grouped ? sub.bandwidth() : band2.bandwidth()) / 2
+    }
+  };
+}
+var NEAR = 14;
+var OVER = { own: 2, other: 6, beside: 3, arrow: 300 };
+var OVER_OWN_SIDEWAYS = { solid: 8, sketched: 3 };
+var ARROW_OVER_WORDS = 100;
+var area = (b2) => (b2[2] - b2[0]) * (b2[3] - b2[1]);
+var THIRD_LINE = 400;
+function threeLines(text2, widthOf) {
+  const words = text2.split(" ").filter((w3) => w3 !== "");
+  if (words.length < 3 || words.length > 40) return null;
+  const w2 = words.map(widthOf);
+  const space = widthOf("n n") - 2 * widthOf("n") + widthOf("");
+  const upTo = [0];
+  for (const x2 of w2) upTo.push(upTo[upTo.length - 1] + x2 + space);
+  const line2 = (i2, j2) => upTo[j2] - upTo[i2];
+  let best = [1, 2];
+  let longest = Infinity;
+  for (let i2 = 1; i2 < words.length - 1; i2++) {
+    for (let j2 = i2 + 1; j2 < words.length; j2++) {
+      const widest = Math.max(line2(0, i2), line2(i2, j2), line2(j2, words.length));
+      if (widest < longest) {
+        longest = widest;
+        best = [i2, j2];
+      }
+    }
+  }
+  return [
+    words.slice(0, best[0]).join(" "),
+    words.slice(best[0], best[1]).join(" "),
+    words.slice(best[1]).join(" ")
+  ];
+}
+var WRAP_SHARE = 0.45;
+function noteLines(text2, widthOf, maxWidth, wrapWidth) {
+  const cut = (t4) => {
+    const w2 = widthOf(t4);
+    if (w2 <= maxWidth) return t4;
+    const g2 = graphemes(t4);
+    const keep = Math.max(1, Math.floor(g2.length * maxWidth / w2) - 1);
+    return `${g2.slice(0, keep).join("")}\u2026`;
+  };
+  const words = text2.split(" ");
+  if (widthOf(text2) <= wrapWidth || words.length < 2) return [cut(text2)];
+  let best = [text2];
+  let longest = Infinity;
+  for (let k2 = 1; k2 < words.length; k2++) {
+    const lines = [words.slice(0, k2).join(" "), words.slice(k2).join(" ")];
+    const widest = Math.max(...lines.map(widthOf));
+    if (widest < longest) {
+      longest = widest;
+      best = lines;
+    }
+  }
+  return best.map(cut);
+}
+function drawNoteV4(o2, i2, text2, ax, ay, taken, own) {
+  const { plot, sketch, out } = o2;
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const widthOf = (t4) => o2.measure ? o2.measure([t4], o2.fontSize)[0] + 4 : graphemes(t4).length * o2.fontSize * o2.letter;
+  const lineGap = o2.fontSize * 1.2;
+  const spots = [];
+  const sides = [
+    [1, -1],
+    [-1, -1],
+    [1, 1],
+    [-1, 1],
+    [0, -1],
+    [0, 1],
+    [1, 0],
+    [-1, 0]
+  ];
+  const offer = (lines, extra) => {
+    const width = Math.max(...lines.map(widthOf));
+    const height = o2.fontSize * 1.05 + (lines.length - 1) * lineGap;
+    const kept = (left, top) => {
+      const l2 = Math.min(Math.max(left, plot.left + 2), right - 2 - width);
+      const t4 = Math.min(
+        Math.max(top, plot.top - o2.fontSize * 0.5),
+        bottom - 4 - height
+      );
+      return [l2, t4, l2 + width, t4 + height];
+    };
+    const add = (box2, anchor, d2, after) => spots.push({ box: box2, anchor, d: d2, lines, extra, after });
+    if (own?.lane) {
+      const { half } = own.lane;
+      add(kept(ax + 12, ay - height / 2), "start", NEAR, true);
+      for (const top of [ay + half + 3, ay - half - 3 - height]) {
+        add(kept(ax - 8 - width, top), "end", NEAR);
+        add(kept(ax + 8, top), "start", NEAR);
+      }
+    } else if (own) {
+      const top = Math.min(
+        ...taken.boxes.filter((_2, j2) => own.boxRows[j2] === own.row).map((b2) => b2[1]),
+        ay
+      );
+      add(
+        kept(ax - width / 2, top - 8 - height),
+        "middle",
+        Math.max(NEAR, ay - top + 8)
+      );
+    }
+    for (const d2 of [30, 40, 54, 72, 96, 128]) {
+      for (const [dx2, dy2] of sides) {
+        const left = dx2 > 0 ? ax + d2 * 0.75 : dx2 < 0 ? ax - d2 * 0.75 - width : ax - width / 2;
+        const top = dy2 > 0 ? ay + d2 * 0.75 : dy2 < 0 ? ay - d2 * 0.75 - height : ay - height / 2;
+        add(kept(left, top), dx2 > 0 ? "start" : dx2 < 0 ? "end" : "middle", d2);
+      }
+    }
+  };
+  const usual = noteLines(
+    text2,
+    widthOf,
+    plot.width - 8,
+    Math.max(plot.width * WRAP_SHARE, o2.fontSize * 7)
+  );
+  offer(usual, 0);
+  if (own?.lane && usual.length > 1) {
+    offer(noteLines(text2, widthOf, plot.width - 8, Infinity), 0);
+  }
+  if (own && !own.lane) {
+    const narrow = threeLines(text2, widthOf);
+    if (narrow && Math.max(...narrow.map(widthOf)) < Math.max(...usual.map(widthOf))) {
+      offer(narrow, THIRD_LINE);
+    }
+  }
+  const startOf = (b2) => [
+    Math.min(Math.max(ax, b2[0] - 3), b2[2] + 3),
+    Math.min(Math.max(ay, b2[1] - 3), b2[3] + 3)
+  ];
+  const arrowOf = (b2) => {
+    const [x3, y2] = startOf(b2);
+    const length2 = Math.hypot(ax - x3, ay - y2) || 1;
+    const short = Math.max(0, length2 - 8) / length2;
+    return [
+      [x3, y2],
+      [x3 + (ax - x3) * short, y2 + (ay - y2) * short]
+    ];
+  };
+  const v7 = o2.chart.version >= 7;
+  const pad = 5;
+  const score = ({ box: box2, d: d2, extra }) => {
+    const grown = [box2[0] - pad, box2[1] - pad, box2[2] + pad, box2[3] + pad];
+    const point2 = [ax - 6, ay - 6, ax + 6, ay + 6];
+    const arrow = own || v7 ? arrowOf(box2) : null;
+    const overOwn = v7 && own?.lane ? OVER_OWN_SIDEWAYS[o2.chart.fill === "solid" ? "solid" : "sketched"] : OVER.own;
+    return (own ? taken.boxes.reduce(
+      (sum, b2, j2) => sum + overlap(grown, b2) * (own.boxRows[j2] === own.row ? overOwn : OVER.other),
+      0
+    ) + // Beside another row's bars, it would read as that row's
+    (own.lane ? (area(grown) - overlap(grown, [
+      -Infinity,
+      own.lane.from,
+      Infinity,
+      own.lane.to
+    ])) * OVER.beside : 0) + // Its arrow, straight from the text to just short of the point
+    taken.boxes.filter(
+      (b2, j2) => own.boxRows[j2] !== own.row && crosses(arrow, b2)
+    ).length * OVER.arrow : taken.boxes.reduce((sum, b2) => sum + overlap(grown, b2), 0) * 2) + taken.segments.filter((seg) => crosses(seg, grown)).length * 500 + taken.placed.reduce((sum, b2) => sum + overlap(grown, b2) * 40, 0) + // Version 7: its arrow keeps off words already written
+    (v7 ? taken.placed.filter((b2) => crosses(arrow, b2)).length * ARROW_OVER_WORDS : 0) + taken.soft.filter((seg) => crosses(seg, grown)).length * 120 + // Never over the point itself
+    overlap(grown, point2) * 50 + // Nearer is better: a long arrow is worth avoiding
+    d2 * 3 + extra;
+  };
+  const scores = spots.map(score);
+  const best = spots[scores.indexOf(Math.min(...scores))];
+  const box = best.box;
+  taken.placed.push(box);
+  const x2 = best.anchor === "start" ? box[0] : best.anchor === "end" ? box[2] : (box[0] + box[2]) / 2;
+  best.lines.forEach((line2, k2) => {
+    out.push(
+      o2.text(
+        "annotation",
+        {
+          x: x2,
+          y: box[1] + o2.fontSize * 0.8 + k2 * lineGap,
+          "text-anchor": best.anchor
+        },
+        line2,
+        o2.halo ? HALO : {}
+      )
+    );
+  });
+  const [sx, sy] = startOf(box);
+  const dx = ax - sx;
+  const dy = ay - sy;
+  const length = Math.hypot(dx, dy);
+  if (v7 && own?.lane ? best.after || length < 8 : length < (own ? 14 : 8)) {
+    return;
+  }
+  const ux = dx / length;
+  const uy = dy / length;
+  const ex = ax - ux * 6;
+  const ey = ay - uy * 6;
+  const inside2 = (px, py) => px > box[0] && px < box[2] && py > box[1] && py < box[3];
+  const through = (mx2, my2) => {
+    for (let k2 = 1; k2 < 10; k2++) {
+      const t4 = k2 / 10;
+      const px = (1 - t4) ** 2 * sx + 2 * (1 - t4) * t4 * mx2 + t4 * t4 * ex;
+      const py = (1 - t4) ** 2 * sy + 2 * (1 - t4) * t4 * my2 + t4 * t4 * ey;
+      if (inside2(px, py)) return true;
+    }
+    return false;
+  };
+  const bend = Math.min(length / 6, 18);
+  const cx = (box[0] + box[2]) / 2;
+  const cy = (box[1] + box[3]) / 2;
+  const options = [1, -1].map((side) => ({
+    mx: (sx + ex) / 2 - uy * bend * side,
+    my: (sy + ey) / 2 + ux * bend * side
+  }));
+  options.sort(
+    (a2, b2) => Math.hypot(b2.mx - cx, b2.my - cy) - Math.hypot(a2.mx - cx, a2.my - cy)
+  );
+  const { mx, my } = options.find((c2) => !through(c2.mx, c2.my)) ?? {
+    mx: (sx + ex) / 2,
+    my: (sy + ey) / 2
+  };
+  out.push(
+    sketch.curve(
+      `note-${i2}`,
+      [
+        [sx, sy],
+        [mx, my],
+        [ex, ey]
+      ],
+      LEADER
+    )
+  );
+  const hx = ex - mx;
+  const hy = ey - my;
+  const h2 = Math.hypot(hx, hy) || 1;
+  for (const [side, angle] of [
+    ["a", 0.5],
+    ["b", -0.5]
+  ]) {
+    const cos = Math.cos(Math.PI - angle);
+    const sin = Math.sin(Math.PI - angle);
+    out.push(
+      sketch.line(
+        `note-${i2}-${side}`,
+        ex,
+        ey,
+        ex + (hx * cos - hy * sin) / h2 * 8,
+        ey + (hx * sin + hy * cos) / h2 * 8,
+        { ...LEADER, roughness: 0.5 }
+      )
+    );
+  }
+}
+
 // lib/chart/target.ts
 var LINE = {
   stroke: "target",
@@ -2015,11 +2733,13 @@ function pacePoints(o2) {
     ])
   ];
 }
+var NOTE_ROOM = { reach: 44, each: 0.5, most: 300 };
 function drawTargetLabel(o2) {
   const { chart, text: text2, out, plot, valueScale } = o2;
   const t4 = chart.target;
   if (!t4 || o2.horizontal) return { boxes: [], segments: [] };
   const v6 = chart.version >= 6;
+  const marked = chart.version >= 7 ? notePoints(o2).filter((p2) => p2 !== null) : [];
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const line2 = t4.as === "level" ? [
@@ -2109,7 +2829,21 @@ function drawTargetLabel(o2) {
     const within = overlap(box, [plot.left, plot.top - size, right, bottom]);
     const outside = v6 ? Math.max(0, (box[2] - box[0]) * (box[3] - box[1]) - within) : width * size - within;
     const near = v6 ? [box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3] : box;
-    const score = marks.boxes.reduce((sum, b2) => sum + overlap(box, b2), 0) + marks.segments.filter((seg) => crosses(seg, near)).length * 400 + outside * 2 + i2;
+    const score = marks.boxes.reduce((sum, b2) => sum + overlap(box, b2), 0) + marks.segments.filter((seg) => crosses(seg, near)).length * 400 + outside * 2 + // Version 7: a note is written by the point it marks, with an arrow
+    // to it, so a label there would be in its way. Worth less than
+    // crossing a line: the note may still find a way round
+    marked.reduce(
+      (sum, [px, py]) => sum + Math.min(
+        NOTE_ROOM.most,
+        overlap(near, [
+          px - NOTE_ROOM.reach,
+          py - NOTE_ROOM.reach,
+          px + NOTE_ROOM.reach,
+          py + NOTE_ROOM.reach
+        ]) * NOTE_ROOM.each
+      ),
+      0
+    ) + i2;
     if (!best || score < best.score) best = { spot: spot2, score };
   });
   const { spot } = best;
@@ -2240,54 +2974,8 @@ function drawAxes(ctx, xCenters) {
   });
 }
 
-// lib/chart/paint.ts
-var APP_SERIES_COLORS = [
-  "#ec4647",
-  // red
-  "#257de0",
-  // blue
-  "#09a887",
-  // aqua
-  "#ef6d2a",
-  // orange
-  "#6a4ce2",
-  // violet
-  "#c88800",
-  // mustard
-  "#de719e",
-  // pink
-  "#008a17"
-  // green
-];
-var CLASS_SERIES = 4;
-var APP_INKS = {
-  ink: "black",
-  grid: "#ddd",
-  zero: "#555",
-  paper: "white",
-  target: "#444",
-  annot: "#222",
-  // 3.3:1 on white, so its hatching still shows, and quieter than any colour
-  muted: "#8b8f96"
-};
-var APP_FONT_FAMILY = "Shantell Sans, cursive";
-var seriesInk = (index) => `s${index}`;
-var pickedInk = (color2, auto) => color2 === "muted" ? "muted" : color2 == null ? seriesInk(auto) : `s${color2}`;
-var markInk = (chart, row, series) => pickedInk(chart.rows[row].color ?? chart.colors[series], series);
-var seriesColors = (palette) => palette === "app" ? APP_SERIES_COLORS.length : CLASS_SERIES;
-function resolveInk(palette, ink, property) {
-  const series = ink.startsWith("s") ? Number(ink.slice(1)) : null;
-  if (palette === "app") {
-    const color2 = series === null ? APP_INKS[ink] : APP_SERIES_COLORS[series % APP_SERIES_COLORS.length];
-    return { [property]: color2 };
-  }
-  if (ink === "paper") return null;
-  const name = series === null ? `sk-${ink}` : `sk-c${series % CLASS_SERIES}`;
-  return { class: name, [property]: "currentColor" };
-}
-
 // lib/chart/def.ts
-var CHART_DEF_VERSION = 6;
+var CHART_DEF_VERSION = 7;
 function version5Features(def) {
   const used = [];
   if (def.colors != null) used.push('"colors"');
@@ -2395,9 +3083,9 @@ function readChartDef(input) {
   }
   const def = input;
   const v2 = def.v ?? 1;
-  if (v2 !== 1 && v2 !== 2 && v2 !== 3 && v2 !== 4 && v2 !== 5 && v2 !== 6) {
+  if (v2 !== 1 && v2 !== 2 && v2 !== 3 && v2 !== 4 && v2 !== 5 && v2 !== 6 && v2 !== 7) {
     fail(
-      `version ${JSON.stringify(v2)} isn't supported (this renderer reads versions 1 to 6)`
+      `version ${JSON.stringify(v2)} isn't supported (this renderer reads versions 1 to 7)`
     );
   }
   if (v2 === 1) {
@@ -2716,235 +3404,6 @@ var valueFormat = new Intl.NumberFormat(void 0, {
   maximumFractionDigits: 6
 });
 
-// lib/chart/horizontal.ts
-var MAX_LABEL_SHARE = 0.4;
-var MIN_ROW_LABEL = 8;
-function rowLabelSize(size, step) {
-  const fits = Math.floor(step / 1.2 * 2) / 2;
-  return Math.min(size, Math.max(MIN_ROW_LABEL, fits));
-}
-function graphemes(text2) {
-  return typeof Intl !== "undefined" && "Segmenter" in Intl ? Array.from(new Intl.Segmenter().segment(text2), (g2) => g2.segment) : Array.from(text2);
-}
-function fitLabels(labels, widths, maxWidth) {
-  let widest = 0;
-  const fitted = labels.map((label, i2) => {
-    const w2 = widths[i2];
-    if (w2 <= maxWidth) {
-      widest = Math.max(widest, w2);
-      return label;
-    }
-    const chars = graphemes(label);
-    const keep = Math.max(1, Math.floor(chars.length * maxWidth / w2) - 1);
-    widest = maxWidth;
-    return `${chars.slice(0, keep).join("")}\u2026`;
-  });
-  return { labels: fitted, width: widest };
-}
-function drawHorizontal(o2) {
-  const { chart, width, height, layout: L2, sizes, sketch, text: text2, out } = o2;
-  const { valueScale, ticks: ticks2, formatTick } = o2;
-  const targetLabel = chart.target?.label ? sizes.annotation + 10 : 0;
-  const top = Math.max(L2.top, targetLabel);
-  const rowSize = chart.version >= 3 ? rowLabelSize(
-    sizes.category,
-    (height - top - L2.bottom) / (chart.rows.length + 0.3)
-  ) : sizes.category;
-  const fitted = fitLabels(
-    chart.rows.map((r2) => r2.label),
-    o2.measure(
-      chart.rows.map((r2) => r2.label),
-      rowSize
-    ),
-    width * MAX_LABEL_SHARE
-  );
-  const left = Math.ceil(L2.yTitleSpace + fitted.width + L2.spacing.tickGap);
-  const tickLabels = ticks2.map(formatTick);
-  const lastLabel = o2.measure(tickLabels.slice(-1), sizes.tick)[0] ?? 0;
-  const right = Math.max(L2.right, Math.ceil(lastLabel / 2 + 2));
-  const plot = {
-    left,
-    top,
-    width: width - left - right,
-    height: height - top - L2.bottom
-  };
-  if (!(plot.width > 0 && plot.height > 0)) {
-    throw new RangeError(`Chart: ${width} \xD7 ${height} leaves no room to plot`);
-  }
-  valueScale.range([plot.left, plot.left + plot.width]);
-  const bottom = plot.top + plot.height;
-  const end = plot.left + plot.width;
-  const indices = chart.rows.map((_2, i2) => String(i2));
-  const band2 = band().domain(indices).range([plot.top, bottom]).padding(0.3);
-  out.push(
-    sketch.line("x-axis", plot.left, bottom, end, bottom, {
-      roughness: 0.8,
-      stroke: "ink",
-      strokeWidth: 1.5
-    }),
-    sketch.line("y-axis", plot.left, plot.top, plot.left, bottom, {
-      roughness: 0.8,
-      stroke: "ink",
-      strokeWidth: 1.5
-    })
-  );
-  const [lo, hi] = valueScale.domain();
-  const zeroX = valueScale(0);
-  if (lo < 0 && hi >= 0 && Math.abs(zeroX - plot.left) > 1) {
-    out.push(
-      sketch.line("zero-line", zeroX, plot.top, zeroX, bottom, {
-        roughness: 0.8,
-        stroke: "zero",
-        strokeWidth: 1
-      })
-    );
-  }
-  const centers = indices.map((i2) => (band2(i2) ?? 0) + band2.bandwidth() / 2);
-  const labelEvery = Math.max(
-    1,
-    Math.ceil(rowSize * 1.2 / Math.max(band2.step(), 1e-9))
-  );
-  centers.forEach((y2, i2) => {
-    const tick = sketch.line(`y-tick-${i2}`, plot.left - 5, y2, plot.left, y2, {
-      roughness: 0.5,
-      stroke: "ink",
-      strokeWidth: 1
-    });
-    if (i2 % labelEvery !== 0) {
-      out.push(tick);
-      return;
-    }
-    out.push(
-      text2(
-        "category",
-        {
-          x: plot.left - L2.spacing.tickGap,
-          y: y2 + Math.round(rowSize * 0.3),
-          "text-anchor": "end"
-        },
-        fitted.labels[i2],
-        rowSize === sizes.category ? {} : { "font-size": rowSize }
-      ),
-      tick
-    );
-  });
-  ticks2.forEach((tick, i2) => {
-    const x2 = valueScale(tick);
-    out.push(
-      text2(
-        "tick",
-        { x: x2, y: bottom + L2.spacing.categoryGap, "text-anchor": "middle" },
-        tickLabels[i2]
-      ),
-      sketch.line(`grid-${tick}`, x2, plot.top, x2, bottom, {
-        roughness: 0.5,
-        stroke: "grid",
-        strokeWidth: 0.5
-      })
-    );
-  });
-  drawTarget({
-    chart,
-    sketch,
-    text: text2,
-    out,
-    plot,
-    valueScale,
-    centers,
-    horizontal: true,
-    fontSize: sizes.annotation,
-    width
-  });
-  const barOptions = (row, series, thickness, length) => {
-    const roughness = chart.roughness * Math.min(1, thickness / 14);
-    return {
-      fill: markInk(chart, row, series),
-      fillStyle: chart.fill,
-      roughness,
-      bowing: Math.min(1, 250 / Math.max(length, 1)),
-      stroke: "ink",
-      strokeWidth: thickness < 8 ? 1 : 1.5,
-      hachureAngle: o2.hachureAngle(series)
-    };
-  };
-  if (chart.chart === "stacked-bar") {
-    chart.rows.forEach((row, r2) => {
-      const y2 = band2(String(r2)) ?? 0;
-      stackSegments(row.values).forEach((segment, s2) => {
-        const x0 = valueScale(segment.start);
-        const w2 = valueScale(segment.end) - x0;
-        if (w2 <= 0) return;
-        out.push(
-          sketch.rectangle(
-            `segment-${r2}-${s2}`,
-            x0,
-            y2,
-            w2,
-            band2.bandwidth(),
-            barOptions(r2, s2, band2.bandwidth(), w2)
-          )
-        );
-      });
-    });
-  } else {
-    const sub = band().domain(chart.series.map((_2, i2) => String(i2))).range([0, band2.bandwidth()]).padding(0.05);
-    chart.rows.forEach((row, r2) => {
-      const y2 = band2(String(r2)) ?? 0;
-      row.values.forEach((value2, s2) => {
-        if (value2 === null) return;
-        const w2 = Math.abs(valueScale(value2) - zeroX);
-        if (w2 <= 0) return;
-        out.push(
-          sketch.rectangle(
-            `bar-${r2}-${s2}`,
-            Math.min(valueScale(value2), zeroX),
-            y2 + (sub(String(s2)) ?? 0),
-            w2,
-            sub.bandwidth(),
-            barOptions(r2, s2, sub.bandwidth(), w2)
-          )
-        );
-      });
-    });
-  }
-  const step = band2.step();
-  const slots = centers.map((center, i2) => {
-    const top2 = Math.max(center - step / 2, plot.top);
-    return {
-      label: chart.rows[i2].label,
-      x: plot.left,
-      width: plot.width,
-      top: top2,
-      bottom: Math.min(center + step / 2, bottom)
-    };
-  });
-  const axisTitles = [];
-  if (chart.yLabel) {
-    axisTitles.push(
-      text2(
-        "axisTitle",
-        { x: width / 2, y: height - L2.xTitleLift, "text-anchor": "middle" },
-        chart.yLabel
-      )
-    );
-  }
-  if (chart.xLabel) {
-    axisTitles.push(
-      text2(
-        "axisTitle",
-        {
-          transform: "rotate(-90)",
-          x: -(height / 2),
-          y: L2.yTitleBaseline,
-          "text-anchor": "middle"
-        },
-        chart.xLabel
-      )
-    );
-  }
-  return { plot, slots, axisTitles, centers };
-}
-
 // lib/chart/tree.ts
 function el(tag, attrs = {}, children = []) {
   return { tag, attrs, children };
@@ -3262,431 +3721,6 @@ var stackedBar = {
     return xCenters;
   }
 };
-
-// lib/chart/notes.ts
-var HALO = {
-  stroke: "white",
-  "stroke-width": 4,
-  "stroke-linejoin": "round",
-  "paint-order": "stroke"
-};
-var LEADER = {
-  stroke: "annot",
-  strokeWidth: 1.25,
-  roughness: 0.9
-};
-var OFFSET = { across: 38, along: 34 };
-function noteValue(chart, row, series) {
-  const values = chart.rows[row].values;
-  if (chart.chart !== "stacked-bar") return values[series];
-  const value2 = values[series];
-  if (value2 === null) return null;
-  const segment = stackSegments(values)[series];
-  return value2 >= 0 ? segment.end : segment.start;
-}
-function drawNotes(o2) {
-  const { chart, sketch, text: text2, out, plot, valueScale, centers } = o2;
-  if (chart.notes.length === 0) return;
-  const n2 = centers.length;
-  const step = n2 > 1 ? centers[1] - centers[0] : 0;
-  const { band: band2, sub } = bandsFor(o2);
-  const rowPosition = (row) => {
-    const i2 = Math.min(Math.floor(row), n2 - 1);
-    return centers[i2] + (row - i2) * step;
-  };
-  const { boxes, rows: boxRows, segments } = markObstacles(o2);
-  const right = plot.left + plot.width;
-  const bottom = plot.top + plot.height;
-  const placed = [...o2.avoid?.boxes ?? []];
-  const soft = o2.avoid?.segments ?? [];
-  const v3 = chart.version >= 3;
-  chart.notes.forEach((note, i2) => {
-    const whole = Number.isInteger(note.row);
-    let v2 = null;
-    if (note.value !== null) {
-      v2 = valueScale(note.value);
-    } else if (whole) {
-      const value2 = noteValue(chart, note.row, note.series);
-      if (value2 !== null) v2 = valueScale(value2);
-    } else {
-      const a2 = noteValue(chart, Math.floor(note.row), note.series);
-      const b2 = noteValue(chart, Math.ceil(note.row), note.series);
-      if (a2 !== null && b2 !== null) {
-        const t4 = note.row - Math.floor(note.row);
-        v2 = valueScale(a2) + (valueScale(b2) - valueScale(a2)) * t4;
-      }
-    }
-    if (v2 === null) return;
-    const pos = whole && chart.chart === "grouped-bar" ? (band2(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2 : rowPosition(note.row);
-    const [ax, ay] = o2.horizontal ? [v2, pos] : [pos, v2];
-    if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
-    if (chart.version >= 4) {
-      const own = chart.version >= 6 && whole && chart.chart !== "line" ? ownRow(o2, note.row, boxRows) : null;
-      drawNoteV4(
-        o2,
-        i2,
-        note.text,
-        ax,
-        ay,
-        { boxes, segments, soft, placed },
-        own
-      );
-      return;
-    }
-    const letter = o2.fontSize * o2.letter;
-    const graphemes2 = typeof Intl !== "undefined" && "Segmenter" in Intl ? Array.from(new Intl.Segmenter().segment(note.text), (g2) => g2.segment) : Array.from(note.text);
-    const fit = Math.max(1, Math.floor((plot.width - 8) / letter));
-    const shown = graphemes2.length > fit ? `${graphemes2.slice(0, Math.max(1, fit - 1)).join("")}\u2026` : note.text;
-    const width = Math.min(graphemes2.length, fit) * letter;
-    const height = o2.fontSize;
-    const middleX = ax > plot.left + plot.width / 2 ? -1 : 1;
-    const middleY = ay < plot.top + plot.height * 0.35 ? 1 : -1;
-    let best = null;
-    for (const far of v3 ? [1, 1.8, 2.6] : [1, 1.8]) {
-      for (const dirX2 of [middleX, -middleX]) {
-        for (const dirY of [middleY, -middleY]) {
-          const tx2 = Math.min(
-            Math.max(ax + dirX2 * OFFSET.across * far, plot.left + 2),
-            right - 2
-          );
-          const ty2 = Math.min(
-            Math.max(
-              ay + dirY * OFFSET.along * far + (dirY > 0 ? height : 0),
-              plot.top + height
-            ),
-            bottom - 4
-          );
-          const left2 = dirX2 < 0 ? tx2 - width : tx2;
-          const textBox = [
-            left2,
-            ty2 - height * 0.8,
-            left2 + width,
-            ty2 + height * 0.25
-          ];
-          const outside = width * height - overlap(textBox, [plot.left, plot.top - height, right, bottom]);
-          const score = boxes.reduce((sum, b2) => sum + overlap(textBox, b2), 0) + segments.filter((seg) => crosses(seg, textBox)).length * 400 + placed.reduce(
-            (sum, b2) => sum + overlap(textBox, b2) * (v3 ? 40 : 4),
-            0
-          ) + soft.filter((seg) => crosses(seg, textBox)).length * 100 + outside * 2 + (dirX2 === middleX ? 0 : 1) + (dirY === middleY ? 0 : 1) + (far > 1.8 ? 60 : far > 1 ? 30 : 0);
-          if (!best || score < best.score) best = { tx: tx2, ty: ty2, dirX: dirX2, score };
-        }
-      }
-    }
-    const picked = best;
-    const dirX = picked.dirX;
-    const ty = picked.ty;
-    const tx = dirX < 0 ? Math.max(picked.tx, plot.left + width) : Math.min(picked.tx, right - width);
-    const left = dirX < 0 ? tx - width : tx;
-    placed.push([left, ty - height * 0.8, left + width, ty + height * 0.25]);
-    out.push(
-      text2(
-        "annotation",
-        { x: tx, y: ty, "text-anchor": dirX < 0 ? "end" : "start" },
-        shown,
-        o2.halo ? HALO : {}
-      )
-    );
-    const sx = tx - dirX * 4;
-    const sy = ty - o2.fontSize * 0.35;
-    const dx = ax - sx;
-    const dy = ay - sy;
-    const length = Math.hypot(dx, dy);
-    if (length < 12) return;
-    const ux = dx / length;
-    const uy = dy / length;
-    const ex = ax - ux * 5;
-    const ey = ay - uy * 5;
-    const bend = length / 6;
-    const mx = (sx + ex) / 2 - uy * bend;
-    const my = (sy + ey) / 2 + ux * bend;
-    out.push(
-      sketch.curve(
-        `note-${i2}`,
-        [
-          [sx, sy],
-          [mx, my],
-          [ex, ey]
-        ],
-        LEADER
-      )
-    );
-    const hx = ex - mx;
-    const hy = ey - my;
-    const h2 = Math.hypot(hx, hy) || 1;
-    for (const [side, angle] of [
-      ["a", 0.5],
-      ["b", -0.5]
-    ]) {
-      const cos = Math.cos(Math.PI - angle);
-      const sin = Math.sin(Math.PI - angle);
-      const bx = (hx * cos - hy * sin) / h2 * 8;
-      const by = (hx * sin + hy * cos) / h2 * 8;
-      out.push(
-        sketch.line(`note-${i2}-${side}`, ex, ey, ex + bx, ey + by, {
-          ...LEADER,
-          roughness: 0.5
-        })
-      );
-    }
-  });
-}
-function ownRow(o2, row, boxRows) {
-  if (!o2.horizontal) return { row, boxRows, lane: null };
-  const { band: band2, sub } = bandsFor(o2);
-  const gap = (band2.step() - band2.bandwidth()) / 2;
-  const top = band2(row) ?? 0;
-  const grouped = o2.chart.chart === "grouped-bar";
-  return {
-    row,
-    boxRows,
-    lane: {
-      from: row === 0 ? -Infinity : top - gap,
-      to: row === o2.chart.rows.length - 1 ? Infinity : top + band2.bandwidth() + gap,
-      half: (grouped ? sub.bandwidth() : band2.bandwidth()) / 2
-    }
-  };
-}
-var NEAR = 14;
-var OVER = { own: 2, other: 6, beside: 3, arrow: 300 };
-var area = (b2) => (b2[2] - b2[0]) * (b2[3] - b2[1]);
-var THIRD_LINE = 400;
-function threeLines(text2, widthOf) {
-  const words = text2.split(" ").filter((w3) => w3 !== "");
-  if (words.length < 3 || words.length > 40) return null;
-  const w2 = words.map(widthOf);
-  const space = widthOf("n n") - 2 * widthOf("n") + widthOf("");
-  const upTo = [0];
-  for (const x2 of w2) upTo.push(upTo[upTo.length - 1] + x2 + space);
-  const line2 = (i2, j2) => upTo[j2] - upTo[i2];
-  let best = [1, 2];
-  let longest = Infinity;
-  for (let i2 = 1; i2 < words.length - 1; i2++) {
-    for (let j2 = i2 + 1; j2 < words.length; j2++) {
-      const widest = Math.max(line2(0, i2), line2(i2, j2), line2(j2, words.length));
-      if (widest < longest) {
-        longest = widest;
-        best = [i2, j2];
-      }
-    }
-  }
-  return [
-    words.slice(0, best[0]).join(" "),
-    words.slice(best[0], best[1]).join(" "),
-    words.slice(best[1]).join(" ")
-  ];
-}
-var WRAP_SHARE = 0.45;
-function noteLines(text2, widthOf, maxWidth, wrapWidth) {
-  const cut = (t4) => {
-    const w2 = widthOf(t4);
-    if (w2 <= maxWidth) return t4;
-    const g2 = graphemes(t4);
-    const keep = Math.max(1, Math.floor(g2.length * maxWidth / w2) - 1);
-    return `${g2.slice(0, keep).join("")}\u2026`;
-  };
-  const words = text2.split(" ");
-  if (widthOf(text2) <= wrapWidth || words.length < 2) return [cut(text2)];
-  let best = [text2];
-  let longest = Infinity;
-  for (let k2 = 1; k2 < words.length; k2++) {
-    const lines = [words.slice(0, k2).join(" "), words.slice(k2).join(" ")];
-    const widest = Math.max(...lines.map(widthOf));
-    if (widest < longest) {
-      longest = widest;
-      best = lines;
-    }
-  }
-  return best.map(cut);
-}
-function drawNoteV4(o2, i2, text2, ax, ay, taken, own) {
-  const { plot, sketch, out } = o2;
-  const right = plot.left + plot.width;
-  const bottom = plot.top + plot.height;
-  const widthOf = (t4) => o2.measure ? o2.measure([t4], o2.fontSize)[0] + 4 : graphemes(t4).length * o2.fontSize * o2.letter;
-  const lineGap = o2.fontSize * 1.2;
-  const spots = [];
-  const sides = [
-    [1, -1],
-    [-1, -1],
-    [1, 1],
-    [-1, 1],
-    [0, -1],
-    [0, 1],
-    [1, 0],
-    [-1, 0]
-  ];
-  const offer = (lines, extra) => {
-    const width = Math.max(...lines.map(widthOf));
-    const height = o2.fontSize * 1.05 + (lines.length - 1) * lineGap;
-    const kept = (left, top) => {
-      const l2 = Math.min(Math.max(left, plot.left + 2), right - 2 - width);
-      const t4 = Math.min(
-        Math.max(top, plot.top - o2.fontSize * 0.5),
-        bottom - 4 - height
-      );
-      return [l2, t4, l2 + width, t4 + height];
-    };
-    const add = (box2, anchor, d2) => spots.push({ box: box2, anchor, d: d2, lines, extra });
-    if (own?.lane) {
-      const { half } = own.lane;
-      add(kept(ax + 12, ay - height / 2), "start", NEAR);
-      for (const top of [ay + half + 3, ay - half - 3 - height]) {
-        add(kept(ax - 8 - width, top), "end", NEAR);
-        add(kept(ax + 8, top), "start", NEAR);
-      }
-    } else if (own) {
-      const top = Math.min(
-        ...taken.boxes.filter((_2, j2) => own.boxRows[j2] === own.row).map((b2) => b2[1]),
-        ay
-      );
-      add(
-        kept(ax - width / 2, top - 8 - height),
-        "middle",
-        Math.max(NEAR, ay - top + 8)
-      );
-    }
-    for (const d2 of [30, 40, 54, 72, 96, 128]) {
-      for (const [dx2, dy2] of sides) {
-        const left = dx2 > 0 ? ax + d2 * 0.75 : dx2 < 0 ? ax - d2 * 0.75 - width : ax - width / 2;
-        const top = dy2 > 0 ? ay + d2 * 0.75 : dy2 < 0 ? ay - d2 * 0.75 - height : ay - height / 2;
-        add(kept(left, top), dx2 > 0 ? "start" : dx2 < 0 ? "end" : "middle", d2);
-      }
-    }
-  };
-  const usual = noteLines(
-    text2,
-    widthOf,
-    plot.width - 8,
-    Math.max(plot.width * WRAP_SHARE, o2.fontSize * 7)
-  );
-  offer(usual, 0);
-  if (own?.lane && usual.length > 1) {
-    offer(noteLines(text2, widthOf, plot.width - 8, Infinity), 0);
-  }
-  if (own && !own.lane) {
-    const narrow = threeLines(text2, widthOf);
-    if (narrow && Math.max(...narrow.map(widthOf)) < Math.max(...usual.map(widthOf))) {
-      offer(narrow, THIRD_LINE);
-    }
-  }
-  const startOf = (b2) => [
-    Math.min(Math.max(ax, b2[0] - 3), b2[2] + 3),
-    Math.min(Math.max(ay, b2[1] - 3), b2[3] + 3)
-  ];
-  const arrowOf = (b2) => {
-    const [x3, y2] = startOf(b2);
-    const length2 = Math.hypot(ax - x3, ay - y2) || 1;
-    const short = Math.max(0, length2 - 8) / length2;
-    return [
-      [x3, y2],
-      [x3 + (ax - x3) * short, y2 + (ay - y2) * short]
-    ];
-  };
-  const pad = 5;
-  const score = ({ box: box2, d: d2, extra }) => {
-    const grown = [box2[0] - pad, box2[1] - pad, box2[2] + pad, box2[3] + pad];
-    const point2 = [ax - 6, ay - 6, ax + 6, ay + 6];
-    const arrow = own ? arrowOf(box2) : null;
-    return (own ? taken.boxes.reduce(
-      (sum, b2, j2) => sum + overlap(grown, b2) * (own.boxRows[j2] === own.row ? OVER.own : OVER.other),
-      0
-    ) + // Beside another row's bars, it would read as that row's
-    (own.lane ? (area(grown) - overlap(grown, [
-      -Infinity,
-      own.lane.from,
-      Infinity,
-      own.lane.to
-    ])) * OVER.beside : 0) + // Its arrow, straight from the text to just short of the point
-    taken.boxes.filter(
-      (b2, j2) => own.boxRows[j2] !== own.row && crosses(arrow, b2)
-    ).length * OVER.arrow : taken.boxes.reduce((sum, b2) => sum + overlap(grown, b2), 0) * 2) + taken.segments.filter((seg) => crosses(seg, grown)).length * 500 + taken.placed.reduce((sum, b2) => sum + overlap(grown, b2) * 40, 0) + taken.soft.filter((seg) => crosses(seg, grown)).length * 120 + // Never over the point itself
-    overlap(grown, point2) * 50 + // Nearer is better: a long arrow is worth avoiding
-    d2 * 3 + extra;
-  };
-  const scores = spots.map(score);
-  const best = spots[scores.indexOf(Math.min(...scores))];
-  const box = best.box;
-  taken.placed.push(box);
-  const x2 = best.anchor === "start" ? box[0] : best.anchor === "end" ? box[2] : (box[0] + box[2]) / 2;
-  best.lines.forEach((line2, k2) => {
-    out.push(
-      o2.text(
-        "annotation",
-        {
-          x: x2,
-          y: box[1] + o2.fontSize * 0.8 + k2 * lineGap,
-          "text-anchor": best.anchor
-        },
-        line2,
-        o2.halo ? HALO : {}
-      )
-    );
-  });
-  const [sx, sy] = startOf(box);
-  const dx = ax - sx;
-  const dy = ay - sy;
-  const length = Math.hypot(dx, dy);
-  if (length < (own ? 14 : 8)) return;
-  const ux = dx / length;
-  const uy = dy / length;
-  const ex = ax - ux * 6;
-  const ey = ay - uy * 6;
-  const inside2 = (px, py) => px > box[0] && px < box[2] && py > box[1] && py < box[3];
-  const through = (mx2, my2) => {
-    for (let k2 = 1; k2 < 10; k2++) {
-      const t4 = k2 / 10;
-      const px = (1 - t4) ** 2 * sx + 2 * (1 - t4) * t4 * mx2 + t4 * t4 * ex;
-      const py = (1 - t4) ** 2 * sy + 2 * (1 - t4) * t4 * my2 + t4 * t4 * ey;
-      if (inside2(px, py)) return true;
-    }
-    return false;
-  };
-  const bend = Math.min(length / 6, 18);
-  const cx = (box[0] + box[2]) / 2;
-  const cy = (box[1] + box[3]) / 2;
-  const options = [1, -1].map((side) => ({
-    mx: (sx + ex) / 2 - uy * bend * side,
-    my: (sy + ey) / 2 + ux * bend * side
-  }));
-  options.sort(
-    (a2, b2) => Math.hypot(b2.mx - cx, b2.my - cy) - Math.hypot(a2.mx - cx, a2.my - cy)
-  );
-  const { mx, my } = options.find((c2) => !through(c2.mx, c2.my)) ?? {
-    mx: (sx + ex) / 2,
-    my: (sy + ey) / 2
-  };
-  out.push(
-    sketch.curve(
-      `note-${i2}`,
-      [
-        [sx, sy],
-        [mx, my],
-        [ex, ey]
-      ],
-      LEADER
-    )
-  );
-  const hx = ex - mx;
-  const hy = ey - my;
-  const h2 = Math.hypot(hx, hy) || 1;
-  for (const [side, angle] of [
-    ["a", 0.5],
-    ["b", -0.5]
-  ]) {
-    const cos = Math.cos(Math.PI - angle);
-    const sin = Math.sin(Math.PI - angle);
-    out.push(
-      sketch.line(
-        `note-${i2}-${side}`,
-        ex,
-        ey,
-        ex + (hx * cos - hy * sin) / h2 * 8,
-        ey + (hx * sin + hy * cos) / h2 * 8,
-        { ...LEADER, roughness: 0.5 }
-      )
-    );
-  }
-}
 
 // lib/chart/parts.ts
 var CELLS = 100;

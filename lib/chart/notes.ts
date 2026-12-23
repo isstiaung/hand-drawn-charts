@@ -6,6 +6,7 @@ import {
   markObstacles,
   overlap,
   type Box,
+  type MarksOptions,
   type Segment,
 } from "./obstacles";
 import { graphemes } from "./horizontal";
@@ -68,13 +69,11 @@ function noteValue(chart: Chart, row: number, series: number): number | null {
 }
 
 /**
- * Draws each note: its text near the point, toward the plot's open middle,
- * and a hand-drawn arrow curving to the point. A note whose point is an
- * empty cell is left out.
+ * The point each note marks, in svg coordinates; null for a note whose
+ * point is an empty cell, which isn't drawn
  */
-export function drawNotes(o: NotesOptions) {
-  const { chart, sketch, text, out, plot, valueScale, centers } = o;
-  if (chart.notes.length === 0) return;
+export function notePoints(o: MarksOptions): ([number, number] | null)[] {
+  const { chart, valueScale, centers } = o;
   const n = centers.length;
   const step = n > 1 ? centers[1] - centers[0] : 0;
   // Grouped bars put each series in its own sub-band, as groupedBar draws it
@@ -86,15 +85,7 @@ export function drawNotes(o: NotesOptions) {
     return centers[i] + (row - i) * step;
   };
 
-  const { boxes, rows: boxRows, segments } = markObstacles(o);
-  const right = plot.left + plot.width;
-  const bottom = plot.top + plot.height;
-  const placed: Box[] = [...(o.avoid?.boxes ?? [])];
-  const soft = o.avoid?.segments ?? [];
-  // Version 3 keeps notes well apart, and tries spots further out
-  const v3 = chart.version >= 3;
-
-  chart.notes.forEach((note, i) => {
+  return chart.notes.map((note) => {
     const whole = Number.isInteger(note.row);
     // Where the point is along the value axis, in pixels
     let v: number | null = null;
@@ -113,14 +104,41 @@ export function drawNotes(o: NotesOptions) {
         v = valueScale(a) + (valueScale(b) - valueScale(a)) * t;
       }
     }
-    if (v === null) return;
+    if (v === null) return null;
 
     const pos =
       whole && chart.chart === "grouped-bar"
         ? (band(note.row) ?? 0) + (sub(note.series) ?? 0) + sub.bandwidth() / 2
         : rowPosition(note.row);
     const [ax, ay] = o.horizontal ? [v, pos] : [pos, v];
-    if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
+    if (!Number.isFinite(ax) || !Number.isFinite(ay)) return null;
+    return [ax, ay];
+  });
+}
+
+/**
+ * Draws each note: its text near the point, toward the plot's open middle,
+ * and a hand-drawn arrow curving to the point. A note whose point is an
+ * empty cell is left out.
+ */
+export function drawNotes(o: NotesOptions) {
+  const { chart, sketch, text, out, plot } = o;
+  if (chart.notes.length === 0) return;
+  const points = notePoints(o);
+
+  const { boxes, rows: boxRows, segments } = markObstacles(o);
+  const right = plot.left + plot.width;
+  const bottom = plot.top + plot.height;
+  const placed: Box[] = [...(o.avoid?.boxes ?? [])];
+  const soft = o.avoid?.segments ?? [];
+  // Version 3 keeps notes well apart, and tries spots further out
+  const v3 = chart.version >= 3;
+
+  chart.notes.forEach((note, i) => {
+    const whole = Number.isInteger(note.row);
+    const point = points[i];
+    if (!point) return;
+    const [ax, ay] = point;
 
     if (chart.version >= 4) {
       // Version 6: a note on a bar knows its row, to keep to it
@@ -323,6 +341,21 @@ const NEAR = 14;
  */
 const OVER = { own: 2, other: 6, beside: 3, arrow: 300 };
 
+/**
+ * Version 7, on sideways bars, what text over its own bar counts. At
+ * version 6's weight, a note whose bar ran to the plot's edge was written
+ * on the bar. Over a solid bar, where it can't be read, it now counts for
+ * more than anything but another row's bar; over a sketched fill, the same
+ * as clear space beside a neighbour's bar, so the nearer of the two wins.
+ */
+const OVER_OWN_SIDEWAYS = { solid: 8, sketched: 3 };
+
+/**
+ * Version 7, an arrow across words already written: worth a longer arrow,
+ * and less than setting the note's own words across a target's line
+ */
+const ARROW_OVER_WORDS = 100;
+
 const area = (b: Box) => (b[2] - b[0]) * (b[3] - b[1]);
 
 /** What a third line costs: worth it only to clear a real overlap */
@@ -407,6 +440,11 @@ function noteLines(
  * that row's note, counts for more than text over its own; an arrow across
  * another row's bar counts too; and sideways bars offer spots right
  * against the bar, inside its row, close enough to need no arrow.
+ *
+ * Version 7: an arrow across words already written (a target's label, an
+ * earlier note) counts against a spot, on every kind of chart; and on
+ * sideways bars the note is no longer written over its own bar when
+ * there's clear space off it.
  */
 function drawNoteV4(
   o: NotesOptions,
@@ -435,6 +473,8 @@ function drawNoteV4(
     lines: string[];
     /** What this way of writing it costs, before where it lands */
     extra: number;
+    /** Straight after its bar's end, where it needs no arrow */
+    after?: boolean;
   };
   const spots: Spot[] = [];
   const sides: [number, number][] = [
@@ -460,14 +500,18 @@ function drawNoteV4(
       );
       return [l, t, l + width, t + height];
     };
-    const add = (box: Box, anchor: Spot["anchor"], d: number) =>
-      spots.push({ box, anchor, d, lines, extra });
+    const add = (
+      box: Box,
+      anchor: Spot["anchor"],
+      d: number,
+      after?: boolean
+    ) => spots.push({ box, anchor, d, lines, extra, after });
     if (own?.lane) {
       // Sideways bars, against the bar and in its own row: straight after
       // its end, then under it or over it, ending at its end or starting
       // there
       const { half } = own.lane;
-      add(kept(ax + 12, ay - height / 2), "start", NEAR);
+      add(kept(ax + 12, ay - height / 2), "start", NEAR, true);
       for (const top of [ay + half + 3, ay - half - 3 - height]) {
         add(kept(ax - 8 - width, top), "end", NEAR);
         add(kept(ax + 8, top), "start", NEAR);
@@ -544,19 +588,24 @@ function drawNoteV4(
       [x + (ax - x) * short, y + (ay - y) * short],
     ];
   };
+  const v7 = o.chart.version >= 7;
   // Room for the halo, and for a hand-drawn line's wobble off its points
   const pad = 5;
   const score = ({ box, d, extra }: Spot) => {
     const grown: Box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
     const point: Box = [ax - 6, ay - 6, ax + 6, ay + 6];
-    const arrow = own ? arrowOf(box) : null;
+    const arrow = own || v7 ? arrowOf(box) : null;
+    const overOwn =
+      v7 && own?.lane
+        ? OVER_OWN_SIDEWAYS[o.chart.fill === "solid" ? "solid" : "sketched"]
+        : OVER.own;
     return (
       (own
         ? taken.boxes.reduce(
             (sum, b, j) =>
               sum +
               overlap(grown, b) *
-                (own.boxRows[j] === own.row ? OVER.own : OVER.other),
+                (own.boxRows[j] === own.row ? overOwn : OVER.other),
             0
           ) +
           // Beside another row's bars, it would read as that row's
@@ -578,6 +627,11 @@ function drawNoteV4(
         : taken.boxes.reduce((sum, b) => sum + overlap(grown, b), 0) * 2) +
       taken.segments.filter((seg) => crosses(seg, grown)).length * 500 +
       taken.placed.reduce((sum, b) => sum + overlap(grown, b) * 40, 0) +
+      // Version 7: its arrow keeps off words already written
+      (v7
+        ? taken.placed.filter((b) => crosses(arrow!, b)).length *
+          ARROW_OVER_WORDS
+        : 0) +
       taken.soft.filter((seg) => crosses(seg, grown)).length * 120 +
       // Never over the point itself
       overlap(grown, point) * 50 +
@@ -620,7 +674,12 @@ function drawNoteV4(
   const length = Math.hypot(dx, dy);
   // Too short to read as an arrow: the text is right there (version 6
   // asks for a longer one, since it sets text against a bar)
-  if (length < (own ? 14 : 8)) return;
+  // Version 7, sideways bars: only text straight after its bar goes
+  // without one. Under or over the bar's end, a short arrow says whose it
+  // is when a neighbour's bar ends nearby
+  if (v7 && own?.lane ? best.after || length < 8 : length < (own ? 14 : 8)) {
+    return;
+  }
   const ux = dx / length;
   const uy = dy / length;
   const ex = ax - ux * 6;

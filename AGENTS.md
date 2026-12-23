@@ -68,7 +68,9 @@ So:
   version 4 adds `min` and `max` and reads better in a post; version 5 adds
   picked colours, `colors` and a row's `color`; version 6 adds no fields and
   keeps notes and target labels off other rows' bars and other series'
-  lines (the lists are at `CHART_DEF_VERSION`). A definition using a field
+  lines; version 7 adds none either, and keeps a label clear of a note's
+  arrow and a note off a solid bar that fills its row (the lists are at
+  `CHART_DEF_VERSION`). A definition using a field
   newer than its version is refused, so an older renderer, which would skip
   that field, is never handed it.
 - So any change that would draw an existing definition differently, even as

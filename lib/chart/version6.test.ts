@@ -91,9 +91,8 @@ const quarters: ChartDef = {
 };
 
 describe("version 6", () => {
-  it("is the newest version, and adds no fields", () => {
+  it("adds no fields", () => {
     expect(() => renderChart({ ...hobbies, v: 6 }, BLOG)).not.toThrow();
-    expect(() => renderChart({ ...hobbies, v: 7 }, BLOG)).toThrow(/version 7/);
   });
 
   it("draws a chart with no notes or target exactly as version 5 does", () => {
