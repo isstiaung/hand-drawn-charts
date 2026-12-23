@@ -30,13 +30,27 @@ const ESCAPES: Record<string, string> = {
 // XML 1.0 can't carry these: most control characters, U+FFFE/U+FFFF, and
 // lone surrogates. They're dropped (a lone surrogate becomes U+FFFD).
 const NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
-const LONE_SURROGATE =
-  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+const SURROGATE = /[\uD800-\uDFFF]/g;
+const isHigh = (code: number) => code >= 0xd800 && code <= 0xdbff;
+const isLow = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+/**
+ * A surrogate half without its partner becomes U+FFFD. It looks at the
+ * neighbouring character itself, not with a lookbehind: Safari before 16.4
+ * can't parse one, and then this whole file doesn't load there.
+ */
+const mendSurrogate = (half: string, at: number, text: string) =>
+  (
+    isHigh(half.charCodeAt(0))
+      ? isLow(text.charCodeAt(at + 1))
+      : isHigh(text.charCodeAt(at - 1))
+  )
+    ? half
+    : "\uFFFD";
 
 export function escapeXml(text: string): string {
   return text
     .replace(NOT_XML, "")
-    .replace(LONE_SURROGATE, "\uFFFD")
+    .replace(SURROGATE, mendSurrogate)
     .replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }
 

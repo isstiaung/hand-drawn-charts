@@ -131,7 +131,7 @@ import { renderChart } from "./render-chart.mjs";
 
 const { width, height, body } = renderChart(
   {
-    v: 5, // the newest version; leave it out and you get version 1
+    v: 6, // the newest version; leave it out and you get version 1
     chart: "line",
     title: "Mood during a deploy",
     series: ["Mood"],

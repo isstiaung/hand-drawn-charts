@@ -1875,8 +1875,10 @@ function markObstacles(o2) {
   const bandwidth = band2.bandwidth();
   const subwidth = sub.bandwidth();
   const boxes = [];
+  const rows = [];
   const segments = [];
-  const box = (at2, width, v0, v1) => {
+  const box = (row, at2, width, v0, v1) => {
+    rows.push(row);
     const a2 = valueScale(v0);
     const b2 = valueScale(v1);
     const [lo, hi] = [Math.min(a2, b2), Math.max(a2, b2)];
@@ -1904,17 +1906,17 @@ function markObstacles(o2) {
     chart.rows.forEach(
       (row, r2) => stackSegments(row.values).forEach((seg) => {
         if (seg.end > seg.start)
-          box(band2(r2) ?? 0, bandwidth, seg.start, seg.end);
+          box(r2, band2(r2) ?? 0, bandwidth, seg.start, seg.end);
       })
     );
   } else {
     chart.rows.forEach(
       (row, r2) => row.values.forEach((v2, s2) => {
-        if (v2 !== null) box((band2(r2) ?? 0) + (sub(s2) ?? 0), subwidth, 0, v2);
+        if (v2 !== null) box(r2, (band2(r2) ?? 0) + (sub(s2) ?? 0), subwidth, 0, v2);
       })
     );
   }
-  return { boxes, segments };
+  return { boxes, rows, segments };
 }
 
 // lib/chart/target.ts
@@ -2017,6 +2019,7 @@ function drawTargetLabel(o2) {
   const { chart, text: text2, out, plot, valueScale } = o2;
   const t4 = chart.target;
   if (!t4 || o2.horizontal) return { boxes: [], segments: [] };
+  const v6 = chart.version >= 6;
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const line2 = t4.as === "level" ? [
@@ -2062,11 +2065,24 @@ function drawTargetLabel(o2) {
       const [x1, y1] = line2[k2] ?? line2[k2 - 1];
       return [x2, x1 === x0 ? y1 : y0 + (y1 - y0) * (x2 - x0) / (x1 - x0)];
     };
+    const first = line2[0][0];
+    const end = line2[line2.length - 1][0];
+    const span = end - first;
+    const fitted = (x2, anchor) => {
+      if (!v6 || span <= 0) return x2;
+      return anchor === "end" ? Math.min(Math.max(x2, plot.left + 6 + width), end) : Math.max(Math.min(x2, right - 6 - width), first);
+    };
+    const spotAt = (f2, anchor, dy) => {
+      const [x0] = along(f2);
+      const x2 = fitted(x0, anchor);
+      const [, y2] = x2 === x0 ? along(f2) : along((x2 - first) / span);
+      return { x: anchor === "end" ? x2 - 4 : x2 + 4, y: y2 + dy, anchor };
+    };
     for (const f2 of [1, 0.85, 0.7, 0.55, 0.4]) {
-      const [x2, y2] = along(f2);
-      const upper = rising ? { x: x2 - 4, y: y2 - 5, anchor: "end" } : { x: x2 + 4, y: y2 - 5, anchor: "start" };
-      const lower = rising ? { x: x2 + 4, y: y2 + size + 2, anchor: "start" } : { x: x2 - 4, y: y2 + size + 2, anchor: "end" };
-      pair(upper, lower);
+      pair(
+        spotAt(f2, rising ? "end" : "start", -5),
+        spotAt(f2, rising ? "start" : "end", size + 2)
+      );
     }
   } else {
     const [x2, y2] = line2[line2.length - 1];
@@ -2090,8 +2106,10 @@ function drawTargetLabel(o2) {
   let best = null;
   spots.forEach((spot2, i2) => {
     const box = boxOf(spot2);
-    const outside = width * size - overlap(box, [plot.left, plot.top - size, right, bottom]);
-    const score = marks.boxes.reduce((sum, b2) => sum + overlap(box, b2), 0) + marks.segments.filter((seg) => crosses(seg, box)).length * 400 + outside * 2 + i2;
+    const within = overlap(box, [plot.left, plot.top - size, right, bottom]);
+    const outside = v6 ? Math.max(0, (box[2] - box[0]) * (box[3] - box[1]) - within) : width * size - within;
+    const near = v6 ? [box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3] : box;
+    const score = marks.boxes.reduce((sum, b2) => sum + overlap(box, b2), 0) + marks.segments.filter((seg) => crosses(seg, near)).length * 400 + outside * 2 + i2;
     if (!best || score < best.score) best = { spot: spot2, score };
   });
   const { spot } = best;
@@ -2269,7 +2287,7 @@ function resolveInk(palette, ink, property) {
 }
 
 // lib/chart/def.ts
-var CHART_DEF_VERSION = 5;
+var CHART_DEF_VERSION = 6;
 function version5Features(def) {
   const used = [];
   if (def.colors != null) used.push('"colors"');
@@ -2377,9 +2395,9 @@ function readChartDef(input) {
   }
   const def = input;
   const v2 = def.v ?? 1;
-  if (v2 !== 1 && v2 !== 2 && v2 !== 3 && v2 !== 4 && v2 !== 5) {
+  if (v2 !== 1 && v2 !== 2 && v2 !== 3 && v2 !== 4 && v2 !== 5 && v2 !== 6) {
     fail(
-      `version ${JSON.stringify(v2)} isn't supported (this renderer reads versions 1 to 5)`
+      `version ${JSON.stringify(v2)} isn't supported (this renderer reads versions 1 to 6)`
     );
   }
   if (v2 === 1) {
@@ -2939,9 +2957,12 @@ var ESCAPES = {
   "'": "&#39;"
 };
 var NOT_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
-var LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+var SURROGATE = /[\uD800-\uDFFF]/g;
+var isHigh = (code) => code >= 55296 && code <= 56319;
+var isLow = (code) => code >= 56320 && code <= 57343;
+var mendSurrogate = (half, at2, text2) => (isHigh(half.charCodeAt(0)) ? isLow(text2.charCodeAt(at2 + 1)) : isHigh(text2.charCodeAt(at2 - 1))) ? half : "\uFFFD";
 function escapeXml(text2) {
-  return text2.replace(NOT_XML, "").replace(LONE_SURROGATE, "\uFFFD").replace(/[&<>"']/g, (c2) => ESCAPES[c2]);
+  return text2.replace(NOT_XML, "").replace(SURROGATE, mendSurrogate).replace(/[&<>"']/g, (c2) => ESCAPES[c2]);
 }
 function formatNumber(value2, precision) {
   if (precision === void 0) return String(value2);
@@ -3273,7 +3294,7 @@ function drawNotes(o2) {
     const i2 = Math.min(Math.floor(row), n2 - 1);
     return centers[i2] + (row - i2) * step;
   };
-  const { boxes, segments } = markObstacles(o2);
+  const { boxes, rows: boxRows, segments } = markObstacles(o2);
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const placed = [...o2.avoid?.boxes ?? []];
@@ -3300,7 +3321,16 @@ function drawNotes(o2) {
     const [ax, ay] = o2.horizontal ? [v2, pos] : [pos, v2];
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
     if (chart.version >= 4) {
-      drawNoteV4(o2, i2, note.text, ax, ay, { boxes, segments, soft, placed });
+      const own = chart.version >= 6 && whole && chart.chart !== "line" ? ownRow(o2, note.row, boxRows) : null;
+      drawNoteV4(
+        o2,
+        i2,
+        note.text,
+        ax,
+        ay,
+        { boxes, segments, soft, placed },
+        own
+      );
       return;
     }
     const letter = o2.fontSize * o2.letter;
@@ -3400,6 +3430,51 @@ function drawNotes(o2) {
     }
   });
 }
+function ownRow(o2, row, boxRows) {
+  if (!o2.horizontal) return { row, boxRows, lane: null };
+  const { band: band2, sub } = bandsFor(o2);
+  const gap = (band2.step() - band2.bandwidth()) / 2;
+  const top = band2(row) ?? 0;
+  const grouped = o2.chart.chart === "grouped-bar";
+  return {
+    row,
+    boxRows,
+    lane: {
+      from: row === 0 ? -Infinity : top - gap,
+      to: row === o2.chart.rows.length - 1 ? Infinity : top + band2.bandwidth() + gap,
+      half: (grouped ? sub.bandwidth() : band2.bandwidth()) / 2
+    }
+  };
+}
+var NEAR = 14;
+var OVER = { own: 2, other: 6, beside: 3, arrow: 300 };
+var area = (b2) => (b2[2] - b2[0]) * (b2[3] - b2[1]);
+var THIRD_LINE = 400;
+function threeLines(text2, widthOf) {
+  const words = text2.split(" ").filter((w3) => w3 !== "");
+  if (words.length < 3 || words.length > 40) return null;
+  const w2 = words.map(widthOf);
+  const space = widthOf("n n") - 2 * widthOf("n") + widthOf("");
+  const upTo = [0];
+  for (const x2 of w2) upTo.push(upTo[upTo.length - 1] + x2 + space);
+  const line2 = (i2, j2) => upTo[j2] - upTo[i2];
+  let best = [1, 2];
+  let longest = Infinity;
+  for (let i2 = 1; i2 < words.length - 1; i2++) {
+    for (let j2 = i2 + 1; j2 < words.length; j2++) {
+      const widest = Math.max(line2(0, i2), line2(i2, j2), line2(j2, words.length));
+      if (widest < longest) {
+        longest = widest;
+        best = [i2, j2];
+      }
+    }
+  }
+  return [
+    words.slice(0, best[0]).join(" "),
+    words.slice(best[0], best[1]).join(" "),
+    words.slice(best[1]).join(" ")
+  ];
+}
 var WRAP_SHARE = 0.45;
 function noteLines(text2, widthOf, maxWidth, wrapWidth) {
   const cut = (t4) => {
@@ -3423,20 +3498,12 @@ function noteLines(text2, widthOf, maxWidth, wrapWidth) {
   }
   return best.map(cut);
 }
-function drawNoteV4(o2, i2, text2, ax, ay, taken) {
+function drawNoteV4(o2, i2, text2, ax, ay, taken, own) {
   const { plot, sketch, out } = o2;
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const widthOf = (t4) => o2.measure ? o2.measure([t4], o2.fontSize)[0] + 4 : graphemes(t4).length * o2.fontSize * o2.letter;
-  const lines = noteLines(
-    text2,
-    widthOf,
-    plot.width - 8,
-    Math.max(plot.width * WRAP_SHARE, o2.fontSize * 7)
-  );
   const lineGap = o2.fontSize * 1.2;
-  const width = Math.max(...lines.map(widthOf));
-  const height = o2.fontSize * 1.05 + (lines.length - 1) * lineGap;
   const spots = [];
   const sides = [
     [1, -1],
@@ -3448,35 +3515,100 @@ function drawNoteV4(o2, i2, text2, ax, ay, taken) {
     [1, 0],
     [-1, 0]
   ];
-  for (const d2 of [30, 40, 54, 72, 96, 128]) {
-    for (const [dx2, dy2] of sides) {
-      const left = dx2 > 0 ? ax + d2 * 0.75 : dx2 < 0 ? ax - d2 * 0.75 - width : ax - width / 2;
-      const top = dy2 > 0 ? ay + d2 * 0.75 : dy2 < 0 ? ay - d2 * 0.75 - height : ay - height / 2;
+  const offer = (lines, extra) => {
+    const width = Math.max(...lines.map(widthOf));
+    const height = o2.fontSize * 1.05 + (lines.length - 1) * lineGap;
+    const kept = (left, top) => {
       const l2 = Math.min(Math.max(left, plot.left + 2), right - 2 - width);
       const t4 = Math.min(
         Math.max(top, plot.top - o2.fontSize * 0.5),
         bottom - 4 - height
       );
-      spots.push({
-        box: [l2, t4, l2 + width, t4 + height],
-        anchor: dx2 > 0 ? "start" : dx2 < 0 ? "end" : "middle",
-        d: d2
-      });
+      return [l2, t4, l2 + width, t4 + height];
+    };
+    const add = (box2, anchor, d2) => spots.push({ box: box2, anchor, d: d2, lines, extra });
+    if (own?.lane) {
+      const { half } = own.lane;
+      add(kept(ax + 12, ay - height / 2), "start", NEAR);
+      for (const top of [ay + half + 3, ay - half - 3 - height]) {
+        add(kept(ax - 8 - width, top), "end", NEAR);
+        add(kept(ax + 8, top), "start", NEAR);
+      }
+    } else if (own) {
+      const top = Math.min(
+        ...taken.boxes.filter((_2, j2) => own.boxRows[j2] === own.row).map((b2) => b2[1]),
+        ay
+      );
+      add(
+        kept(ax - width / 2, top - 8 - height),
+        "middle",
+        Math.max(NEAR, ay - top + 8)
+      );
+    }
+    for (const d2 of [30, 40, 54, 72, 96, 128]) {
+      for (const [dx2, dy2] of sides) {
+        const left = dx2 > 0 ? ax + d2 * 0.75 : dx2 < 0 ? ax - d2 * 0.75 - width : ax - width / 2;
+        const top = dy2 > 0 ? ay + d2 * 0.75 : dy2 < 0 ? ay - d2 * 0.75 - height : ay - height / 2;
+        add(kept(left, top), dx2 > 0 ? "start" : dx2 < 0 ? "end" : "middle", d2);
+      }
+    }
+  };
+  const usual = noteLines(
+    text2,
+    widthOf,
+    plot.width - 8,
+    Math.max(plot.width * WRAP_SHARE, o2.fontSize * 7)
+  );
+  offer(usual, 0);
+  if (own?.lane && usual.length > 1) {
+    offer(noteLines(text2, widthOf, plot.width - 8, Infinity), 0);
+  }
+  if (own && !own.lane) {
+    const narrow = threeLines(text2, widthOf);
+    if (narrow && Math.max(...narrow.map(widthOf)) < Math.max(...usual.map(widthOf))) {
+      offer(narrow, THIRD_LINE);
     }
   }
+  const startOf = (b2) => [
+    Math.min(Math.max(ax, b2[0] - 3), b2[2] + 3),
+    Math.min(Math.max(ay, b2[1] - 3), b2[3] + 3)
+  ];
+  const arrowOf = (b2) => {
+    const [x3, y2] = startOf(b2);
+    const length2 = Math.hypot(ax - x3, ay - y2) || 1;
+    const short = Math.max(0, length2 - 8) / length2;
+    return [
+      [x3, y2],
+      [x3 + (ax - x3) * short, y2 + (ay - y2) * short]
+    ];
+  };
   const pad = 5;
-  const score = ({ box: box2, d: d2 }) => {
+  const score = ({ box: box2, d: d2, extra }) => {
     const grown = [box2[0] - pad, box2[1] - pad, box2[2] + pad, box2[3] + pad];
     const point2 = [ax - 6, ay - 6, ax + 6, ay + 6];
-    return taken.boxes.reduce((sum, b2) => sum + overlap(grown, b2), 0) * 2 + taken.segments.filter((seg) => crosses(seg, grown)).length * 500 + taken.placed.reduce((sum, b2) => sum + overlap(grown, b2) * 40, 0) + taken.soft.filter((seg) => crosses(seg, grown)).length * 120 + // Never over the point itself
+    const arrow = own ? arrowOf(box2) : null;
+    return (own ? taken.boxes.reduce(
+      (sum, b2, j2) => sum + overlap(grown, b2) * (own.boxRows[j2] === own.row ? OVER.own : OVER.other),
+      0
+    ) + // Beside another row's bars, it would read as that row's
+    (own.lane ? (area(grown) - overlap(grown, [
+      -Infinity,
+      own.lane.from,
+      Infinity,
+      own.lane.to
+    ])) * OVER.beside : 0) + // Its arrow, straight from the text to just short of the point
+    taken.boxes.filter(
+      (b2, j2) => own.boxRows[j2] !== own.row && crosses(arrow, b2)
+    ).length * OVER.arrow : taken.boxes.reduce((sum, b2) => sum + overlap(grown, b2), 0) * 2) + taken.segments.filter((seg) => crosses(seg, grown)).length * 500 + taken.placed.reduce((sum, b2) => sum + overlap(grown, b2) * 40, 0) + taken.soft.filter((seg) => crosses(seg, grown)).length * 120 + // Never over the point itself
     overlap(grown, point2) * 50 + // Nearer is better: a long arrow is worth avoiding
-    d2 * 3;
+    d2 * 3 + extra;
   };
-  const best = spots.reduce((a2, b2) => score(b2) < score(a2) ? b2 : a2);
+  const scores = spots.map(score);
+  const best = spots[scores.indexOf(Math.min(...scores))];
   const box = best.box;
   taken.placed.push(box);
   const x2 = best.anchor === "start" ? box[0] : best.anchor === "end" ? box[2] : (box[0] + box[2]) / 2;
-  lines.forEach((line2, k2) => {
+  best.lines.forEach((line2, k2) => {
     out.push(
       o2.text(
         "annotation",
@@ -3490,12 +3622,11 @@ function drawNoteV4(o2, i2, text2, ax, ay, taken) {
       )
     );
   });
-  const sx = Math.min(Math.max(ax, box[0] - 3), box[2] + 3);
-  const sy = Math.min(Math.max(ay, box[1] - 3), box[3] + 3);
+  const [sx, sy] = startOf(box);
   const dx = ax - sx;
   const dy = ay - sy;
   const length = Math.hypot(dx, dy);
-  if (length < 8) return;
+  if (length < (own ? 14 : 8)) return;
   const ux = dx / length;
   const uy = dy / length;
   const ex = ax - ux * 6;

@@ -64,10 +64,11 @@ So:
   running totals, log scales, notes, empty cells, donuts and waffles, and two
   layout fixes; version 3 adds `unitBefore` and draws more like a hand;
   version 4 adds `min` and `max` and reads better in a post; version 5 adds
-  picked colours, `colors` and a row's `color` (the lists are at
-  `CHART_DEF_VERSION`). A definition using a field newer than its
-  version is refused, so an older renderer, which would skip that field, is
-  never handed it.
+  picked colours, `colors` and a row's `color`; version 6 adds no fields and
+  keeps notes and target labels off other rows' bars and other series'
+  lines (the lists are at `CHART_DEF_VERSION`). A definition using a field
+  newer than its version is refused, so an older renderer, which would skip
+  that field, is never handed it.
 - So any change that would draw an existing definition differently, even as
   a fix, goes behind a new `CHART_DEF_VERSION` (pass `chart.version` to it,
   as `fittedDomain` and the slanted-label thinning do). The editor and Copy

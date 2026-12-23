@@ -190,6 +190,7 @@ export function drawTargetLabel(
   const { chart, text, out, plot, valueScale } = o;
   const t = chart.target;
   if (!t || o.horizontal) return { boxes: [], segments: [] };
+  const v6 = chart.version >= 6;
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const line: [number, number][] =
@@ -255,15 +256,28 @@ export function drawTargetLabel(
       const [x1, y1] = line[k] ?? line[k - 1];
       return [x, x1 === x0 ? y1 : y0 + ((y1 - y0) * (x - x0)) / (x1 - x0)];
     };
+    // Version 6: a spot whose label would run past the plot's side moves
+    // back along the line until it fits, still touching it
+    const first = line[0][0];
+    const end = line[line.length - 1][0];
+    const span = end - first;
+    const fitted = (x: number, anchor: "start" | "end") => {
+      if (!v6 || span <= 0) return x;
+      return anchor === "end"
+        ? Math.min(Math.max(x, plot.left + 6 + width), end)
+        : Math.max(Math.min(x, right - 6 - width), first);
+    };
+    const spotAt = (f: number, anchor: "start" | "end", dy: number): Spot => {
+      const [x0] = along(f);
+      const x = fitted(x0, anchor);
+      const [, y] = x === x0 ? along(f) : along((x - first) / span);
+      return { x: anchor === "end" ? x - 4 : x + 4, y: y + dy, anchor };
+    };
     for (const f of [1, 0.85, 0.7, 0.55, 0.4]) {
-      const [x, y] = along(f);
-      const upper: Spot = rising
-        ? { x: x - 4, y: y - 5, anchor: "end" }
-        : { x: x + 4, y: y - 5, anchor: "start" };
-      const lower: Spot = rising
-        ? { x: x + 4, y: y + size + 2, anchor: "start" }
-        : { x: x - 4, y: y + size + 2, anchor: "end" };
-      pair(upper, lower);
+      pair(
+        spotAt(f, rising ? "end" : "start", -5),
+        spotAt(f, rising ? "start" : "end", size + 2)
+      );
     }
   } else {
     const [x, y] = line[line.length - 1];
@@ -293,11 +307,20 @@ export function drawTargetLabel(
   let best: { spot: Spot; score: number } | null = null;
   spots.forEach((spot, i) => {
     const box = boxOf(spot);
-    const outside =
-      width * size - overlap(box, [plot.left, plot.top - size, right, bottom]);
+    const within = overlap(box, [plot.left, plot.top - size, right, bottom]);
+    // Before version 6 a label inside the plot scored below zero here (its
+    // box is a little taller than `size`), which hid most of what crossing
+    // a series' line cost: it could land on one with clear room nearby
+    const outside = v6
+      ? Math.max(0, (box[2] - box[0]) * (box[3] - box[1]) - within)
+      : width * size - within;
+    // Version 6 leaves a hand-drawn line room to waver
+    const near: Box = v6
+      ? [box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3]
+      : box;
     const score =
       marks.boxes.reduce((sum, b) => sum + overlap(box, b), 0) +
-      marks.segments.filter((seg) => crosses(seg, box)).length * 400 +
+      marks.segments.filter((seg) => crosses(seg, near)).length * 400 +
       outside * 2 +
       i;
     if (!best || score < best.score) best = { spot, score };

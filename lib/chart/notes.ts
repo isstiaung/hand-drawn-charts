@@ -86,7 +86,7 @@ export function drawNotes(o: NotesOptions) {
     return centers[i] + (row - i) * step;
   };
 
-  const { boxes, segments } = markObstacles(o);
+  const { boxes, rows: boxRows, segments } = markObstacles(o);
   const right = plot.left + plot.width;
   const bottom = plot.top + plot.height;
   const placed: Box[] = [...(o.avoid?.boxes ?? [])];
@@ -123,7 +123,20 @@ export function drawNotes(o: NotesOptions) {
     if (!Number.isFinite(ax) || !Number.isFinite(ay)) return;
 
     if (chart.version >= 4) {
-      drawNoteV4(o, i, note.text, ax, ay, { boxes, segments, soft, placed });
+      // Version 6: a note on a bar knows its row, to keep to it
+      const own =
+        chart.version >= 6 && whole && chart.chart !== "line"
+          ? ownRow(o, note.row, boxRows)
+          : null;
+      drawNoteV4(
+        o,
+        i,
+        note.text,
+        ax,
+        ay,
+        { boxes, segments, soft, placed },
+        own
+      );
       return;
     }
 
@@ -255,6 +268,39 @@ export function drawNotes(o: NotesOptions) {
   });
 }
 
+/** What version 6 knows about the bar a note points at */
+interface OwnRow {
+  row: number;
+  /** The row each of the marks' boxes belongs to */
+  boxRows: number[];
+  /**
+   * On sideways bars: the row's slot down the plot (its band and half the
+   * gap on each side; the first and last rows' run on past the plot), and
+   * half its bar's thickness
+   */
+  lane: { from: number; to: number; half: number } | null;
+}
+
+function ownRow(o: NotesOptions, row: number, boxRows: number[]): OwnRow {
+  if (!o.horizontal) return { row, boxRows, lane: null };
+  const { band, sub } = bandsFor(o);
+  const gap = (band.step() - band.bandwidth()) / 2;
+  const top = band(row) ?? 0;
+  const grouped = o.chart.chart === "grouped-bar";
+  return {
+    row,
+    boxRows,
+    lane: {
+      from: row === 0 ? -Infinity : top - gap,
+      to:
+        row === o.chart.rows.length - 1
+          ? Infinity
+          : top + band.bandwidth() + gap,
+      half: (grouped ? sub.bandwidth() : band.bandwidth()) / 2,
+    },
+  };
+}
+
 /** Where marks, lines and written text already are, for a note to avoid */
 interface Taken {
   boxes: Box[];
@@ -263,6 +309,58 @@ interface Taken {
   soft: Segment[];
   /** Text already written; the new note's box is added */
   placed: Box[];
+}
+
+/** How far a spot against its bar counts as being from its point */
+const NEAR = 14;
+
+/**
+ * Version 6's weights for a note on a bar. Text over its own row's bars
+ * costs what any mark always has; over another row's, three times that;
+ * beside another row's bars on sideways bars, a little more than over its
+ * own (so it would sooner cover its own bar than sit in a neighbour's row);
+ * and an arrow across another row's bar, about a long arrow's worth.
+ */
+const OVER = { own: 2, other: 6, beside: 3, arrow: 300 };
+
+const area = (b: Box) => (b[2] - b[0]) * (b[3] - b[1]);
+
+/** What a third line costs: worth it only to clear a real overlap */
+const THIRD_LINE = 400;
+
+/**
+ * A note as three lines, split at the spaces that leave the longest line
+ * shortest; null when it has too few words to split
+ */
+function threeLines(
+  text: string,
+  widthOf: (text: string) => number
+): string[] | null {
+  const words = text.split(" ").filter((w) => w !== "");
+  // Past a paragraph, a third line wouldn't make it fit
+  if (words.length < 3 || words.length > 40) return null;
+  // Each word measured once: a line is about its words and the spaces
+  const w = words.map(widthOf);
+  const space = widthOf("n n") - 2 * widthOf("n") + widthOf("");
+  const upTo = [0];
+  for (const x of w) upTo.push(upTo[upTo.length - 1] + x + space);
+  const line = (i: number, j: number) => upTo[j] - upTo[i];
+  let best: [number, number] = [1, 2];
+  let longest = Infinity;
+  for (let i = 1; i < words.length - 1; i++) {
+    for (let j = i + 1; j < words.length; j++) {
+      const widest = Math.max(line(0, i), line(i, j), line(j, words.length));
+      if (widest < longest) {
+        longest = widest;
+        best = [i, j];
+      }
+    }
+  }
+  return [
+    words.slice(0, best[0]).join(" "),
+    words.slice(best[0], best[1]).join(" "),
+    words.slice(best[1]).join(" "),
+  ];
 }
 
 /** A note longer than this share of the plot wraps onto two lines */
@@ -303,6 +401,12 @@ function noteLines(
  * allows (it tries every side at growing distances, weighing distance
  * against what the text would cover), and an arrow that leaves from the
  * text's nearest edge and curves away from it, never through it.
+ *
+ * Version 6 (`own`): on bars, the note keeps to its own row. Text over
+ * another row's bar, or beside it on sideways bars, where it would read as
+ * that row's note, counts for more than text over its own; an arrow across
+ * another row's bar counts too; and sideways bars offer spots right
+ * against the bar, inside its row, close enough to need no arrow.
  */
 function drawNoteV4(
   o: NotesOptions,
@@ -310,7 +414,8 @@ function drawNoteV4(
   text: string,
   ax: number,
   ay: number,
-  taken: Taken
+  taken: Taken,
+  own: OwnRow | null
 ) {
   const { plot, sketch, out } = o;
   const right = plot.left + plot.width;
@@ -320,19 +425,17 @@ function drawNoteV4(
     o.measure
       ? o.measure([t], o.fontSize)[0] + 4
       : graphemes(t).length * o.fontSize * o.letter;
-  const lines = noteLines(
-    text,
-    widthOf,
-    plot.width - 8,
-    Math.max(plot.width * WRAP_SHARE, o.fontSize * 7)
-  );
   const lineGap = o.fontSize * 1.2;
-  const width = Math.max(...lines.map(widthOf));
-  const height = o.fontSize * 1.05 + (lines.length - 1) * lineGap;
-
   // Each side of the point, at growing distances: its box, and where its
   // text is anchored
-  type Spot = { box: Box; anchor: "start" | "middle" | "end"; d: number };
+  type Spot = {
+    box: Box;
+    anchor: "start" | "middle" | "end";
+    d: number;
+    lines: string[];
+    /** What this way of writing it costs, before where it lands */
+    extra: number;
+  };
   const spots: Spot[] = [];
   const sides: [number, number][] = [
     [1, -1],
@@ -344,52 +447,148 @@ function drawNoteV4(
     [1, 0],
     [-1, 0],
   ];
-  // Never so near that the arrow would be too short to read as one
-  for (const d of [30, 40, 54, 72, 96, 128]) {
-    for (const [dx, dy] of sides) {
-      // The box's corner (or edge) nearest the point sits d away from it
-      const left =
-        dx > 0
-          ? ax + d * 0.75
-          : dx < 0
-            ? ax - d * 0.75 - width
-            : ax - width / 2;
-      const top =
-        dy > 0
-          ? ay + d * 0.75
-          : dy < 0
-            ? ay - d * 0.75 - height
-            : ay - height / 2;
-      // Kept inside the plot, as near as it can be
+  /** Adds the spots for the note written as these lines */
+  const offer = (lines: string[], extra: number) => {
+    const width = Math.max(...lines.map(widthOf));
+    const height = o.fontSize * 1.05 + (lines.length - 1) * lineGap;
+    // Kept inside the plot, as near as it can be
+    const kept = (left: number, top: number): Box => {
       const l = Math.min(Math.max(left, plot.left + 2), right - 2 - width);
       const t = Math.min(
         Math.max(top, plot.top - o.fontSize * 0.5),
         bottom - 4 - height
       );
-      spots.push({
-        box: [l, t, l + width, t + height],
-        anchor: dx > 0 ? "start" : dx < 0 ? "end" : "middle",
-        d,
-      });
+      return [l, t, l + width, t + height];
+    };
+    const add = (box: Box, anchor: Spot["anchor"], d: number) =>
+      spots.push({ box, anchor, d, lines, extra });
+    if (own?.lane) {
+      // Sideways bars, against the bar and in its own row: straight after
+      // its end, then under it or over it, ending at its end or starting
+      // there
+      const { half } = own.lane;
+      add(kept(ax + 12, ay - height / 2), "start", NEAR);
+      for (const top of [ay + half + 3, ay - half - 3 - height]) {
+        add(kept(ax - 8 - width, top), "end", NEAR);
+        add(kept(ax + 8, top), "start", NEAR);
+      }
+    } else if (own) {
+      // Upright bars: over the top of its own row's bars, as far away as
+      // that is
+      const top = Math.min(
+        ...taken.boxes
+          .filter((_, j) => own.boxRows[j] === own.row)
+          .map((b) => b[1]),
+        ay
+      );
+      add(
+        kept(ax - width / 2, top - 8 - height),
+        "middle",
+        Math.max(NEAR, ay - top + 8)
+      );
+    }
+    // Never so near that the arrow would be too short to read as one
+    for (const d of [30, 40, 54, 72, 96, 128]) {
+      for (const [dx, dy] of sides) {
+        // The box's corner (or edge) nearest the point sits d away from it
+        const left =
+          dx > 0
+            ? ax + d * 0.75
+            : dx < 0
+              ? ax - d * 0.75 - width
+              : ax - width / 2;
+        const top =
+          dy > 0
+            ? ay + d * 0.75
+            : dy < 0
+              ? ay - d * 0.75 - height
+              : ay - height / 2;
+        add(kept(left, top), dx > 0 ? "start" : dx < 0 ? "end" : "middle", d);
+      }
+    }
+  };
+  const usual = noteLines(
+    text,
+    widthOf,
+    plot.width - 8,
+    Math.max(plot.width * WRAP_SHARE, o.fontSize * 7)
+  );
+  offer(usual, 0);
+  if (own?.lane && usual.length > 1) {
+    // Version 6, sideways bars: a row is wide and short, so a note that
+    // fits the plot on one line may stay on one
+    offer(noteLines(text, widthOf, plot.width - 8, Infinity), 0);
+  }
+  // Version 6, upright bars: a note too wide for its column may take a
+  // third line, to sit over its own bars and not a neighbour's
+  if (own && !own.lane) {
+    const narrow = threeLines(text, widthOf);
+    if (
+      narrow &&
+      Math.max(...narrow.map(widthOf)) < Math.max(...usual.map(widthOf))
+    ) {
+      offer(narrow, THIRD_LINE);
     }
   }
+  // The arrow's start: the point of the text's box nearest the point
+  const startOf = (b: Box): [number, number] => [
+    Math.min(Math.max(ax, b[0] - 3), b[2] + 3),
+    Math.min(Math.max(ay, b[1] - 3), b[3] + 3),
+  ];
+  const arrowOf = (b: Box): Segment => {
+    const [x, y] = startOf(b);
+    const length = Math.hypot(ax - x, ay - y) || 1;
+    const short = Math.max(0, length - 8) / length;
+    return [
+      [x, y],
+      [x + (ax - x) * short, y + (ay - y) * short],
+    ];
+  };
   // Room for the halo, and for a hand-drawn line's wobble off its points
   const pad = 5;
-  const score = ({ box, d }: Spot) => {
+  const score = ({ box, d, extra }: Spot) => {
     const grown: Box = [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
     const point: Box = [ax - 6, ay - 6, ax + 6, ay + 6];
+    const arrow = own ? arrowOf(box) : null;
     return (
-      taken.boxes.reduce((sum, b) => sum + overlap(grown, b), 0) * 2 +
+      (own
+        ? taken.boxes.reduce(
+            (sum, b, j) =>
+              sum +
+              overlap(grown, b) *
+                (own.boxRows[j] === own.row ? OVER.own : OVER.other),
+            0
+          ) +
+          // Beside another row's bars, it would read as that row's
+          (own.lane
+            ? (area(grown) -
+                overlap(grown, [
+                  -Infinity,
+                  own.lane.from,
+                  Infinity,
+                  own.lane.to,
+                ])) *
+              OVER.beside
+            : 0) +
+          // Its arrow, straight from the text to just short of the point
+          taken.boxes.filter(
+            (b, j) => own.boxRows[j] !== own.row && crosses(arrow!, b)
+          ).length *
+            OVER.arrow
+        : taken.boxes.reduce((sum, b) => sum + overlap(grown, b), 0) * 2) +
       taken.segments.filter((seg) => crosses(seg, grown)).length * 500 +
       taken.placed.reduce((sum, b) => sum + overlap(grown, b) * 40, 0) +
       taken.soft.filter((seg) => crosses(seg, grown)).length * 120 +
       // Never over the point itself
       overlap(grown, point) * 50 +
       // Nearer is better: a long arrow is worth avoiding
-      d * 3
+      d * 3 +
+      extra
     );
   };
-  const best = spots.reduce((a, b) => (score(b) < score(a) ? b : a));
+  // The lowest score; the first of equals
+  const scores = spots.map(score);
+  const best = spots[scores.indexOf(Math.min(...scores))];
   const box = best.box;
   taken.placed.push(box);
 
@@ -399,7 +598,7 @@ function drawNoteV4(
       : best.anchor === "end"
         ? box[2]
         : (box[0] + box[2]) / 2;
-  lines.forEach((line, k) => {
+  best.lines.forEach((line, k) => {
     out.push(
       o.text(
         "annotation",
@@ -415,12 +614,13 @@ function drawNoteV4(
   });
 
   // The arrow leaves from the point of the text's box nearest the point
-  const sx = Math.min(Math.max(ax, box[0] - 3), box[2] + 3);
-  const sy = Math.min(Math.max(ay, box[1] - 3), box[3] + 3);
+  const [sx, sy] = startOf(box);
   const dx = ax - sx;
   const dy = ay - sy;
   const length = Math.hypot(dx, dy);
-  if (length < 8) return;
+  // Too short to read as an arrow: the text is right there (version 6
+  // asks for a longer one, since it sets text against a bar)
+  if (length < (own ? 14 : 8)) return;
   const ux = dx / length;
   const uy = dy / length;
   const ex = ax - ux * 6;
