@@ -7,7 +7,7 @@ sketchy charts. See README.md for features and architecture.
 
 ```bash
 npm run dev        # dev server (http://localhost:3000)
-npm run build      # static site in out/
+npm run build      # static site in out/, with its service worker (out/sw.js)
 npm run preview    # build, then serve out/ through Wrangler as Cloudflare would
 npm test           # Vitest
 npm run check      # lint, types, tests, build, npm 10 lockfile: run before a PR
@@ -132,8 +132,9 @@ cached font for exports (`lib/export.ts`), chart measuring
 (`useChartDimensions.ts`), the drag-over highlight, the My Charts, Export
 and Sort panels (`components/Popover.tsx`, which keeps them mounted while
 closed, so a restore in progress and the export's options survive), the
-Options fold (a `<details>`), and My Charts' ask-before-delete
-(`components/ChartLibrary.tsx`).
+Options fold (a `<details>`), My Charts' ask-before-delete
+(`components/ChartLibrary.tsx`), and starting the service worker
+(`lib/offline/register.ts`), which shows nothing.
 
 My Charts (`lib/library.ts`) keeps every chart in this browser. The open
 chart still lives in the chart store; its entry is kept in step with it,
@@ -157,6 +158,39 @@ editor also stops at `LIMITS`, where loading would cut
 Exports at a set size (`lib/export.ts`) draw the chart again with
 `drawChart`, the same call the editor makes; As shown copies what's on
 screen.
+
+## Offline
+
+The built site opens without a network: a service worker keeps it on the
+device. `lib/offline/plan.ts` holds the rules as plain, tested functions,
+`lib/offline/sw.ts` is the worker, and `scripts/build-sw.mjs` bundles it into
+`out/sw.js` after `next build`, with the build's file names and a hash of
+their contents. `npm run dev` has no worker; `npm run preview` does.
+
+- **One build, kept whole.** Each build has its own cache, filled when its
+  worker installs and never added to or changed afterwards. Don't cache
+  answers as they pass: a cache holding two builds' files is how a page ends
+  up half old.
+- **A new worker waits.** It takes over once every tab of the old build has
+  closed (no `skipWaiting`), and only then removes the old cache, so an open
+  page never loses the files it was built with.
+- **Nobody waits to see a release.** The page and the files with plain names
+  (fonts, icons) come from the network first, the kept copy only when the
+  network fails or takes over four seconds. Files under `/_next/static/`,
+  whose names are hashes of their contents, come from the kept copy.
+- **A new file the editor loads** is kept without doing anything, unless it's
+  in `NOT_KEPT` (`plan.ts`), the list of what only crawlers and link previews
+  ask for.
+- **If a worker ever misbehaves**, release one that keeps nothing and answers
+  nothing, rather than removing `sw.js`: browsers hold on to the last worker
+  they got until a new one replaces it.
+
+To check it, serve a build (`npm run preview`), wait for
+`navigator.serviceWorker.ready`, go offline, and reload: the app and chart
+reach `ready`. For an update, build twice (a build's ID is random, so the
+two differ), serve the second on the same port, and reload: the new page
+shows, its worker is `waiting`, and it takes over after the tab is closed
+and opened again.
 
 ## The editor's look
 

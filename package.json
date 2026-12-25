@@ -5,13 +5,13 @@
   "license": "MIT",
   "scripts": {
     "dev": "next dev",
-    "build": "next build",
+    "build": "next build && node scripts/build-sw.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "node scripts/check.mjs",
     "generate-icons": "node scripts/generate-icons.mjs",
-    "preview": "next build && wrangler dev",
+    "preview": "npm run build && wrangler dev",
     "deploy": "node scripts/deploy.mjs",
     "build:renderer": "node scripts/build-renderer.mjs",
     "readme-images": "node scripts/readme-images.mjs"

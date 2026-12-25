@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { hydrateLibrary } from "@/lib/library";
+import { keepSiteForOffline } from "@/lib/offline/register";
 import { hydrateChartStore } from "@/lib/store";
 import ChartEditor from "@/components/ChartEditor";
 
@@ -17,6 +18,8 @@ export default function Home() {
       .catch((err) => console.error("Couldn't load the saved chart:", err))
       .finally(() => setHydrated(true));
   }, []);
+
+  useEffect(keepSiteForOffline, []);
 
   if (!hydrated) {
     return (

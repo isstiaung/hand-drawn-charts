@@ -98,6 +98,9 @@ try {
   if (!sitemap.includes(`<loc>${site}/</loc>`)) {
     throw new Error(`The built sitemap doesn't point at ${site}`);
   }
+  if (!existsSync(path.join(work, "out", "sw.js"))) {
+    throw new Error("The build has no sw.js, so the site wouldn't open offline");
+  }
   if (buildOnly) {
     run("npx", "wrangler", "deploy", "--dry-run");
     console.log(`Built ${commit}. Nothing was deployed.`);
