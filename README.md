@@ -101,6 +101,10 @@ Every chart image on this page was drawn by the project's own renderer
   works for the session and says so.
 - Works on phones, and with a keyboard and screen reader: every row of the
   chart can be focused and read, and Esc closes the tooltip.
+- Works offline once you've opened it, and can be installed like an app
+  (Add to Home Screen, or Install in the browser's menu). On an iPhone or
+  iPad the installed app keeps its own charts, apart from Safari's: move
+  them across with Back up all and Restore.
 - No backend and no account. Your data stays in your browser.
 
 ## How share links work
@@ -186,8 +190,8 @@ Then open [http://localhost:3000](http://localhost:3000).
 | Script | What it does |
 | --- | --- |
 | `npm run dev` | Development server |
-| `npm run build` | Production build: a fully static site in `out/` |
-| `npm run preview` | Build, then serve `out/` through Wrangler as Cloudflare would |
+| `npm run build` | Production build: a fully static site in `out/`, with the service worker that keeps it for offline use |
+| `npm run preview` | Build, then serve `out/` through Wrangler as Cloudflare would (open `/?offline` to try it offline) |
 | `npm run deploy` | Build `main` in a clean checkout and [deploy it](#deploying) |
 | `npm test` | Unit tests (Vitest) |
 | `npm run check` | Everything before a release: lint, types, tests, the build, and whether npm 10 accepts the lockfile |
@@ -198,14 +202,15 @@ Then open [http://localhost:3000](http://localhost:3000).
 
 ### Configuration
 
-Copy `.env.example` to `.env` if you need it. There is one variable:
+Copy `.env.example` to `.env` if you need it. There are two variables:
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | No | Absolute base URL of the deployed site, used for the link preview image (Open Graph and Twitter cards), `sitemap.xml` and the sitemap line in `robots.txt`. Defaults to `http://localhost:3000`. |
+| `NEXT_PUBLIC_OFFLINE` | No | Set to `off` to build without offline use. Browsers keep a service worker whatever is deployed later, so that build's worker removes the kept files and itself from browsers that have one. |
 
-`NEXT_PUBLIC_*` values are inlined at build time, so set it in the build
-environment, not as a runtime variable.
+`NEXT_PUBLIC_*` values are inlined at build time, so set them in the build
+environment, not as runtime variables.
 
 ### Deploying
 
@@ -249,6 +254,11 @@ and Vitest.
   `lib/machines/`. Each one's state is on the page as
   `data-machine`/`data-state`, so tests and agents can wait on it.
   [AGENTS.md](AGENTS.md) lists them and the conventions for contributing.
+- **Offline.** A service worker (`lib/offline/`) keeps each build of the
+  site whole on the device. Online, the page still comes from the network
+  first, so a new release shows at once; the kept copy is for when the
+  network fails or is too slow. A new build replaces the kept one as soon
+  as all of it has been fetched.
 
 ## Contributing
 

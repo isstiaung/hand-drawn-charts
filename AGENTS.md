@@ -7,7 +7,7 @@ sketchy charts. See README.md for features and architecture.
 
 ```bash
 npm run dev        # dev server (http://localhost:3000)
-npm run build      # static site in out/
+npm run build      # static site in out/, with its service worker (out/sw.js)
 npm run preview    # build, then serve out/ through Wrangler as Cloudflare would
 npm test           # Vitest
 npm run check      # lint, types, tests, build, npm 10 lockfile: run before a PR
@@ -132,8 +132,9 @@ cached font for exports (`lib/export.ts`), chart measuring
 (`useChartDimensions.ts`), the drag-over highlight, the My Charts, Export
 and Sort panels (`components/Popover.tsx`, which keeps them mounted while
 closed, so a restore in progress and the export's options survive), the
-Options fold (a `<details>`), and My Charts' ask-before-delete
-(`components/ChartLibrary.tsx`).
+Options fold (a `<details>`), My Charts' ask-before-delete
+(`components/ChartLibrary.tsx`), and starting the service worker
+(`lib/offline/register.ts`), which shows nothing.
 
 My Charts (`lib/library.ts`) keeps every chart in this browser. The open
 chart still lives in the chart store; its entry is kept in step with it,
@@ -157,6 +158,58 @@ editor also stops at `LIMITS`, where loading would cut
 Exports at a set size (`lib/export.ts`) draw the chart again with
 `drawChart`, the same call the editor makes; As shown copies what's on
 screen.
+
+## Offline
+
+The built site opens without a network: a service worker keeps it on the
+device. `lib/offline/plan.ts` holds the rules as plain, tested functions,
+`lib/offline/sw.ts` is the worker, and `scripts/build-sw.mjs` bundles it into
+`out/sw.js` after `next build`, with the build's file names and a hash of
+their contents. `npm run dev` has no worker. A build served on this machine
+(`npm run preview`) starts one only at `/?offline`: a worker outlives its
+server, and would answer for whatever runs on that port next.
+
+- **One build, kept whole.** Each build has its own cache, filled all or
+  nothing when its worker installs. Don't cache answers as they pass: a cache
+  holding two builds' files is how a page ends up half old.
+- **Nobody waits to see a release.** The page and the files with plain names
+  (fonts, icons) come from the network first, the kept copy only when the
+  network fails, answers with an error, or takes over four seconds. Files
+  under `/_next/static/`, whose names are hashes of their contents, come
+  from the kept copy.
+- **A new worker takes over at once** (`skipWaiting`), in open tabs too, and
+  removes the build before it. The kept copy must not lag behind what the
+  person has already used: an older build opened after a newer one reads
+  charts saved by the newer one and saves them again without what it doesn't
+  know (`sanitizeSnapshot` drops it). So the editor must not fetch code late
+  by a hashed name (`next/dynamic`, `import()`): a page open across a
+  release would ask for a file that's gone. If that's ever needed, keep the
+  previous build's cache until its pages have closed.
+- **A new file the editor loads** is kept without doing anything, unless it's
+  in `NOT_KEPT` (`plan.ts`), the list of what only crawlers and link previews
+  ask for.
+- **If the kept files go missing** while the worker lives on, opening the
+  page fetches them again; if the server has moved on to another build,
+  nothing is kept until that build's worker installs.
+- **A deployed worker can't be rolled back.** Browsers keep the last worker
+  they were given, whatever is deployed afterwards: removing `sw.js` or
+  deploying an older build leaves it running for everyone who has visited.
+  A bad worker is fixed by releasing a better one, which takes over on the
+  next visit. To withdraw offline use altogether, build with
+  `NEXT_PUBLIC_OFFLINE=off` (in `.env` or the environment of
+  `npm run deploy`): pages stop starting a worker, and `sw.js` becomes
+  `lib/offline/retire.ts`, which deletes the kept files and removes itself
+  from each browser on its next visit. Keep deploying it that way for as
+  long as browsers with the old worker may come back.
+
+To check it, serve a build (`npm run preview`), open `/?offline`, wait for
+a controller and the cache, go offline, and reload: the app and chart reach
+`ready`. For a release, build twice (a build's ID is random, so the two
+differ), serve the second on the same port, and reload: the new page shows,
+and within seconds the only cache is the new build's. Also worth a run
+after changing the worker: a second tab across a release, a server that is
+slow, answers 503 or drops connections, a release with one file missing
+(the old build stays), and the cache deleted by hand.
 
 ## The editor's look
 

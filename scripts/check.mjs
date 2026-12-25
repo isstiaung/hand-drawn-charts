@@ -20,7 +20,7 @@ const steps = [
   { name: "lint", cmd: "npx", args: ["eslint", "."] },
   { name: "types", cmd: "npx", args: ["tsc", "--noEmit"] },
   { name: "tests", cmd: "npx", args: ["vitest", "run"] },
-  { name: "build", cmd: "npx", args: ["next", "build"], before: noDevServer },
+  { name: "build", cmd: "npm", args: ["run", "build"], before: noDevServer },
   { name: "lockfile (npm 10)", run: lockfileCheck },
 ];
 
