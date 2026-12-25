@@ -37,8 +37,8 @@ function git(...gitArgs) {
   return result.stdout.trim();
 }
 
-// The site's own address goes into its link previews at build time. It's
-// kept out of the repo, in .env (.env.example)
+// The site's own address goes into its link previews and its sitemap at
+// build time. It's kept out of the repo, in .env (.env.example)
 function siteUrl() {
   if (!process.env.NEXT_PUBLIC_SITE_URL && existsSync(".env")) {
     process.loadEnvFile(".env");
@@ -93,6 +93,10 @@ try {
   const html = readFileSync(path.join(work, "out", "index.html"), "utf8");
   if (!html.includes(`${site}/og.png`)) {
     throw new Error(`The built page's link preview doesn't point at ${site}`);
+  }
+  const sitemap = readFileSync(path.join(work, "out", "sitemap.xml"), "utf8");
+  if (!sitemap.includes(`<loc>${site}/</loc>`)) {
+    throw new Error(`The built sitemap doesn't point at ${site}`);
   }
   if (buildOnly) {
     run("npx", "wrangler", "deploy", "--dry-run");

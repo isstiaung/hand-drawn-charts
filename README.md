@@ -202,7 +202,7 @@ Copy `.env.example` to `.env` if you need it. There is one variable:
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SITE_URL` | No | Absolute base URL of the deployed site, used for Open Graph and Twitter card image URLs. Defaults to `http://localhost:3000`. |
+| `NEXT_PUBLIC_SITE_URL` | No | Absolute base URL of the deployed site, used for the link preview image (Open Graph and Twitter cards), `sitemap.xml` and the sitemap line in `robots.txt`. Defaults to `http://localhost:3000`. |
 
 `NEXT_PUBLIC_*` values are inlined at build time, so set it in the build
 environment, not as a runtime variable.
