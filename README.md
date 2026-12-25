@@ -102,7 +102,9 @@ Every chart image on this page was drawn by the project's own renderer
 - Works on phones, and with a keyboard and screen reader: every row of the
   chart can be focused and read, and Esc closes the tooltip.
 - Works offline once you've opened it, and can be installed like an app
-  (Add to Home Screen, or Install in the browser's menu).
+  (Add to Home Screen, or Install in the browser's menu). On an iPhone or
+  iPad the installed app keeps its own charts, apart from Safari's: move
+  them across with Back up all and Restore.
 - No backend and no account. Your data stays in your browser.
 
 ## How share links work
@@ -189,7 +191,7 @@ Then open [http://localhost:3000](http://localhost:3000).
 | --- | --- |
 | `npm run dev` | Development server |
 | `npm run build` | Production build: a fully static site in `out/`, with the service worker that keeps it for offline use |
-| `npm run preview` | Build, then serve `out/` through Wrangler as Cloudflare would |
+| `npm run preview` | Build, then serve `out/` through Wrangler as Cloudflare would (open `/?offline` to try it offline) |
 | `npm run deploy` | Build `main` in a clean checkout and [deploy it](#deploying) |
 | `npm test` | Unit tests (Vitest) |
 | `npm run check` | Everything before a release: lint, types, tests, the build, and whether npm 10 accepts the lockfile |
@@ -254,8 +256,8 @@ and Vitest.
 - **Offline.** A service worker (`lib/offline/`) keeps each build of the
   site whole on the device. Online, the page still comes from the network
   first, so a new release shows at once; the kept copy is for when the
-  network fails. A new build replaces the kept one only after every tab of
-  the old one has closed.
+  network fails or is too slow. A new build replaces the kept one as soon
+  as all of it has been fetched.
 
 ## Contributing
 

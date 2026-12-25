@@ -20,7 +20,8 @@ const files = readdirSync(OUT, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile())
   .map((entry) =>
     path
-      .relative(OUT, path.join(entry.parentPath, entry.name))
+      // parentPath from Node 20.12; path before it
+      .relative(OUT, path.join(entry.parentPath ?? entry.path, entry.name))
       .split(path.sep)
       .join("/")
   )

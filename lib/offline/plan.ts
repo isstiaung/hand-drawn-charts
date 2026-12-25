@@ -17,6 +17,20 @@ export function isOurCache(name: string): boolean {
   return name.startsWith(PREFIX);
 }
 
+/**
+ * Whether a page at this address starts the worker. On a developer's own
+ * machine only when asked with "?offline": a worker outlives the server that
+ * gave it, and would answer for whatever is served on that port next.
+ */
+export function keepsHere(hostname: string, search: string): boolean {
+  const local =
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "[::1]" ||
+    hostname.endsWith(".localhost");
+  return !local || new URLSearchParams(search).has("offline");
+}
+
 /** Next's built files: each name carries a hash of its contents */
 const HASHED = "/_next/static/";
 

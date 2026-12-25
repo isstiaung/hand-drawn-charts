@@ -1,14 +1,20 @@
+import { keepsHere } from "./plan";
+
 /**
  * Starts the service worker (lib/offline/sw.ts), which keeps the site on the
  * device so it opens offline. Only a built site has one: `npm run dev`
- * doesn't. Nothing waits on it and nothing is shown, so a browser without
- * service workers, or one that refuses, just stays online-only.
+ * doesn't, and a build served on this machine (`npm run preview`) starts it
+ * only at "/?offline". Nothing waits on it and nothing is shown, so a browser
+ * without service workers, or one that refuses, just stays online-only.
  */
 export function keepSiteForOffline(): void {
   if (process.env.NODE_ENV !== "production") return;
-  if (!("serviceWorker" in navigator)) return;
+  if (!keepsHere(window.location.hostname, window.location.search)) return;
+  // Missing in some private windows, and on a page not served over https
+  const workers = navigator.serviceWorker;
+  if (!workers) return;
   const register = () => {
-    navigator.serviceWorker
+    workers
       .register("/sw.js")
       .catch((err) => console.warn("Offline use isn't available:", err));
   };

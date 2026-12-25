@@ -165,32 +165,45 @@ The built site opens without a network: a service worker keeps it on the
 device. `lib/offline/plan.ts` holds the rules as plain, tested functions,
 `lib/offline/sw.ts` is the worker, and `scripts/build-sw.mjs` bundles it into
 `out/sw.js` after `next build`, with the build's file names and a hash of
-their contents. `npm run dev` has no worker; `npm run preview` does.
+their contents. `npm run dev` has no worker. A build served on this machine
+(`npm run preview`) starts one only at `/?offline`: a worker outlives its
+server, and would answer for whatever runs on that port next.
 
-- **One build, kept whole.** Each build has its own cache, filled when its
-  worker installs and never added to or changed afterwards. Don't cache
-  answers as they pass: a cache holding two builds' files is how a page ends
-  up half old.
-- **A new worker waits.** It takes over once every tab of the old build has
-  closed (no `skipWaiting`), and only then removes the old cache, so an open
-  page never loses the files it was built with.
+- **One build, kept whole.** Each build has its own cache, filled all or
+  nothing when its worker installs. Don't cache answers as they pass: a cache
+  holding two builds' files is how a page ends up half old.
 - **Nobody waits to see a release.** The page and the files with plain names
   (fonts, icons) come from the network first, the kept copy only when the
-  network fails or takes over four seconds. Files under `/_next/static/`,
-  whose names are hashes of their contents, come from the kept copy.
+  network fails, answers with an error, or takes over four seconds. Files
+  under `/_next/static/`, whose names are hashes of their contents, come
+  from the kept copy.
+- **A new worker takes over at once** (`skipWaiting`), in open tabs too, and
+  removes the build before it. The kept copy must not lag behind what the
+  person has already used: an older build opened after a newer one reads
+  charts saved by the newer one and saves them again without what it doesn't
+  know (`sanitizeSnapshot` drops it). So the editor must not fetch code late
+  by a hashed name (`next/dynamic`, `import()`): a page open across a
+  release would ask for a file that's gone. If that's ever needed, keep the
+  previous build's cache until its pages have closed.
 - **A new file the editor loads** is kept without doing anything, unless it's
   in `NOT_KEPT` (`plan.ts`), the list of what only crawlers and link previews
   ask for.
-- **If a worker ever misbehaves**, release one that keeps nothing and answers
-  nothing, rather than removing `sw.js`: browsers hold on to the last worker
-  they got until a new one replaces it.
+- **If the kept files go missing** while the worker lives on, opening the
+  page fetches them again; if the server has moved on to another build,
+  nothing is kept until that build's worker installs.
+- **If a worker ever misbehaves**, release one whose `activate` deletes the
+  caches and calls `registration.unregister()`, rather than removing
+  `sw.js`: browsers hold on to the last worker they got until a new one
+  replaces it.
 
-To check it, serve a build (`npm run preview`), wait for
-`navigator.serviceWorker.ready`, go offline, and reload: the app and chart
-reach `ready`. For an update, build twice (a build's ID is random, so the
-two differ), serve the second on the same port, and reload: the new page
-shows, its worker is `waiting`, and it takes over after the tab is closed
-and opened again.
+To check it, serve a build (`npm run preview`), open `/?offline`, wait for
+a controller and the cache, go offline, and reload: the app and chart reach
+`ready`. For a release, build twice (a build's ID is random, so the two
+differ), serve the second on the same port, and reload: the new page shows,
+and within seconds the only cache is the new build's. Also worth a run
+after changing the worker: a second tab across a release, a server that is
+slow, answers 503 or drops connections, a release with one file missing
+(the old build stays), and the cache deleted by hand.
 
 ## The editor's look
 

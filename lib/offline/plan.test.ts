@@ -3,6 +3,7 @@ import {
   cacheName,
   freshOrKept,
   isOurCache,
+  keepsHere,
   precachePaths,
   routeFor,
 } from "./plan";
@@ -46,6 +47,20 @@ describe("what is kept on the device", () => {
     expect(cacheName("abc")).not.toBe(cacheName("abd"));
     expect(isOurCache(cacheName("abc"))).toBe(true);
     expect(isOurCache("someone-elses")).toBe(false);
+  });
+});
+
+describe("where the worker starts", () => {
+  it("starts on the site itself", () => {
+    expect(keepsHere("hdc.example.com", "")).toBe(true);
+  });
+
+  it("starts on a developer's machine only when asked", () => {
+    for (const host of ["localhost", "127.0.0.1", "[::1]", "app.localhost"]) {
+      expect(keepsHere(host, "")).toBe(false);
+      expect(keepsHere(host, "?offline")).toBe(true);
+      expect(keepsHere(host, "?x=1&offline=1")).toBe(true);
+    }
   });
 });
 
