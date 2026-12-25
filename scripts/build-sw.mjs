@@ -37,8 +37,12 @@ for (const file of files) {
 }
 const version = hash.digest("hex").slice(0, 16);
 
+// The off switch: a worker that removes the kept files and itself
+// (lib/offline/retire.ts), for a build that withdraws offline use
+const off = process.env.NEXT_PUBLIC_OFFLINE === "off";
+
 await build({
-  entryPoints: ["lib/offline/sw.ts"],
+  entryPoints: [off ? "lib/offline/retire.ts" : "lib/offline/sw.ts"],
   bundle: true,
   format: "iife",
   target: "es2020",
@@ -51,4 +55,8 @@ await build({
   },
 });
 
-console.log(`Wrote ${OUT}/${WORKER} for build ${version} (${files.length} files)`);
+console.log(
+  off
+    ? `Wrote ${OUT}/${WORKER}: offline use is off, and this worker removes the one before it`
+    : `Wrote ${OUT}/${WORKER} for build ${version} (${files.length} files)`
+);

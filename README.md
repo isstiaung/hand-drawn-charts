@@ -202,14 +202,15 @@ Then open [http://localhost:3000](http://localhost:3000).
 
 ### Configuration
 
-Copy `.env.example` to `.env` if you need it. There is one variable:
+Copy `.env.example` to `.env` if you need it. There are two variables:
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SITE_URL` | No | Absolute base URL of the deployed site, used for the link preview image (Open Graph and Twitter cards), `sitemap.xml` and the sitemap line in `robots.txt`. Defaults to `http://localhost:3000`. |
+| `NEXT_PUBLIC_OFFLINE` | No | Set to `off` to build without offline use. Browsers keep a service worker whatever is deployed later, so that build's worker removes the kept files and itself from browsers that have one. |
 
-`NEXT_PUBLIC_*` values are inlined at build time, so set it in the build
-environment, not as a runtime variable.
+`NEXT_PUBLIC_*` values are inlined at build time, so set them in the build
+environment, not as runtime variables.
 
 ### Deploying
 

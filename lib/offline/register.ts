@@ -9,6 +9,9 @@ import { keepsHere } from "./plan";
  */
 export function keepSiteForOffline(): void {
   if (process.env.NODE_ENV !== "production") return;
+  // A build with offline use switched off: its sw.js is the worker that
+  // removes the one a browser already has (lib/offline/retire.ts)
+  if (process.env.NEXT_PUBLIC_OFFLINE === "off") return;
   if (!keepsHere(window.location.hostname, window.location.search)) return;
   // Missing in some private windows, and on a page not served over https
   const workers = navigator.serviceWorker;

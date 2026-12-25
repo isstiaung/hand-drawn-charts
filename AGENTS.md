@@ -191,10 +191,16 @@ server, and would answer for whatever runs on that port next.
 - **If the kept files go missing** while the worker lives on, opening the
   page fetches them again; if the server has moved on to another build,
   nothing is kept until that build's worker installs.
-- **If a worker ever misbehaves**, release one whose `activate` deletes the
-  caches and calls `registration.unregister()`, rather than removing
-  `sw.js`: browsers hold on to the last worker they got until a new one
-  replaces it.
+- **A deployed worker can't be rolled back.** Browsers keep the last worker
+  they were given, whatever is deployed afterwards: removing `sw.js` or
+  deploying an older build leaves it running for everyone who has visited.
+  A bad worker is fixed by releasing a better one, which takes over on the
+  next visit. To withdraw offline use altogether, build with
+  `NEXT_PUBLIC_OFFLINE=off` (in `.env` or the environment of
+  `npm run deploy`): pages stop starting a worker, and `sw.js` becomes
+  `lib/offline/retire.ts`, which deletes the kept files and removes itself
+  from each browser on its next visit. Keep deploying it that way for as
+  long as browsers with the old worker may come back.
 
 To check it, serve a build (`npm run preview`), open `/?offline`, wait for
 a controller and the cache, go offline, and reload: the app and chart reach
