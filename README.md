@@ -11,6 +11,14 @@
   <img src="docs/images/editor.png" width="900" alt="The editor: a grouped bar chart titled 'A side project, honestly', planned against actual hours for Idea, Tooling, Features, Bugs and README, with a tooltip on Bugs, on a sheet of paper in the middle. A toolbar along the top holds My Charts, the chart's name, undo and redo, Share link, Copy for blog and Export; chart type and style are on the left, the data table on the right.">
 </p>
 
+https://github.com/user-attachments/assets/9826d944-91a7-4baa-9332-472b969c5ad2
+
+<p align="center">
+  <sub>39 seconds, with a voice-over: a CSV of houseplants becomes a sketched bar
+  chart, gets a handwritten note and is exported as a PNG.
+  <a href="https://isstiaung.me/projects/hand-drawn-charts/">Transcript on the blog</a>.</sub>
+</p>
+
 ## What it draws
 
 <p align="center">
