@@ -7,10 +7,6 @@
 
 <p align="center"><a href="https://hdc.isstiaung.me"><strong>Open the editor →</strong></a></p>
 
-<p align="center">
-  <img src="docs/images/editor.png" width="900" alt="The editor: a grouped bar chart titled 'A side project, honestly', planned against actual hours for Idea, Tooling, Features, Bugs and README, with a tooltip on Bugs, on a sheet of paper in the middle. A toolbar along the top holds My Charts, the chart's name, undo and redo, Share link, Copy for blog and Export; chart type and style are on the left, the data table on the right.">
-</p>
-
 https://github.com/user-attachments/assets/f7ab84ce-5083-4e61-8a5b-b8bdb4b8a769
 
 <p align="center">
